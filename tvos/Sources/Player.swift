@@ -148,6 +148,7 @@ final class PlayerModel: NSObject, ObservableObject {
         engineDecided = false; useAV = false; avOpened = false; engineName = ""
         let src = LiveSource(url: api.liveURL(ch.id), name: ch.name, gen: gen)
         src.onFatal = { [weak self] why in self?.sourceFailed(why) }
+        src.onChunky = { [weak self] in self?.chunky(ch) }
         source = src
         src.start()
         dlog("odtwarzacz", "kanał „\(ch.name)” – tryb: \(mode.rawValue), zapas docelowy \(target.s1) s")
@@ -184,10 +185,48 @@ final class PlayerModel: NSObject, ObservableObject {
         item.audioTimePitchAlgorithm = .timeDomain
         av.replaceCurrentItem(with: item)
         av.play()
-        avOpened = true; avPlayed = false; avWait = nil; avStatus = ""; rateNow = 1
-        openedAt = Date(); pictureLogged = false
+        avOpened = true; avPlayed = false; avWait = nil; avStatus = ""; rateNow = 1; avSeeked = false; avDirect = false
+        openedAt = Date(); pictureLogged = false; avLogAt = Date()
         avView.isHidden = false; videoView.isHidden = true; engineName = "Apple"
     }
+
+    /// Serwer wysyła porcję i zamyka połączenie. Najczęściej: konto jest w użyciu na innym urządzeniu (limit połączeń).
+    /// Sprawdzamy to u dostawcy; jeśli limit nie jest przekroczony, kanał odtwarzamy z listy HLS dostawcy (.m3u8).
+    private func chunky(_ ch: Channel) {
+        guard kind == .live, channel?.id == ch.id, let api = api else { return }
+        source?.stop(); source = nil
+        let g = gen
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            let ui = try? await api.login()
+            let act = Int("\(ui?["active_cons"] ?? "")") ?? -1, mx = Int("\(ui?["max_connections"] ?? "")") ?? -1
+            await MainActor.run { [weak self] in
+                guard let self = self, self.kind == .live, self.channel?.id == ch.id, self.gen == g else { return }
+                dlog("odtwarzacz", "serwer zamyka połączenie zaraz po wysłaniu danych; konto: aktywne połączenia \(act), limit \(mx)")
+                if mx > 0 && act >= mx {
+                    self.flash("Dostawca zrywa połączenie: konto jest używane na innym urządzeniu (limit połączeń: \(mx)). Zamknij tam odtwarzanie.", 12)
+                }
+                self.openAVDirect(ch)
+            }
+        }
+    }
+
+    private var avDirect = false
+    private func openAVDirect(_ ch: Channel) {
+        guard let api = api else { return }
+        dropAV()
+        directFallback = true; avDirect = true
+        let u = URL(string: api.liveURL(ch.id).absoluteString.replacingOccurrences(of: ".ts", with: ".m3u8"))!
+        dlog("odtwarzacz", "odtwarzam listę HLS dostawcy (.m3u8) odtwarzaczem Apple")
+        let asset = AVURLAsset(url: u, options: ["AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": playerUserAgent]])
+        let item = AVPlayerItem(asset: asset)
+        av.replaceCurrentItem(with: item); av.play()
+        useAV = true; avOpened = true; avPlayed = false; avWait = nil; avStatus = ""; rateNow = 1; avSeeked = true
+        openedAt = Date(); pictureLogged = false; avLogAt = Date()
+        avView.isHidden = false; videoView.isHidden = true; engineName = "Apple (HLS dostawcy)"
+    }
+    private var avSeeked = false
+    private var avLogAt = Date()
 
     private func dropAV() {
         if avOpened { av.pause(); av.replaceCurrentItem(with: nil) }
@@ -196,6 +235,7 @@ final class PlayerModel: NSObject, ObservableObject {
     }
 
     private func fallbackToVLC(_ why: String) {
+        if avDirect { avDirect = false; directPlay("odtwarzacz Apple: \(why)"); return }
         dlog("odtwarzacz", "odtwarzacz Apple: \(why) – przełączam ten kanał na VLC")
         if let id = channel?.id { vlcOnly.insert(id) }
         av.pause(); av.replaceCurrentItem(with: nil)
@@ -220,7 +260,7 @@ final class PlayerModel: NSObject, ObservableObject {
         if !pictureLogged && sz.width > 0 {
             pictureLogged = true
             dlog("apple", "obraz \(Int(sz.width))x\(Int(sz.height)) po \(el.s1) s")
-        } else if !pictureLogged && el > 15 && HLS.shared.count > 0 {
+        } else if !pictureLogged && el > 15 && (avDirect || HLS.shared.count > 0) {
             fallbackToVLC("brak obrazu po 15 s (stan: \(name), odcinków: \(HLS.shared.count))"); return
         }
         var c = 0.0
@@ -239,7 +279,21 @@ final class PlayerModel: NSObject, ObservableObject {
             if avWait == nil { avWait = now }
             if stallStart == nil, let w = avWait, now.timeIntervalSince(w) > 0.7 { stallStart = w; setStalled(true) }
         }
-        guard tcs == .playing, !paused, stallStart == nil else { return }
+        if now.timeIntervalSince(avLogAt) >= 15 {
+            avLogAt = now
+            let ev = item.accessLog()?.events.last
+            dlog("apple", "zapas \(c.s1) s, tempo \(av.rate), zgubione klatki \(ev?.numberOfDroppedVideoFrames ?? -1), zacięcia wg odtwarzacza \(ev?.numberOfStalls ?? -1), bufor pełny: \(item.isPlaybackBufferFull), nadąża: \(item.isPlaybackLikelyToKeepUp)")
+        }
+        guard tcs == .playing, !paused, stallStart == nil, !avDirect, el > 4, edge.isFinite, edge > 0 else { return }
+        // po starcie: jeśli odtwarzacz zaczął za daleko od nadawania (serwer przysłał duży zapas) – jeden przeskok na docelowy zapas
+        if !avSeeked {
+            avSeeked = true
+            if c > avTarget + 6 {
+                dlog("apple", "start \(c.s1) s za nadawaniem – przeskok na zapas \(avTarget.s1) s")
+                av.seek(to: CMTime(seconds: edge - avTarget, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: CMTime(seconds: 2, preferredTimescale: 600))
+                return
+            }
+        }
         // zapas: dobieranie (wolniej) i nadrabianie (szybciej); krawędź listy przesuwa się skokami po 2–3 s, stąd szerokie progi
         let tg = avTarget
         var want = rateNow
@@ -249,7 +303,7 @@ final class PlayerModel: NSObject, ObservableObject {
             if c >= tg - 1 { want = 1 }
         } else if c <= tg + 3 { want = 1 }
         if want != rateNow { rateNow = want; av.rate = want; dlog("apple", "tempo \(want) (zapas \(c.s1) s, docelowy \(tg.s1) s)") }
-        if mode != .stable && c > tg + 30 && edge.isFinite && edge > 0 {
+        if c > tg + 30 {
             dlog("apple", "zapas \(c.s1) s – przeskok bliżej nadawania")
             av.seek(to: CMTime(seconds: edge - tg, preferredTimescale: 600))
         }

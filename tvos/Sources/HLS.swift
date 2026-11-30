@@ -143,7 +143,8 @@ final class HLS {
                         }
                         if v >= 0 { videoPid = v; videoType = vt }
                         if avOK == nil {
-                            avOK = (v < 0 || vt == 0x1B || vt == 0x24) && (audioOK || !audioAny)
+                            // HEVC w strumieniu TS odtwarzacz Apple odrzuca (sprawdzone w raporcie) – takie kanały od razu idą przez VLC
+                            avOK = (v < 0 || vt == 0x1B) && (audioOK || !audioAny)
                             info += avOK! ? " → odtwarzacz Apple" : " → VLC (format nieobsługiwany przez odtwarzacz Apple)"
                         }
                     }

@@ -155,6 +155,11 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
     private var skippedPk = 0
 
     var onFatal: ((String) -> Void)?
+    /// serwer kilka razy z rzędu wysłał porcję danych i od razu zamknął połączenie
+    var onChunky: (() -> Void)?
+    private var shortEnds = 0
+    private var attemptNew = 0
+    private var headersLogged = false
     var onEvent: ((String) -> Void)?
 
     init(url: URL, name: String, gen: Int) {
@@ -199,7 +204,7 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
         var r = URLRequest(url: url)
         r.timeoutInterval = 20
         task = session.dataTask(with: r)
-        gotThisAttempt = 0; attemptAt = Date(); reconnecting = false
+        gotThisAttempt = 0; attemptNew = 0; attemptAt = Date(); reconnecting = false
         if attempt > 0 { skipping = true; matched = 0; pre = 0; misses = 0; pending.removeAll(); synced = false; carry.removeAll(); skippedPk = 0 }
         attempt += 1
         task?.resume()
@@ -258,6 +263,11 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
             reconnect("serwer odpowiedział HTTP \(h.statusCode)", delay: 1.0 * Double(fails + 1), countFail: true)
             return
         }
+        if !headersLogged, let h = response as? HTTPURLResponse {
+            headersLogged = true
+            let host = h.url?.host ?? "?"
+            dlog("źródło", "odpowiedź serwera: HTTP \(h.statusCode), typ \(h.value(forHTTPHeaderField: "Content-Type") ?? "-"), długość \(h.expectedContentLength), serwer końcowy \(host == url.host ? "ten sam" : "inny (przekierowanie)")")
+        }
         completionHandler(.allow)
     }
 
@@ -282,8 +292,17 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
         let ns = error as NSError?
         if ns?.code == NSURLErrorCancelled { return }
         reconnecting = false
-        let why = error.map { "połączenie przerwane (\($0.localizedDescription))" } ?? "serwer zakończył transmisję"
-        reconnect(why, delay: gotThisAttempt > 0 ? 0.2 : 0.6 * Double(fails + 1), countFail: gotThisAttempt == 0)
+        let life = Date().timeIntervalSince(attemptAt)
+        let why = (error.map { "połączenie przerwane (\($0.localizedDescription))" } ?? "serwer zakończył transmisję")
+            + " po \(life.s1) s (odebrano \(gotThisAttempt / 1024) KB, nowych \(attemptNew / 1024) KB)"
+        if gotThisAttempt > 0 && life < 8 { shortEnds += 1 } else { shortEnds = 0 }
+        if shortEnds == 3, let f = onChunky {
+            dlog("źródło", why + " – trzeci raz z rzędu, przerywam ponawianie")
+            stopped = true; timer?.cancel(); timer = nil
+            DispatchQueue.main.async { f() }
+            return
+        }
+        reconnect(why, delay: gotThisAttempt > 0 ? min(0.3 * Double(1 << min(shortEnds, 4)), 3) : 0.6 * Double(fails + 1), countFail: gotThisAttempt == 0)
     }
 
     // MARK: pakiety TS
@@ -361,6 +380,7 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
                 probeAt = nil
             }
         }
+        attemptNew += out.count
         Hub.shared.append(out, gen: gen)
         HLS.shared.feed(out, gen: gen)
     }

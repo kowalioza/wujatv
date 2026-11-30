@@ -1,6 +1,6 @@
-Wersja 1.2.0 – nowy odtwarzacz kanałów na żywo.
+Wersja 1.2.1 – poprawki odtwarzania kanałów.
 
-- Kanały na żywo odtwarza teraz systemowy odtwarzacz Apple (sprzętowe dekodowanie, także obrazu z przeplotem i 4K) – koniec z zacinaniem obrazu przy grającym dźwięku.
-- VLC zostaje jako automatyczna rezerwa dla formatów, których odtwarzacz Apple nie obsługuje; wybór odtwarzacza jest też w Ustawieniach.
-- Cała logika odporności na przerwy dostawcy (jedno połączenie, szybkie ponowne łączenie, zapas, zapasowe źródła) działa z nowym odtwarzaczem.
-- W panelu na pełnym ekranie widać, który odtwarzacz gra (Apple / VLC).
+- Gdy dostawca wysyła porcję danych i od razu zamyka połączenie, aplikacja nie ponawia już połączeń w kółko: sprawdza limit połączeń konta (komunikat, gdy konto gra na innym urządzeniu) i odtwarza kanał z listy HLS dostawcy.
+- Kanały 4K (HEVC) od razu idą przez VLC, bez sekundy straty na próbę.
+- Odtwarzacz Apple nie zaczyna już dwie minuty za nadawaniem, gdy serwer przyśle duży zapas.
+- Dokładniejszy raport (odpowiedź serwera, zgubione klatki, limit połączeń konta).

@@ -33,6 +33,7 @@ final class Library: ObservableObject {
         dlog("biblioteka", "wczytuję listy konta „\(p.name)”")
         do {
             let ui = try await api.login()
+            dlog("biblioteka", "konto: limit połączeń \(ui["max_connections"] ?? "?"), aktywne teraz \(ui["active_cons"] ?? "?"), stan \(ui["status"] ?? "?")")
             if let exp = ui["exp_date"] as? String, let t = Double(exp) {
                 let d = DateFormatter(); d.dateFormat = "dd.MM.yyyy"
                 accountInfo = "Konto ważne do \(d.string(from: Date(timeIntervalSince1970: t)))"
