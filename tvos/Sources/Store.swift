@@ -53,11 +53,21 @@ struct AppSettings: Codable, Equatable {
         omdbKey = (try? c.decode(String.self, forKey: .omdbKey)) ?? ""
         autoSubs = (try? c.decode(Bool.self, forKey: .autoSubs)) ?? true
         extEpg = (try? c.decode(Bool.self, forKey: .extEpg)) ?? true
+        subSize = (try? c.decode(Int.self, forKey: .subSize)) ?? 1
+        subBg = (try? c.decode(Int.self, forKey: .subBg)) ?? 0
+        subColor = (try? c.decode(Int.self, forKey: .subColor)) ?? 0
+        subPos = (try? c.decode(Int.self, forKey: .subPos)) ?? 0
     }
     /// OpenSubtitles: klucz API i konto; OMDb: klucz do ocen IMDb
     var osKey = "", osUser = "", osPass = "", omdbKey = ""
     /// polskie napisy automatycznie, gdy dźwięk nie jest po polsku
     var autoSubs = true
+    /// wygląd napisów rysowanych przez aplikację: wielkość 0–3, tło 0 brak / 1 półprzezroczyste / 2 czarne, kolor 0 biały / 1 żółty, położenie 0 nisko / 1 wyżej
+    var subSize = 1, subBg = 0, subColor = 0, subPos = 0
+    static let subSizes = ["małe", "średnie", "duże", "bardzo duże"]
+    static let subBgs = ["bez tła (obrys)", "półprzezroczyste", "czarne"]
+    static let subColors = ["białe", "żółte"]
+    static let subPoss = ["nisko", "wyżej"]
     /// zewnętrzny program TV dla kanałów bez programu od dostawcy
     var extEpg = true
     var latency: LatencyMode = .low

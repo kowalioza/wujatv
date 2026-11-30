@@ -406,7 +406,8 @@ final class PlayerModel: NSObject, ObservableObject {
         guard kind == .vod, let url = vodURL, let key = vodKey else { return }
         let aud = audioTracks.first { $0.0 == vlc.currentAudioTrackIndex }?.1.lowercased() ?? ""
         let nameL = vodName.lowercased()
-        let polishAudio = aud.contains("pol") || aud.contains("[pl") || nameL.contains("lektor") || nameL.contains("dubbing")
+        let plPrefix = vodName.range(of: #"^\s*PL\s*(\||:|-)"#, options: .regularExpression) != nil   // dostawca oznacza tak filmy z polskim dźwiękiem
+        let polishAudio = aud.contains("pol") || aud.contains("[pl") || nameL.contains("lektor") || nameL.contains("dubbing") || plPrefix
         dlog("napisy", "dźwięk: „\(aud)” – \(polishAudio ? "polski" : "nie rozpoznano polskiego"); wbudowane napisy: \(subTracks.map { $0.1 }.joined(separator: ", "))")
         if polishAudio && !force { return }
         if !next, let t = subTracks.first(where: { let n = $0.1.lowercased(); return $0.0 >= 0 && (n.contains("pol") || n.contains("[pl")) }) {

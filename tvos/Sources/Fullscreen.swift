@@ -247,23 +247,32 @@ struct FullscreenOverlay: View {
     }
 }
 
-/// Napisy rysowane przez aplikację (pobrane z internetu i dopasowane do filmu).
+/// Napisy rysowane przez aplikację (pobrane z internetu i dopasowane do filmu); wygląd wg ustawień.
 struct SubtitleLayer: View {
     @ObservedObject var d = SubsDisplay.shared
+    @EnvironmentObject var store: Store
     let raised: Bool
     var body: some View {
-        if !d.line.isEmpty {
-            Text(d.line)
-                .font(.system(size: 46, weight: .semibold))
-                .multilineTextAlignment(.center)
-                .foregroundStyle(.white)
-                .shadow(color: .black, radius: 1, x: 0, y: 0)
-                .shadow(color: .black, radius: 3, x: 0, y: 2)
-                .shadow(color: .black.opacity(0.9), radius: 8, x: 0, y: 0)
-                .padding(.horizontal, 160)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                .padding(.bottom, raised ? 360 : 70)
-                .allowsHitTesting(false)
-        }
+        if !d.line.isEmpty { SubtitleText(text: d.line, s: store.settings).padding(.bottom, raised ? 360 : (store.settings.subPos == 1 ? 170 : 70)).allowsHitTesting(false) }
+    }
+}
+
+struct SubtitleText: View {
+    let text: String
+    let s: AppSettings
+    var body: some View {
+        let size: CGFloat = [36, 46, 58, 70][min(max(s.subSize, 0), 3)]
+        let outline = s.subBg == 0
+        Text(text)
+            .font(.system(size: size, weight: .semibold))
+            .multilineTextAlignment(.center)
+            .foregroundStyle(s.subColor == 1 ? Color(hex: "#FFE14D") : Color.white)
+            .shadow(color: .black.opacity(outline ? 1 : 0), radius: 1, x: 0, y: 0)
+            .shadow(color: .black.opacity(outline ? 1 : 0), radius: 3, x: 0, y: 2)
+            .shadow(color: .black.opacity(outline ? 0.9 : 0), radius: 8, x: 0, y: 0)
+            .padding(.horizontal, outline ? 0 : 22).padding(.vertical, outline ? 0 : 10)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.black.opacity(s.subBg == 2 ? 1 : (s.subBg == 1 ? 0.55 : 0))))
+            .padding(.horizontal, 160)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
     }
 }

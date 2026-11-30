@@ -116,6 +116,15 @@ struct SettingsView: View {
             toggle("Automatyczne zapasowe źródło, gdy kanał się zacina", $store.settings.autoAlt)
         case .subs:
             toggle("Polskie napisy automatycznie, gdy dźwięk nie jest po polsku", $store.settings.autoSubs)
+            head("Wygląd napisów")
+            cycle("Wielkość", AppSettings.subSizes, $store.settings.subSize)
+            cycle("Tło", AppSettings.subBgs, $store.settings.subBg)
+            cycle("Kolor", AppSettings.subColors, $store.settings.subColor)
+            cycle("Położenie", AppSettings.subPoss, $store.settings.subPos)
+            SubtitleText(text: "Tak będą wyglądać napisy", s: store.settings).frame(height: 130).frame(maxWidth: .infinity)
+                .background(RoundedRectangle(cornerRadius: 12).fill(LinearGradient(colors: [Color(hex: "#3B4A5A"), Color(hex: "#8A7A5A")], startPoint: .leading, endPoint: .trailing)))
+            note("Wygląd dotyczy napisów pobranych z internetu. Napisy wbudowane w plik rysuje odtwarzacz VLC po swojemu.")
+            head("Program TV")
             toggle("Zewnętrzny program TV, gdy dostawca go nie podaje", $store.settings.extEpg)
             note(store.settings.osKey.isEmpty ? "Napisy z internetu: brak klucza OpenSubtitles – wpisz go w ustawieniach z przeglądarki." : "Napisy z internetu: klucz OpenSubtitles wpisany." + (store.settings.osUser.isEmpty ? " Bez konta dzienny limit pobrań jest mały." : ""))
             note(store.settings.omdbKey.isEmpty ? "Ocena IMDb: brak klucza OMDb – wpisz go w ustawieniach z przeglądarki. Ocena Filmweb i polskie opisy działają bez klucza." : "Ocena IMDb: klucz OMDb wpisany.")
@@ -141,6 +150,14 @@ struct SettingsView: View {
     private func note(_ t: String) -> some View { Text(t).font(.system(size: 21)).foregroundStyle(W.textSecondary) }
     private func row(_ t: String, _ on: Bool) -> some View {
         HStack { Text(t).font(.system(size: 22)); Spacer(); if on { Image(systemName: "checkmark") } }
+    }
+
+    /// przycisk przełączający kolejne wartości (OK = następna)
+    private func cycle(_ t: String, _ names: [String], _ b: Binding<Int>) -> some View {
+        Button { b.wrappedValue = (b.wrappedValue + 1) % names.count } label: {
+            HStack { Text(t).font(.system(size: 22)); Spacer(); Text(names[min(max(b.wrappedValue, 0), names.count - 1)]).font(.system(size: 20, weight: .heavy)) }
+        }
+        .buttonStyle(CardStyle(radius: 12, padV: 12))
     }
 
     private func toggle(_ t: String, _ b: Binding<Bool>) -> some View {
