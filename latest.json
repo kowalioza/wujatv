@@ -1,10 +1,10 @@
 {
- "version": "4.1.0",
- "url": "https://raw.githubusercontent.com/kowalioza/wujatv/main/wydania/WujaTV-Setup-4.1.0.exe",
- "sha256": "525402412f42919dacf16148ff4957e9852906eb5670f364613c1494cf5ce5ba",
- "size": 6463488,
+ "version": "4.1.1",
+ "url": "https://raw.githubusercontent.com/kowalioza/wujatv/main/wydania/WujaTV-Setup-4.1.1.exe",
+ "sha256": "895a5e95c1e9d649b43f8296843c6ba429531199d88cb5c8a54730f13a79cc3b",
+ "size": 6489600,
  "notes": [
-  "Automatyczne aktualizacje: przycisk „Aktualizacja” u góry, gdy jest nowa wersja.",
-  "Ustawienia → Aktualizacje → „Sprawdź aktualizacje”."
+  "Raport jednym kliknięciem: Ustawienia → „Zapisz raport (ZIP)” – plik na pulpicie do przesłania.",
+  "Zmiany wewnętrzne: kod interfejsu podzielony na części, testy na nagraniach prawdziwych kanałów przed każdym wydaniem."
  ]
 }
