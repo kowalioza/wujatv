@@ -411,37 +411,67 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
 final class LocalServer {
     static let shared = LocalServer()
     private(set) var port: UInt16 = 0
-    private var shelfLogAt = Date.distantPast
     private var fd: Int32 = -1
     var reportProvider: (() -> String)?
     /// kod do strony ustawień (pokazywany w Ustawieniach na telewizorze)
     let code = String(format: "%04d", Int.random(in: 0...9999))
 
+    private let lock = NSLock()
+    private var listenGen = 0
+
     func start() {
         signal(SIGPIPE, SIG_IGN)
-        for p in [8090, 8091, 8092, 8093] {
-            let s = socket(AF_INET, SOCK_STREAM, 0)
-            if s < 0 { continue }
-            var yes: Int32 = 1
-            setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &yes, socklen_t(MemoryLayout<Int32>.size))
-            var a = sockaddr_in()
-            a.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-            a.sin_family = sa_family_t(AF_INET)
-            a.sin_port = in_port_t(UInt16(p)).bigEndian
-            a.sin_addr = in_addr(s_addr: INADDR_ANY)
-            let r = withUnsafePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(s, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
-            if r == 0 && listen(s, 64) == 0 { fd = s; port = UInt16(p); break }
-            close(s)
+        listenNow(why: nil)
+    }
+
+    /// Otwiera gniazdo nasłuchujące (najpierw na dotychczasowym porcie) i uruchamia wątek przyjmujący połączenia.
+    private func listenNow(why: String?) {
+        lock.lock()
+        if fd >= 0 { shutdown(fd, SHUT_RDWR); close(fd); fd = -1 }
+        let prefer = port == 0 ? [8090, 8091, 8092, 8093] : [Int(port)] + [8090, 8091, 8092, 8093].filter { $0 != Int(port) }
+        for attempt in 0..<3 {
+            for p in prefer {
+                let s = socket(AF_INET, SOCK_STREAM, 0)
+                if s < 0 { continue }
+                var yes: Int32 = 1
+                setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &yes, socklen_t(MemoryLayout<Int32>.size))
+                setsockopt(s, SOL_SOCKET, SO_REUSEPORT, &yes, socklen_t(MemoryLayout<Int32>.size))
+                var a = sockaddr_in()
+                a.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+                a.sin_family = sa_family_t(AF_INET)
+                a.sin_port = in_port_t(UInt16(p)).bigEndian
+                a.sin_addr = in_addr(s_addr: INADDR_ANY)
+                let r = withUnsafePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(s, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
+                if r == 0 && listen(s, 64) == 0 { fd = s; port = UInt16(p); break }
+                close(s)
+            }
+            if fd >= 0 { break }
+            usleep(100_000 * UInt32(attempt + 1))
         }
-        guard fd >= 0 else { dlog("serwer", "nie udało się uruchomić lokalnego serwera"); return }
-        dlog("serwer", "lokalny serwer na porcie \(port)")
         let lfd = fd
+        listenGen += 1
+        let myGen = listenGen
+        lock.unlock()
+        guard lfd >= 0 else { dlog("serwer", "nie udało się uruchomić lokalnego serwera"); return }
+        dlog("serwer", why == nil ? "lokalny serwer na porcie \(port)" : "lokalny serwer uruchomiony ponownie na porcie \(port) (\(why!))")
         Thread.detachNewThread { [weak self] in
+            var errors = 0
             while true {
                 var ca = sockaddr_in()
                 var len = socklen_t(MemoryLayout<sockaddr_in>.size)
                 let c = withUnsafeMutablePointer(to: &ca) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { accept(lfd, $0, &len) } }
-                if c < 0 { usleep(50_000); continue }
+                if c < 0 {
+                    let e = errno
+                    guard let me = self else { return }
+                    me.lock.lock(); let current = me.listenGen; me.lock.unlock()
+                    if current != myGen { return }                     // gniazdo zostało wymienione – ten wątek kończy pracę
+                    if e == EINTR || e == EAGAIN || e == ECONNABORTED { continue }
+                    errors += 1
+                    // System potrafi zabrać gniazdo uśpionej aplikacji – wtedy każde accept kończy się błędem. Otwieramy nowe.
+                    if errors >= 3 { me.listenNow(why: "gniazdo przestało przyjmować połączenia, błąd \(e)"); return }
+                    usleep(50_000); continue
+                }
+                errors = 0
                 var yes: Int32 = 1
                 setsockopt(c, SOL_SOCKET, SO_NOSIGPIPE, &yes, socklen_t(MemoryLayout<Int32>.size))
                 var tv = timeval(tv_sec: 15, tv_usec: 0)
@@ -451,6 +481,36 @@ final class LocalServer {
                 Thread.detachNewThread { self?.serve(c, local: local); close(c) }
             }
         }
+    }
+
+    /// Po powrocie aplikacji z tła gniazdo nasłuchujące bywa martwe (system zabiera je uśpionym aplikacjom) –
+    /// odtwarzacz nie mógł wtedy pobrać obrazu z własnej aplikacji, a strona ustawień nie odpowiadała aż do ponownego uruchomienia.
+    func restart(_ why: String) { listenNow(why: why) }
+
+    /// Szybka próba: czy serwer odpowiada (pytanie /ping z tego samego urządzenia, do 0,4 s). Jeśli nie – nowe gniazdo.
+    func ensureAlive() {
+        if !ping() { listenNow(why: "serwer nie odpowiadał") }
+    }
+    private func ping() -> Bool {
+        let s = socket(AF_INET, SOCK_STREAM, 0)
+        guard s >= 0 else { return false }
+        defer { close(s) }
+        var tv = timeval(tv_sec: 0, tv_usec: 400_000)
+        setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+        setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+        var yes: Int32 = 1
+        setsockopt(s, SOL_SOCKET, SO_NOSIGPIPE, &yes, socklen_t(MemoryLayout<Int32>.size))
+        var a = sockaddr_in()
+        a.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        a.sin_family = sa_family_t(AF_INET)
+        a.sin_port = in_port_t(port).bigEndian
+        a.sin_addr = in_addr(s_addr: in_addr_t(0x7F000001).bigEndian)
+        let r = withUnsafePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(s, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
+        if r != 0 { return false }
+        let req = Array("GET /ping HTTP/1.1\r\nHost: x\r\n\r\n".utf8)
+        if Darwin.send(s, req, req.count, 0) <= 0 { return false }
+        var buf = [UInt8](repeating: 0, count: 64)
+        return recv(s, &buf, buf.count, 0) > 0
     }
 
     func hlsURL(gen: Int) -> URL { URL(string: "http://127.0.0.1:\(port)/hls/\(gen)/live.m3u8")! }
@@ -538,11 +598,8 @@ final class LocalServer {
             respond(c, 200, "text/plain; charset=utf-8", Data((reportProvider?() ?? "").utf8), download: "WUJA-TV-raport.txt")
         case "/probka.ts":
             respond(c, 200, "video/mp2t", Hub.shared.tail(20 << 20), download: "probka.ts")
-        case "/api/topshelf":
-            guard local else { respond(c, 403, "text/plain", Data()); return }
-            if Date().timeIntervalSince(shelfLogAt) > 300 { shelfLogAt = Date(); dlog("półka", "górna półka Apple TV pobrała listę ostatnio oglądanych") }
-            let d: Data = DispatchQueue.main.sync { MainActor.assumeIsolated { Store.shared.topShelfJSON() } }
-            respond(c, 200, "application/json; charset=utf-8", d)
+        case "/ping":
+            respond(c, 200, "text/plain", Data("ok".utf8))
         case "/api/cats":
             guard q("k") == code else { respond(c, 403, "text/plain; charset=utf-8", Data("Nieprawidłowy kod".utf8)); return }
             let d: Data = DispatchQueue.main.sync { MainActor.assumeIsolated { Library.shared.catsJSON() } }

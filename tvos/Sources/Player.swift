@@ -1,5 +1,4 @@
 import Foundation
-import TVServices
 import SwiftUI
 import UIKit
 import TVVLCKit
@@ -151,6 +150,8 @@ final class PlayerModel: NSObject, ObservableObject {
     func playLive(_ ch: Channel, in list: [Channel]) {
         guard let api = api else { return }
         stopAll(keepKind: true)
+        LocalServer.shared.ensureAlive()   // odtwarzacz pobiera obraz z lokalnego serwera – najpierw pewność, że odpowiada
+        avReopens = 0; avBlackAt = nil
         kind = .live; channel = ch; self.list = list; title = ch.name
         alts = MainActor.assumeIsolated { Library.shared.siblings(of: ch) }
         if altTried.isEmpty || !altTried.contains(ch.id) { altTried = [ch.id] }
@@ -214,6 +215,7 @@ final class PlayerModel: NSObject, ObservableObject {
         // Znacznik startu w liście i odległość od nadawania zawsze razem (sam jeden z nich odtwarzacz Apple potrafi odrzucić).
         // W trybie bezpiecznym (po błędzie „too close to live”) odległość rośnie do 3 odcinków.
         HLS.shared.startOffset = avTarget
+        HLS.shared.resetFloor()
         let item = AVPlayerItem(url: LocalServer.shared.hlsURL(gen: gen))
         item.configuredTimeOffsetFromLive = CMTime(seconds: avTarget, preferredTimescale: 600)
         item.automaticallyPreservesTimeOffsetFromLive = false
@@ -261,6 +263,49 @@ final class PlayerModel: NSObject, ObservableObject {
         avView.isHidden = false; videoView.isHidden = true; engineName = "Apple (HLS dostawcy)"
     }
     private var avSeeked = false
+    private var avReopens = 0
+    private var avReopenAt = Date.distantPast
+    private var avBlackAt: Date?
+    private var avJumpAt = Date.distantPast
+
+    /// Ponowne otwarcie odtwarzacza Apple na tym samym kanale (najwyżej 2 razy na kanał, nie częściej niż co 10 s).
+    private func reopenAV(_ why: String) -> Bool {
+        guard avReopens < 2, Date().timeIntervalSince(avReopenAt) > 10 else { return false }
+        avReopens += 1; avReopenAt = Date()
+        dlog("odtwarzacz", "odtwarzacz Apple: \(why) – ponowne otwarcie (\(avReopens)/2)")
+        LocalServer.shared.ensureAlive()
+        av.replaceCurrentItem(with: nil)
+        if let s = stallStart { endStall(Date().timeIntervalSince(s)) }
+        openAV()
+        return true
+    }
+
+    // MARK: tło / powrót aplikacji
+    private var bgLive: (Channel, [Channel], Bool)?
+    private var bgVod: (URL, String, String, String, (Int, Int)?)?
+
+    func appBackground() {
+        bgLive = nil; bgVod = nil
+        if kind == .live, let ch = channel { bgLive = (ch, list, fullscreen) }
+        else if kind == .vod, let u = vodURL, let k = vodKey { bgVod = (u, vodTitle, k, vodName, vodSE) }
+        if kind != .none {
+            dlog("odtwarzacz", "aplikacja w tle – zatrzymuję odtwarzanie i zwalniam połączenie z dostawcą")
+            stopAll(keepKind: false)
+        }
+    }
+
+    func appForeground() {
+        if let (ch, l, full) = bgLive {
+            bgLive = nil
+            dlog("odtwarzacz", "powrót do aplikacji – wznawiam kanał „\(ch.name)”")
+            playLive(ch, in: l)
+            fullscreen = full
+        } else if let (u, t, k, n, se) = bgVod {
+            bgVod = nil
+            dlog("odtwarzacz", "powrót do aplikacji – wznawiam film/odcinek")
+            playVOD(url: u, title: t, key: k, name: n, season: se?.0, episode: se?.1)
+        }
+    }
     private var placeholder = false
     private var vlcReopenAt = Date.distantPast
     private var avLogAt = Date()
@@ -321,6 +366,21 @@ final class PlayerModel: NSObject, ObservableObject {
         } else if tcs == .waitingToPlayAtSpecifiedRate && avPlayed && !paused {
             if avWait == nil { avWait = now }
             if stallStart == nil, let w = avWait, now.timeIntervalSince(w) > 0.7 { stallStart = w }
+            // Odtwarzacz stoi ponad 6 s, choć dane od dostawcy płyną – otwieramy go na nowo (zamiast czekać w nieskończoność).
+            if !avDirect, !placeholder, let w = avWait, now.timeIntervalSince(w) > 6, (source?.recentGap(within: 6) ?? 0) < 1.5, now.timeIntervalSince(openedAt) > 8 {
+                if reopenAV("odtwarzacz stał 6 s mimo napływu danych") { return }
+            }
+        }
+        // Dźwięk gra, a obrazu nie ma (czarny ekran): warstwa obrazu nie jest gotowa mimo odtwarzania.
+        if tcs == .playing, !avDirect, !placeholder, HLS.shared.codecName != "", el > 3 {
+            if avView.playerLayer.isReadyForDisplay { avBlackAt = nil }
+            else {
+                if avBlackAt == nil { avBlackAt = now }
+                if let b = avBlackAt, now.timeIntervalSince(b) > 3 {
+                    avBlackAt = nil
+                    if reopenAV("dźwięk bez obrazu przez 3 s") { return }
+                }
+            }
         }
         if stats.fps == 0, pictureLogged, let f = item.tracks.map({ $0.currentVideoFrameRate }).max(), f > 1 {
             let r = Int(f.rounded()); stats.fps = [24, 25, 30, 50, 60].min { abs($0 - r) < abs($1 - r) } ?? r
@@ -336,14 +396,28 @@ final class PlayerModel: NSObject, ObservableObject {
             avSeeked = true
             if c > avTarget + 4 {
                 dlog("apple", "start \(c.s1) s za nadawaniem – przeskok na zapas \(avTarget.s1) s")
-                av.seek(to: CMTime(seconds: edge - avTarget, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: CMTime(seconds: 2, preferredTimescale: 600))
+                // z tolerancją w obie strony: odtwarzacz trafia w początek odcinka (klatkę kluczową) i od razu ma obraz
+                let tol = CMTime(seconds: 1.5, preferredTimescale: 600)
+                av.seek(to: CMTime(seconds: edge - avTarget, preferredTimescale: 600), toleranceBefore: tol, toleranceAfter: tol)
                 return
             }
         }
         // zapas: dobieranie (wolniej) i nadrabianie (szybciej); krawędź listy przesuwa się skokami po 2–3 s, stąd szerokie progi
         let tg = avTarget
         var want = rateNow
-        if rateNow == 1 {
+        // Obraz z przeplotem: zmiana tempa psuje rozplatanie (widać „grzebień”, ruch szarpie) – nadmiar zapasu zdejmujemy
+        // jednym przeskokiem do początku odcinka, a tempo zostaje 1,0.
+        let il = HLS.shared.isInterlaced == true
+        if il {
+            want = 1
+            if mode != .stable, c > tg + 7, now.timeIntervalSince(avJumpAt) > 20 {
+                avJumpAt = now
+                dlog("apple", "zapas \(c.s1) s (docelowy \(tg.s1) s) – przeskok bliżej nadawania")
+                let tol = CMTime(seconds: 1.5, preferredTimescale: 600)
+                av.seek(to: CMTime(seconds: edge - tg, preferredTimescale: 600), toleranceBefore: tol, toleranceAfter: tol)
+                return
+            }
+        } else if rateNow == 1 {
             if c < tg - 4 { want = 0.95 } else if mode != .stable && c > tg + 5 { want = 1.05 }
         } else if rateNow < 1 {
             if c >= tg - 1 { want = 1 }
@@ -351,7 +425,8 @@ final class PlayerModel: NSObject, ObservableObject {
         if want != rateNow { rateNow = want; av.rate = want; dlog("apple", "tempo \(want) (zapas \(c.s1) s, docelowy \(tg.s1) s)") }
         if c > tg + 20 {
             dlog("apple", "zapas \(c.s1) s – przeskok bliżej nadawania")
-            av.seek(to: CMTime(seconds: edge - tg, preferredTimescale: 600))
+            let tol = CMTime(seconds: 1.5, preferredTimescale: 600)
+            av.seek(to: CMTime(seconds: edge - tg, preferredTimescale: 600), toleranceBefore: tol, toleranceAfter: tol)
         }
     }
 
@@ -581,7 +656,6 @@ final class PlayerModel: NSObject, ObservableObject {
             let t = max(Double(vlc.time.intValue) / 1000, vodLastPos), len = duration
             Store.shared.resume[k] = (len > 0 && t > len - 120) ? 0 : t
             if len > 0 { Store.shared.lengths[k] = len }
-            TVTopShelfContentProvider.topShelfContentDidChange()
         }
     }
 
@@ -622,11 +696,8 @@ final class PlayerModel: NSObject, ObservableObject {
                 if (compat != nil && !waitIl) || now.timeIntervalSince(f) > 3 {
                     engineDecided = true
                     stats.codec = HLS.shared.codecName + (il == true ? " · przeplot" : "")
-                    // Obraz z przeplotem (np. Canal+ Sport 1080i): odtwarzacz Apple pokazywał go z „grzebieniem” albo sam dźwięk
-                    // na czarnym obrazie – taki kanał idzie przez VLC z usuwaniem przeplotu (gdy jest włączone w ustawieniach).
-                    let ilVLC = il == true && Store.shared.settings.deinterlace && pref == "auto"
-                    if ilVLC { dlog("odtwarzacz", "obraz z przeplotem – używam VLC z usuwaniem przeplotu") }
-                    useAV = pref == "apple" || (pref != "vlc" && compat == true && !ilVLC && !vlcOnly.contains(channel?.id ?? -1))
+                    // Obraz z przeplotem zostaje w odtwarzaczu Apple (sprzętowe dekodowanie), ale bez zmian tempa – patrz tickAV.
+                    useAV = pref == "apple" || (pref != "vlc" && compat == true && !vlcOnly.contains(channel?.id ?? -1))
                     dlog("odtwarzacz", "\(HLS.shared.describe) – używam: \(useAV ? "odtwarzacz Apple" : "VLC") (ustawienie: \(pref))")
                     if useAV { openAV() }
                 }

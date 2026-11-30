@@ -91,6 +91,8 @@ final class HLS {
 
     var totalDuration: Double { lock.lock(); defer { lock.unlock() }; return segs.reduce(0) { $0 + $1.dur } }
     var count: Int { lock.lock(); defer { lock.unlock() }; return segs.count }
+    /// Nowe otwarcie odtwarzacza: lista znów zaczyna się blisko nadawania.
+    func resetFloor() { lock.lock(); floorSeq = nil; lock.unlock() }
     var targetDuration: Int { lock.lock(); defer { lock.unlock() }; return targetDur }
     /// Czy lista jest już dość długa, żeby punkt startu (odległość od nadawania) się w niej mieścił.
     var startReady: Bool {

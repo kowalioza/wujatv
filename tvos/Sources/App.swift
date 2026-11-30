@@ -1,6 +1,5 @@
 import SwiftUI
 import UIKit
-import TVServices
 
 @main
 struct WujaTVApp: App {
@@ -9,8 +8,6 @@ struct WujaTVApp: App {
     init() {
         dlog("start", "WUJA TV dla Apple TV \(appVersion) (budowanie \(appBuild))")
         LocalServer.shared.start()
-        let plug = (try? FileManager.default.contentsOfDirectory(atPath: Bundle.main.builtInPlugInsPath ?? "")) ?? []
-        dlog("półka", plug.isEmpty ? "rozszerzenie górnej półki NIE jest zainstalowane (program instalujący usunął je z paczki)" : "rozszerzenie górnej półki zainstalowane: \(plug.joined(separator: ", "))")
     }
 
     var body: some Scene {
@@ -18,13 +15,16 @@ struct WujaTVApp: App {
             RootView()
                 .environmentObject(store)
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
-                    // Górna półka pyta aplikację o listę zaraz po wyjściu na ekran główny – przez chwilę zostajemy aktywni, żeby odpowiedzieć.
-                    var id = UIBackgroundTaskIdentifier.invalid
-                    id = UIApplication.shared.beginBackgroundTask(withName: "polka") { UIApplication.shared.endBackgroundTask(id); id = .invalid }
-                    TVTopShelfContentProvider.topShelfContentDidChange()
-                    dlog("aplikacja", "wyjście na ekran główny")
+                    // Wyjście na ekran główny / uśpienie: zamykamy połączenie z dostawcą (limit połączeń konta) i zapamiętujemy, co grało.
+                    dlog("aplikacja", "przejście w tło")
+                    PlayerModel.shared.appBackground()
                     Log.shared.flush()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 20) { if id != .invalid { UIApplication.shared.endBackgroundTask(id); id = .invalid } }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+                    // Powrót: system mógł zabrać gniazdo lokalnego serwera – zawsze otwieramy je od nowa, dopiero potem wznawiamy odtwarzanie.
+                    dlog("aplikacja", "powrót z tła")
+                    LocalServer.shared.restart("powrót aplikacji z tła")
+                    PlayerModel.shared.appForeground()
                 }
                 .preferredColorScheme(.dark)
                 .tint(accent)

@@ -1,5 +1,4 @@
 import Foundation
-import TVServices
 import Combine
 
 struct Profile: Codable, Identifiable, Equatable, Hashable {
@@ -251,7 +250,6 @@ final class Store: ObservableObject {
         var l = recentCh[k] ?? []
         l.removeAll { $0 == id }; l.insert(id, at: 0)
         recentCh[k] = Array(l.prefix(20))
-        TVTopShelfContentProvider.topShelfContentDidChange()
     }
 
     // ---- ostatnio oglądane filmy i odcinki (górna półka Apple TV) ----
@@ -261,27 +259,8 @@ final class Store: ObservableObject {
         var l = recentVod
         l.removeAll { $0.key == r.key }; l.insert(r, at: 0)
         recentVod = Array(l.prefix(12))
-        TVTopShelfContentProvider.topShelfContentDidChange()
     }
 
-    /// Dane górnej półki (bez adresów i haseł – same tytuły, obrazki i postęp).
-    @MainActor func topShelfJSON() -> Data {
-        let vod: [[String: Any]] = recentVod.prefix(10).map { r in
-            var o: [String: Any] = ["key": r.key, "title": r.title]
-            if let i = r.image, !i.isEmpty { o["image"] = i }
-            if let t = resume[r.key], let len = lengths[r.key], len > 0 { o["progress"] = min(1, t / len) }
-            return o
-        }
-        let ids = recentCh[currentId ?? "-"] ?? []
-        let byId = Dictionary(Library.shared.channels.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        let live: [[String: Any]] = ids.prefix(8).compactMap { id in
-            guard let c = byId[id] else { return nil }
-            var o: [String: Any] = ["id": c.id, "name": c.name]
-            if let i = c.icon, !i.isEmpty { o["image"] = i }
-            return o
-        }
-        return (try? JSONSerialization.data(withJSONObject: ["wuja": true, "vod": vod, "live": live])) ?? Data()
-    }
 
     // ---- historia jakości (14 dni) ----
     static let dayFmt: DateFormatter = { let d = DateFormatter(); d.dateFormat = "yyyy-MM-dd"; return d }()
