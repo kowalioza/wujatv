@@ -10,18 +10,18 @@
    "iconURL": "https://raw.githubusercontent.com/kowalioza/wujatv/main/tvos-dist/icon.png",
    "versions": [
     {
-     "version": "1.3.0",
+     "version": "1.3.1",
      "date": "2026-11-30",
-     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-1.3.0/WujaTV.ipa",
-     "size": 25842733,
-     "localizedDescription": "Naprawiona główna przyczyna kanałów ruszających po kilkunastu–30 sekundach: wewnętrzny serwer aplikacji po chwilowej utracie sieci przestawał obsługiwać odtwarzacz. Napisany od nowa.\nMniejsze opóźnienie: krótsze odcinki, start od razu przy nadawaniu, domyślny tryb „Minimalne”.\nUstawienia z przeglądarki: konta, ustawienia odtwarzania, kopia zapasowa i raport pod adresem z Ustawień (z kodem z telewizora).\nPlansza zastępcza dostawcy (kanał wyłączony u dostawcy) jest rozpoznawana i opisana komunikatem.\nVLC sam wznawia odtwarzanie, gdy je przerwie.\nSzybsze listy: na ekranie najwyżej 1500 pozycji naraz (reszta przez kategorie i wyszukiwanie).",
+     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-1.3.1/WujaTV.ipa",
+     "size": 25845461,
+     "localizedDescription": "Napis „Buforowanie” pojawia się dopiero po 2,5 s faktycznego postoju obrazu – nie miga już przy płynnej transmisji.\nUstawienia z przeglądarki: zarządzanie kategoriami Live TV, Filmów i Seriali (ukrywanie, zmiana nazw, kolejność, przypinanie, działania zbiorcze z filtrem).",
      "minOSVersion": "17.0"
     }
    ],
-   "version": "1.3.0",
+   "version": "1.3.1",
    "versionDate": "2026-11-30",
-   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-1.3.0/WujaTV.ipa",
-   "size": 25842733
+   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-1.3.1/WujaTV.ipa",
+   "size": 25845461
   }
  ]
 }
