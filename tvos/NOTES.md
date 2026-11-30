@@ -1,5 +1,6 @@
-Wersja 2.7.1.
+Wersja 2.7.2.
 
-- Raport: dziennik zapisywany na urządzeniu – po ponownym uruchomieniu aplikacji raport zawiera też koniec poprzedniego uruchomienia.
-- Raport: informacja, czy obraz kanału jest z przeplotem, oraz przykłady dopasowania kanałów do meczów w Wydarzeniach.
-- Górna półka: gdy nie ma jeszcze ostatnio oglądanych, pokazuje pozycję „Otwórz WUJA TV” (sprawdzenie, czy półka w ogóle działa).
+- Kanały z obrazem z przeplotem (np. Canal+ Sport w 1080i) idą przez VLC z usuwaniem przeplotu – w odtwarzaczu Apple dawały sam dźwięk na czarnym ekranie albo obraz z „grzebieniem”.
+- Szybszy i pewniejszy start w odtwarzaczu Apple: bez kilkunastosekundowego opóźnienia i przeskoku po starcie.
+- Źródło, które nie przysyła danych przez 8 s, jest automatycznie zamieniane na zapasowe (albo pojawia się komunikat).
+- Dziennik zapisywany na urządzeniu, diagnostyka górnej półki i wydarzeń (z 2.7.1).

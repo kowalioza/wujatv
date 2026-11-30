@@ -70,6 +70,7 @@ final class PlayerModel: NSObject, ObservableObject {
     private var minuteAt = Date()
     private var vlcOpened = false
     private var firstDataAt: Date?
+    private var noDataHandled = false
     private var lastAltSwitch = Date.distantPast
     private var altTried: Set<Int> = []
     private var rateNow: Float = 1
@@ -157,7 +158,7 @@ final class PlayerModel: NSObject, ObservableObject {
         Store.shared.touchChannel(ch.id)
         stalls = []; sessionAt = Date(); minuteAt = Date(); stallStart = nil; setStalled(false); epg = []
         videoSize = .zero; stats.videoSize = .zero; stats.fps = 0; stats.codec = ""
-        vlcOpened = false; firstDataAt = nil; directFallback = false; directTried = false; rateNow = 1
+        vlcOpened = false; firstDataAt = nil; directFallback = false; directTried = false; rateNow = 1; noDataHandled = false
         gen = Hub.shared.reset()
         HLS.shared.reset(gen: gen)
         engineDecided = false; useAV = false; avOpened = false; engineName = ""
@@ -604,14 +605,28 @@ final class PlayerModel: NSObject, ObservableObject {
         if kind == .live && !vlcOpened && !Hub.shared.hasData { return }
         if kind == .live {
             if firstDataAt == nil, Hub.shared.hasData { firstDataAt = now }
+            // źródło w ogóle nie odpowiada (bez danych przez 8 s): komunikat i – jeśli są – kolejne zapasowe źródło
+            if firstDataAt == nil, !directFallback, !noDataHandled, now.timeIntervalSince(sessionAt) > 8 {
+                noDataHandled = true
+                dlog("odtwarzacz", "źródło „\(title)” nie przysłało danych przez 8 s")
+                if alts.contains(where: { !altTried.contains($0.id) }) { switchAlt(auto: true); return }
+                flash("Ten kanał nie odpowiada u dostawcy", 8)
+            }
             // wybór odtwarzacza, gdy znana jest tabela strumieni kanału (albo po 3 s bez niej)
             if !engineDecided, !directFallback, let f = firstDataAt {
                 let pref = Store.shared.settings.engine ?? "auto"
                 let compat = HLS.shared.avCompatible
-                if compat != nil || now.timeIntervalSince(f) > 3 {
+                let il = HLS.shared.isInterlaced
+                // na informację o przeplocie (z pierwszej klatki kluczowej) czekamy najwyżej 1,5 s
+                let waitIl = compat == true && il == nil && HLS.shared.codecName == "H.264" && now.timeIntervalSince(f) < 1.5
+                if (compat != nil && !waitIl) || now.timeIntervalSince(f) > 3 {
                     engineDecided = true
-                    stats.codec = HLS.shared.codecName
-                    useAV = pref == "apple" || (pref != "vlc" && compat == true && !vlcOnly.contains(channel?.id ?? -1))
+                    stats.codec = HLS.shared.codecName + (il == true ? " · przeplot" : "")
+                    // Obraz z przeplotem (np. Canal+ Sport 1080i): odtwarzacz Apple pokazywał go z „grzebieniem” albo sam dźwięk
+                    // na czarnym obrazie – taki kanał idzie przez VLC z usuwaniem przeplotu (gdy jest włączone w ustawieniach).
+                    let ilVLC = il == true && Store.shared.settings.deinterlace && pref == "auto"
+                    if ilVLC { dlog("odtwarzacz", "obraz z przeplotem – używam VLC z usuwaniem przeplotu") }
+                    useAV = pref == "apple" || (pref != "vlc" && compat == true && !ilVLC && !vlcOnly.contains(channel?.id ?? -1))
                     dlog("odtwarzacz", "\(HLS.shared.describe) – używam: \(useAV ? "odtwarzacz Apple" : "VLC") (ustawienie: \(pref))")
                     if useAV { openAV() }
                 }

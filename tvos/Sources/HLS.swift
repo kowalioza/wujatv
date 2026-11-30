@@ -33,7 +33,8 @@ final class HLS {
     private(set) var info = ""
     private var avOK: Bool?
     /// obraz z przeplotem (z nagłówka SPS H.264); nil = jeszcze nie wiadomo
-    private(set) var interlaced: Bool?
+    private var interlaced: Bool?
+    var isInterlaced: Bool? { lock.lock(); defer { lock.unlock() }; return interlaced }
     private var spsLogged = false
     /// Czy systemowy odtwarzacz Apple obsłuży ten kanał (nil = jeszcze nie wiadomo). Decyduje tabela strumieni (PMT):
     /// obraz H.264/HEVC i dźwięk AAC, AC-3, E-AC-3 lub MPEG; reszta (np. AC-3 w wersji DVB, obraz MPEG-2) idzie przez VLC.
@@ -76,7 +77,7 @@ final class HLS {
 
     func reset(gen g: Int) {
         lock.lock(); defer { lock.unlock() }
-        interlaced = nil; spsLogged = false; segs.removeAll(); bytes = 0; gen = g; nextSeq = 0; discRemoved = 0; targetDur = 2
+        interlaced = nil; spsLogged = false; floorSeq = nil; segs.removeAll(); bytes = 0; gen = g; nextSeq = 0; discRemoved = 0; targetDur = 2
         cur.removeAll(); pat = nil; pmt = nil; pmtPid = -1; videoPid = -1; videoType = 0; pmtSeen = false
         started = false; segStart = -1; firstAt = nil; pendingDisc = false; info = ""; avOK = nil
     }
@@ -103,17 +104,27 @@ final class HLS {
         return segs.first { $0.seq == seq }?.data
     }
 
+    /// Pierwszy odcinek pokazywany odtwarzaczowi. Serwer dostawcy na starcie wysyła naraz kilkanaście sekund zapasu;
+    /// gdyby lista zawierała to wszystko, odtwarzacz Apple zaczynał ~18 s za nadawaniem i musiał potem przeskakiwać
+    /// (przy tym potrafił zostać z czarnym obrazem). Dlatego od pierwszej listy podajemy tylko końcówkę: zapas docelowy + 1 odcinek.
+    private var floorSeq: Int?
+
     func playlist(gen g: Int) -> String? {
         lock.lock(); defer { lock.unlock() }
-        guard g == gen, let first = segs.first else { return nil }
-        // Znacznik startu tylko wtedy, gdy na pewno mieści się w liście – inaczej odtwarzacz Apple odrzuca kanał
-        // („START-TIME is too close to live”); wtedy pozycję ustawia jednorazowy przeskok po starcie.
-        let total = segs.reduce(0) { $0 + $1.dur }
-        let off = max(startOffset, 1.5)
-        _ = total
-        let startTag = "#EXT-X-START:TIME-OFFSET=-\(String(format: "%.1f", max(off, Double(targetDur) + 1.5))),PRECISE=NO\n"
-        var s = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:\(targetDur)\n#EXT-X-MEDIA-SEQUENCE:\(first.seq)\n#EXT-X-DISCONTINUITY-SEQUENCE:\(discRemoved)\n" + startTag
-        for x in segs {
+        guard g == gen, !segs.isEmpty else { return nil }
+        let td = Double(targetDur)
+        let off = max(startOffset, td + 1.5)
+        if floorSeq == nil {
+            var acc = 0.0, pick = segs.first!.seq
+            for x in segs.reversed() { acc += x.dur; pick = x.seq; if acc >= off + td { break } }
+            floorSeq = pick
+        }
+        let shown = segs.filter { $0.seq >= (floorSeq ?? 0) }
+        guard let first = shown.first else { return nil }
+        let discSkipped = segs.filter { $0.seq < first.seq && $0.disc }.count
+        let startTag = "#EXT-X-START:TIME-OFFSET=-\(String(format: "%.1f", off)),PRECISE=NO\n"
+        var s = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:\(targetDur)\n#EXT-X-MEDIA-SEQUENCE:\(first.seq)\n#EXT-X-DISCONTINUITY-SEQUENCE:\(discRemoved + discSkipped)\n" + startTag
+        for x in shown {
             if x.disc { s += "#EXT-X-DISCONTINUITY\n" }
             s += String(format: "#EXTINF:%.3f,\n", x.dur) + "\(x.seq).ts\n"
         }
