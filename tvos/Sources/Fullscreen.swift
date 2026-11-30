@@ -65,8 +65,14 @@ struct FullscreenOverlay: View {
             Button("Anuluj", role: .cancel) {}
         }
         .confirmationDialog("Napisy", isPresented: $subs) {
+            if p.kind == .vod {
+                Button("Pobierz polskie napisy") { p.polishSubs(force: true) }
+                Button("Napisy wcześniej o 0,5 s") { p.shiftSubs(-0.5) }
+                Button("Napisy później o 0,5 s") { p.shiftSubs(0.5) }
+                Button("Wyłącz napisy") { p.subsOff() }
+            }
             ForEach(p.subTracks, id: \.0) { t in Button(t.1) { p.setSub(t.0) } }
-            if p.subTracks.isEmpty { Button("Brak napisów w tym strumieniu") {} }
+            if p.subTracks.isEmpty && p.kind != .vod { Button("Brak napisów w tym strumieniu") {} }
             Button("Anuluj", role: .cancel) {}
         }
         .sheet(isPresented: $epgSheet) { epgList }

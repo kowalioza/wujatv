@@ -67,19 +67,26 @@ struct CategoryColumn: View {
     @State private var query = ""
     @State private var rows: [CatRow] = []
     @State private var editTarget: EditTarget?
+    @State private var sel: Set<String> = []
 
     private var key: String { store.editKey(sec, "cats") }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             if cats.count > 14 { TextField("Szukaj kategorii…", text: $query).font(.system(size: 24)) }
+            if editMode {
+                BulkBar(count: sel.count,
+                        all: { sel = Set(rows.map { $0.id }.filter { !$0.hasPrefix("*") }) }, none: { sel = [] },
+                        hide: { store.setHidden(key, sel, true) }, show: { store.setHidden(key, sel, false) },
+                        top: { store.moveToTop(key, all: store.apply(key, cats, id: { $0.id }, showHidden: true).map { $0.id }, sel) })
+            }
             ScrollViewReader { sv in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 4) {
                         ForEach(rows) { r in
                             Button { tap(r) } label: {
                                 HStack(spacing: 14) {
-                                    Image(systemName: r.id == "*fav" ? "star.fill" : r.id == "*all" ? "globe" : r.hidden ? "eye.slash" : r.pinned ? "pin.fill" : "square.stack")
+                                    Image(systemName: editMode && !r.id.hasPrefix("*") ? (sel.contains(r.id) ? "checkmark.circle.fill" : "circle") : r.id == "*fav" ? "star.fill" : r.id == "*all" ? "globe" : r.hidden ? "eye.slash" : r.pinned ? "pin.fill" : "square.stack")
                                         .font(.system(size: 24)).frame(width: 36).foregroundStyle(.secondary)
                                     Text(r.name).font(.system(size: 27, weight: .semibold)).lineLimit(1).opacity(r.hidden ? 0.45 : 1)
                                     Spacer(minLength: 4)
@@ -91,7 +98,7 @@ struct CategoryColumn: View {
                                 if !r.id.hasPrefix("*") {
                                     Button(r.pinned ? "Odepnij" : "📌 Przypnij na górę") { store.togglePin(sec, r.id) }
                                     Button(r.hidden ? "Pokaż na liście" : "Ukryj na liście") { store.toggleHidden(key, r.id) }
-                                    Button("Edytuj…") { openEdit(r) }
+                                    Button("Zmień nazwę lub przesuń…") { openEdit(r) }
                                 }
                             }
                             .id(r.id)
@@ -105,10 +112,11 @@ struct CategoryColumn: View {
         .focusSection()
         .editDialogs($editTarget)
         .task(id: "\(cats.count)|\(store.editsVersion)|\(query)|\(editMode)|\(counts.count)") { rebuild() }
+        .onChange(of: editMode) { _ in sel = [] }
     }
 
     private func tap(_ r: CatRow) {
-        if editMode && !r.id.hasPrefix("*") { openEdit(r); return }
+        if editMode && !r.id.hasPrefix("*") { if sel.contains(r.id) { sel.remove(r.id) } else { sel.insert(r.id) }; return }
         selected = r.id
         if !r.id.hasPrefix("*") { store.touchCat(sec, r.id) }
     }
@@ -161,6 +169,30 @@ struct CategoryStyle: ButtonStyle {
     }
 }
 
+/// Działania na wielu zaznaczonych pozycjach w trybie edycji list.
+struct BulkBar: View {
+    let count: Int
+    let all: () -> Void
+    let none: () -> Void
+    let hide: () -> Void
+    let show: () -> Void
+    let top: () -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 14) {
+                b("checkmark.circle.fill", all); b("circle", none); b("eye.slash", hide); b("eye", show); b("arrow.up.to.line", top)
+            }
+            Text(count == 0 ? "Zaznacz pozycje (OK) albo wszystkie ✓ · potem: ukryj, pokaż, na górę" : "Zaznaczono: \(count)")
+                .font(.system(size: 19)).foregroundStyle(W.textSecondary).lineLimit(1)
+        }
+        .padding(.horizontal, 12)
+        .focusSection()
+    }
+    private func b(_ icon: String, _ a: @escaping () -> Void) -> some View {
+        Button(action: a) { Image(systemName: icon) }.buttonStyle(CircleStyle(size: 58))
+    }
+}
+
 /// Pasek sekcji: wyszukiwanie + „Edytuj listy”.
 struct SectionBar: View {
     let placeholder: String
@@ -172,7 +204,7 @@ struct SectionBar: View {
             Button { editMode.toggle() } label: { Label(editMode ? "Gotowe" : "Edytuj listy", systemImage: editMode ? "checkmark" : "slider.horizontal.3") }
                 .buttonStyle(PillStyle(primary: editMode))
             if editMode {
-                Text("Wybierz kategorię lub pozycję, aby ją ukryć, przenieść lub zmienić nazwę").font(.system(size: 20)).foregroundStyle(W.textSecondary)
+                Text("OK zaznacza · przytrzymaj OK: nazwa i kolejność").font(.system(size: 20)).foregroundStyle(W.textSecondary).lineLimit(1)
             }
             Spacer()
         }

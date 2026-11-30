@@ -146,11 +146,11 @@ final class PlayerModel: NSObject, ObservableObject {
         guard let api = api else { return }
         stopAll(keepKind: true)
         kind = .live; channel = ch; self.list = list; title = ch.name
-        alts = allChannels.filter { $0.id != ch.id && altKey($0.name) == altKey(ch.name) && !altKey(ch.name).isEmpty }
+        alts = MainActor.assumeIsolated { Library.shared.siblings(of: ch) }
         if altTried.isEmpty || !altTried.contains(ch.id) { altTried = [ch.id] }
         Store.shared.lastChannel[Store.shared.currentId ?? "-"] = ch.id
         Store.shared.touchChannel(ch.id)
-        stalls = []; sessionAt = Date(); minuteAt = Date(); stallStart = nil; setStalled(false)
+        stalls = []; sessionAt = Date(); minuteAt = Date(); stallStart = nil; setStalled(false); epg = []
         videoSize = .zero; stats.videoSize = .zero; stats.fps = 0; stats.codec = ""
         vlcOpened = false; firstDataAt = nil; directFallback = false; directTried = false; rateNow = 1
         gen = Hub.shared.reset()
@@ -384,8 +384,53 @@ final class PlayerModel: NSObject, ObservableObject {
     }
 
     // MARK: filmy i seriale
-    func playVOD(url: URL, title: String, key: String) {
+    private var vodURL: URL?
+    private var vodName = ""
+    private var vodSE: (Int, Int)?
+    private var subsChecked = false
+    @Published var subsInfo = ""
+
+    /// Polskie napisy: najpierw ścieżka wbudowana w plik, potem OpenSubtitles. `force` – także gdy dźwięk jest po polsku.
+    func polishSubs(force: Bool) {
+        guard kind == .vod, let url = vodURL else { return }
+        let aud = audioTracks.first { $0.0 == vlc.currentAudioTrackIndex }?.1.lowercased() ?? ""
+        let nameL = vodName.lowercased()
+        let polishAudio = aud.contains("pol") || aud.contains("[pl") || nameL.contains("lektor") || nameL.contains("dubbing")
+        dlog("napisy", "dźwięk: „\(aud)” – \(polishAudio ? "polski" : "nie rozpoznano polskiego"); wbudowane napisy: \(subTracks.map { $0.1 }.joined(separator: ", "))")
+        if polishAudio && !force { return }
+        if let t = subTracks.first(where: { let n = $0.1.lowercased(); return $0.0 >= 0 && (n.contains("pol") || n.contains("[pl")) }) {
+            vlc.currentVideoSubTitleIndex = t.0
+            subsInfo = "wbudowane: \(t.1)"; flash("Napisy polskie (wbudowane)")
+            return
+        }
+        let s = Store.shared.settings
+        guard !s.osKey.isEmpty else {
+            if force { flash("Brak klucza OpenSubtitles – wpisz go w ustawieniach z przeglądarki", 6) }
+            return
+        }
+        let name = vodName, se = vodSE
+        Task { [weak self] in
+            let r = await SubsService.shared.fetch(name: name, url: url, season: se?.0, episode: se?.1, key: s.osKey, user: s.osUser, pass: s.osPass)
+            await MainActor.run { [weak self] in
+                guard let self = self, self.kind == .vod, self.vodURL == url else { return }
+                if let r = r {
+                    _ = self.vlc.addPlaybackSlave(r.path, type: .subtitle, enforce: true)
+                    self.subsInfo = (r.hashMatch ? "dopasowane do pliku" : "dopasowane po tytule") + ": \(r.release)"
+                    self.flash("Napisy polskie " + (r.hashMatch ? "(zsynchronizowane z tym plikiem)" : "(dopasowane po tytule – w razie przesunięcia: Napisy → wcześniej/później)"), 6)
+                } else if force { self.flash("Nie znaleziono polskich napisów", 5) }
+            }
+        }
+    }
+    /// przesunięcie napisów w sekundach (dodatnie = później)
+    func shiftSubs(_ by: Double) {
+        vlc.currentVideoSubTitleDelay += Int(by * 1_000_000)
+        flash(String(format: "Napisy: %+.1f s", Double(vlc.currentVideoSubTitleDelay) / 1_000_000), 2)
+    }
+    func subsOff() { vlc.currentVideoSubTitleIndex = -1; subsInfo = "" }
+
+    func playVOD(url: URL, title: String, key: String, name: String? = nil, season: Int? = nil, episode: Int? = nil) {
         stopAll(keepKind: true)
+        vodURL = url; vodName = name ?? title; vodSE = season.flatMap { s in episode.map { (s, $0) } }; subsChecked = false; subsInfo = ""
         kind = .vod; channel = nil; self.title = title; vodKey = key; fullscreen = true; pictureLogged = false; openedAt = Date()
         useAV = false; avView.isHidden = true; videoView.isHidden = false; engineName = "VLC"
         vodResume = Store.shared.resume[key] ?? 0
@@ -518,6 +563,10 @@ final class PlayerModel: NSObject, ObservableObject {
             let pos = Double(t) / 1000
             if abs(pos - stats.position) >= 0.5 { stats.position = pos }
             if let l = vlc.media?.length.intValue, l > 0, Double(l) / 1000 != duration { duration = Double(l) / 1000; stats.duration = duration }
+            if !subsChecked, pictureLogged, now.timeIntervalSince(openedAt) > 5, st == .playing {
+                subsChecked = true
+                if Store.shared.settings.autoSubs { polishSubs(force: false) }
+            }
             if vodResume > 30, duration > 0, t > 0 { vlc.time = VLCTime(int: Int32(vodResume * 1000)); vodResume = 0 }
             if st == .ended { saveSession(); stop() }
             return
@@ -586,7 +635,8 @@ final class PlayerModel: NSObject, ObservableObject {
         guard let ch = channel, let api = api else { return }
         epgTask = Task { [weak self] in
             while !Task.isCancelled {
-                let e = await api.shortEpg(ch.id, limit: 8)
+                _ = api
+                let e = await EpgService.epg(for: ch, limit: 8, allowDownload: true)
                 await MainActor.run { [weak self] in if self?.channel?.id == ch.id { self?.epg = e } }
                 try? await Task.sleep(nanoseconds: 300 * 1_000_000_000)
             }

@@ -24,13 +24,21 @@ small{color:#8a8e99}
 <label>Opóźnienie / zapas na żywo</label><select id="latency"><option value="low">Minimalne – najbliżej nadawania</option><option value="balanced">Zrównoważone</option><option value="stable">Stabilne – największy zapas</option></select>
 <label>Odtwarzacz kanałów na żywo</label><select id="engine"><option value="auto">Automatyczny (zalecane)</option><option value="apple">Zawsze systemowy Apple</option><option value="vlc">Zawsze VLC</option></select>
 <label><input type="checkbox" id="autoAlt" style="width:auto"> Automatyczne zapasowe źródło, gdy kanał się zacina</label>
-<label><input type="checkbox" id="deinterlace" style="width:auto"> Usuwanie przeplotu w VLC</label></div>
+<label><input type="checkbox" id="deinterlace" style="width:auto"> Usuwanie przeplotu w VLC</label>
+<label><input type="checkbox" id="extEpg" style="width:auto"> Zewnętrzny program TV (epg.ovh), gdy dostawca go nie podaje</label></div>
+<h2>Napisy i oceny</h2><div class="card">
+<label><input type="checkbox" id="autoSubs" style="width:auto"> Polskie napisy automatycznie, gdy dźwięk filmu nie jest po polsku</label>
+<small>Napisy pobiera serwis OpenSubtitles.com. Załóż tam darmowe konto, a w profilu (API Consumers) utwórz klucz API. Bez klucza aplikacja używa tylko napisów wbudowanych w plik.</small>
+<div class="row"><div><label>OpenSubtitles – klucz API</label><input id="osKey"></div><div><label>OpenSubtitles – login</label><input id="osUser"></div></div>
+<div class="row"><div><label>OpenSubtitles – hasło</label><input id="osPass" type="password"></div><div><label>OMDb – klucz API (oceny IMDb, darmowy z omdbapi.com)</label><input id="omdbKey"></div></div>
+<small>Polskie opisy i oceny Filmweb nie wymagają klucza.</small></div>
 <button onclick="save()">Zapisz na Apple TV</button>
 <h2>Kategorie</h2><div class="card">
 <div><button class="g" id="t_live" onclick="tab('live')">Live TV</button><button class="g" id="t_vod" onclick="tab('vod')">Filmy</button><button class="g" id="t_series" onclick="tab('series')">Seriale</button></div>
 <label>Filtr (np. „PL”) – działa też na przyciski poniżej</label><input id="cf" oninput="drawCats()" placeholder="Szukaj kategorii…">
-<div><button class="g" onclick="bulk(true)">Pokaż widoczne w filtrze</button><button class="g" onclick="bulk(false)">Ukryj widoczne w filtrze</button><button class="g" onclick="toTop()">Przenieś widoczne w filtrze na górę</button><button class="g" onclick="resetCats()">Przywróć domyślne</button></div>
-<small>☑ = widoczna na telewizorze · 📌 = przypięta na górze · nazwę można zmienić · kolejność: przeciągnij wiersz albo użyj ▲▼. Dotyczy aktywnego konta.</small>
+<div><button class="g" onclick="selAll(true)">Zaznacz wszystkie (z filtra)</button><button class="g" onclick="selAll(false)">Odznacz wszystkie</button> <b id="selN"></b></div>
+<div><button class="g" onclick="bulk(true)">Pokaż zaznaczone</button><button class="g" onclick="bulk(false)">Ukryj zaznaczone</button><button class="g" onclick="pinSel(true)">Przypnij zaznaczone</button><button class="g" onclick="pinSel(false)">Odepnij zaznaczone</button><button class="g" onclick="toTop()">Zaznaczone na górę</button><button class="g" onclick="resetCats()">Przywróć domyślne</button></div>
+<small>Pierwsze pole = zaznaczenie do działań zbiorczych · ☑ = widoczna na telewizorze · 📌 = przypięta na górze · nazwę można zmienić · kolejność: przeciągnij wiersz albo użyj ▲▼. Dotyczy aktywnego konta.</small>
 <div id="cats" style="max-height:60vh;overflow:auto;margin-top:10px"></div>
 <button onclick="save()">Zapisz na Apple TV</button></div>
 <h2>Kopia zapasowa</h2><div class="card"><small>Wszystko: konta, ustawienia, ulubione, przypięte kategorie, edycja list. Można zapisać do pliku i wgrać ponownie (także po reinstalacji).</small><br>
@@ -42,28 +50,31 @@ let cfg=null;const $=i=>document.getElementById(i),msg=(t,ok)=>{$('msg').textCon
 const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function draw(){ $('accs').innerHTML=cfg.profiles.map((p,i)=>`<div class="acc"><div class="row"><div><label>Nazwa</label><input data-i="${i}" data-f="name" value="${esc(p.name)}"></div><div><label>Adres serwera</label><input data-i="${i}" data-f="server" value="${esc(p.server)}"></div></div><div class="row"><div><label>Login</label><input data-i="${i}" data-f="user" value="${esc(p.user)}"></div><div><label>Hasło</label><input data-i="${i}" data-f="pass" value="${esc(p.pass)}"></div></div><label><input type="radio" name="cur" ${cfg.currentId===p.id?'checked':''} onchange="cfg.currentId='${p.id}'" style="width:auto"> aktywne</label><button class="g" onclick="cfg.profiles.splice(${i},1);draw()">Usuń</button></div>`).join('')||'<small>Brak kont</small>';
  document.querySelectorAll('#accs input[data-f]').forEach(e=>e.oninput=()=>cfg.profiles[e.dataset.i][e.dataset.f]=e.value);
- $('latency').value=cfg.settings.latency;$('engine').value=cfg.settings.engine||'auto';$('autoAlt').checked=cfg.settings.autoAlt;$('deinterlace').checked=cfg.settings.deinterlace}
+ $('latency').value=cfg.settings.latency;$('engine').value=cfg.settings.engine||'auto';$('autoAlt').checked=cfg.settings.autoAlt;$('deinterlace').checked=cfg.settings.deinterlace;['osKey','osUser','osPass','omdbKey'].forEach(k=>$(k).value=cfg.settings[k]||'');$('autoSubs').checked=cfg.settings.autoSubs!==false;$('extEpg').checked=cfg.settings.extEpg!==false}
 function addAcc(){const id=crypto.randomUUID?crypto.randomUUID():String(Date.now());cfg.profiles.push({id,name:'',server:'http://',user:'',pass:''});if(!cfg.currentId)cfg.currentId=id;draw()}
-let cats={live:[],vod:[],series:[]},sec='live',drag=null;
+let cats={live:[],vod:[],series:[]},sec='live',drag=null,sel=new Set();
+function pick(id,on){on?sel.add(id):sel.delete(id);$('selN').textContent=sel.size?'Zaznaczono: '+sel.size:''}
+function selAll(on){sel=new Set(on?vis().map(c=>c.id):[]);drawCats()}
+function pinSel(on){let p=(cfg.pins[pk()]||[]).filter(x=>!sel.has(x));if(on)p=p.concat([...sel]);cfg.pins[pk()]=p;drawCats()}
 const ek=()=>cfg.currentId+':'+sec+':cats',pk=()=>cfg.currentId+':'+sec;
 function ed(){cfg.edits=cfg.edits||{};return cfg.edits[ek()]=cfg.edits[ek()]||{hidden:[],names:{},order:[]}}
 function ordered(){const e=ed(),pos={};e.order.forEach((id,i)=>pos[id]=i);return cats[sec].map((c,i)=>({c,i})).sort((a,b)=>{const x=pos[a.c.id],y=pos[b.c.id];return x!=null&&y!=null?x-y:x!=null?-1:y!=null?1:a.i-b.i}).map(x=>x.c)}
 function setOrder(l){ed().order=l.map(c=>c.id)}
 function vis(){const f=$('cf').value.toLowerCase(),e=ed();return ordered().filter(c=>!f||(e.names[c.id]||c.name).toLowerCase().includes(f))}
-function tab(s){sec=s;['live','vod','series'].forEach(x=>$('t_'+x).style.outline=x===s?'2px solid #ff6b00':'');drawCats()}
-function drawCats(){if(!cfg)return;const e=ed(),pins=(cfg.pins=cfg.pins||{})[pk()]||[],l=vis();
- $('cats').innerHTML=l.map(c=>`<div draggable="true" data-id="${esc(c.id)}" style="display:flex;gap:8px;align-items:center;padding:5px 2px;border-bottom:1px solid #22223a;${e.hidden.includes(c.id)?'opacity:.45':''}"><span style="cursor:grab">☰</span><input type="checkbox" style="width:auto" title="widoczna" ${e.hidden.includes(c.id)?'':'checked'} onchange="hid('${esc(c.id)}',!this.checked)"><label style="margin:0" title="przypięta"><input type="checkbox" style="width:auto" ${pins.includes(c.id)?'checked':''} onchange="pin('${esc(c.id)}',this.checked)">📌</label><input value="${esc(e.names[c.id]||c.name)}" title="${esc(c.name)}" onchange="ren('${esc(c.id)}',this.value,this.title)"><small style="width:60px;text-align:right">${c.n}</small><button class="g" style="margin:0;padding:6px 10px" onclick="mv('${esc(c.id)}',-1)">▲</button><button class="g" style="margin:0;padding:6px 10px" onclick="mv('${esc(c.id)}',1)">▼</button></div>`).join('')||'<small>Brak kategorii (listy na telewizorze jeszcze się wczytują?)</small>';
+function tab(s){sec=s;sel=new Set();['live','vod','series'].forEach(x=>$('t_'+x).style.outline=x===s?'2px solid #ff6b00':'');drawCats()}
+function drawCats(){if(!cfg)return;$('selN').textContent=sel.size?'Zaznaczono: '+sel.size:'';const e=ed(),pins=(cfg.pins=cfg.pins||{})[pk()]||[],l=vis();
+ $('cats').innerHTML=l.map(c=>`<div draggable="true" data-id="${esc(c.id)}" style="display:flex;gap:8px;align-items:center;padding:5px 2px;border-bottom:1px solid #22223a;${e.hidden.includes(c.id)?'opacity:.45':''}"><span style="cursor:grab">☰</span><input type="checkbox" style="width:auto;outline:2px solid #ff6b00" title="zaznacz" ${sel.has(c.id)?'checked':''} onchange="pick('${esc(c.id)}',this.checked)"><input type="checkbox" style="width:auto" title="widoczna" ${e.hidden.includes(c.id)?'':'checked'} onchange="hid('${esc(c.id)}',!this.checked)"><label style="margin:0" title="przypięta"><input type="checkbox" style="width:auto" ${pins.includes(c.id)?'checked':''} onchange="pin('${esc(c.id)}',this.checked)">📌</label><input value="${esc(e.names[c.id]||c.name)}" title="${esc(c.name)}" onchange="ren('${esc(c.id)}',this.value,this.title)"><small style="width:60px;text-align:right">${c.n}</small><button class="g" style="margin:0;padding:6px 10px" onclick="mv('${esc(c.id)}',-1)">▲</button><button class="g" style="margin:0;padding:6px 10px" onclick="mv('${esc(c.id)}',1)">▼</button></div>`).join('')||'<small>Brak kategorii (listy na telewizorze jeszcze się wczytują?)</small>';
  document.querySelectorAll('#cats>div').forEach(d=>{d.ondragstart=()=>drag=d.dataset.id;d.ondragover=ev=>ev.preventDefault();d.ondrop=ev=>{ev.preventDefault();if(drag==null||drag===d.dataset.id)return;const o=ordered(),a=o.findIndex(c=>c.id===drag),it=o.splice(a,1)[0],b=o.findIndex(c=>c.id===d.dataset.id);o.splice(b,0,it);setOrder(o);drawCats()}})}
 function hid(id,h){const e=ed();e.hidden=e.hidden.filter(x=>x!==id);if(h)e.hidden.push(id);drawCats()}
 function pin(id,on){const p=cfg.pins[pk()]=(cfg.pins[pk()]||[]).filter(x=>x!==id);if(on)p.push(id)}
 function ren(id,v,orig){const e=ed();if(!v||v===orig)delete e.names[id];else e.names[id]=v}
 function mv(id,d){const o=ordered(),v=vis(),i=v.findIndex(c=>c.id===id),j=i+d;if(j<0||j>=v.length)return;const a=o.findIndex(c=>c.id===id),it=o.splice(a,1)[0],b=o.findIndex(c=>c.id===v[j].id);o.splice(d>0?b+1:b,0,it);setOrder(o);drawCats()}
-function bulk(show){const e=ed(),ids=vis().map(c=>c.id);e.hidden=e.hidden.filter(x=>!ids.includes(x));if(!show)e.hidden.push(...ids);drawCats()}
-function toTop(){const v=vis(),ids=v.map(c=>c.id);setOrder(v.concat(ordered().filter(c=>!ids.includes(c.id))));drawCats()}
+function bulk(show){const e=ed(),ids=[...sel];e.hidden=e.hidden.filter(x=>!ids.includes(x));if(!show)e.hidden.push(...ids);drawCats()}
+function toTop(){const o=ordered();setOrder(o.filter(c=>sel.has(c.id)).concat(o.filter(c=>!sel.has(c.id))));drawCats()}
 function resetCats(){if(confirm('Przywrócić domyślne kategorie w tej sekcji?')){delete cfg.edits[ek()];drawCats()}}
 async function load(){try{const r=await fetch('/api/config?k='+$('k').value);if(!r.ok){msg(await r.text());return}cfg=await r.json();cfg.edits=cfg.edits||{};cfg.pins=cfg.pins||{};try{cats=await(await fetch('/api/cats?k='+$('k').value)).json()}catch(e){}$('app').style.display='';draw();tab(sec);msg('Wczytano',1)}catch(e){msg('Brak połączenia z Apple TV')}}
 async function send(o){const r=await fetch('/api/config?k='+$('k').value,{method:'POST',body:JSON.stringify(o)});msg(await r.text(),r.ok);return r.ok}
-function save(){cfg.settings.latency=$('latency').value;cfg.settings.engine=$('engine').value;cfg.settings.autoAlt=$('autoAlt').checked;cfg.settings.deinterlace=$('deinterlace').checked;send(cfg)}
+function save(){cfg.settings.latency=$('latency').value;cfg.settings.engine=$('engine').value;cfg.settings.autoAlt=$('autoAlt').checked;cfg.settings.deinterlace=$('deinterlace').checked;['osKey','osUser','osPass','omdbKey'].forEach(k=>cfg.settings[k]=$(k).value.trim());cfg.settings.autoSubs=$('autoSubs').checked;cfg.settings.extEpg=$('extEpg').checked;send(cfg)}
 function exp(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(cfg,null,1)],{type:'application/json'}));a.download='wuja-tv-kopia.json';a.click()}
 async function imp(i){try{const o=JSON.parse(await i.files[0].text());if(await send(o)){cfg=o;draw()}}catch(e){msg('To nie jest plik kopii WUJA TV')}}
 </script></html>

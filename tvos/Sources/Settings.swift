@@ -48,6 +48,9 @@ struct SettingsView: View {
                         }
                         toggle("Usuwanie przeplotu w VLC (1080i/576i)", $store.settings.deinterlace)
                         toggle("Automatyczne zapasowe źródło, gdy kanał się zacina", $store.settings.autoAlt)
+                        toggle("Polskie napisy automatycznie, gdy dźwięk nie jest po polsku", $store.settings.autoSubs)
+                        toggle("Zewnętrzny program TV, gdy dostawca go nie podaje", $store.settings.extEpg)
+                        Text(store.settings.osKey.isEmpty ? "Napisy z internetu: brak klucza OpenSubtitles – wpisz go w ustawieniach z przeglądarki." : "Napisy z internetu: OpenSubtitles skonfigurowane.").font(.system(size: 19)).foregroundStyle(.tertiary)
                     }
                 }
                 .frame(maxWidth: 820)

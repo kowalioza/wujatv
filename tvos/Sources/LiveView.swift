@@ -14,6 +14,7 @@ struct LiveView: View {
     @State private var more = 0
     @State private var editTarget: EditTarget?
     @State private var building = false
+    @State private var sel: Set<String> = []
 
     private var chKey: String { store.editKey("live", "ch") }
     private var ordKey: String { store.editKey("live", "ord:\(cat)") }
@@ -29,11 +30,19 @@ struct LiveView: View {
         .editDialogs($editTarget)
         .task(id: "\(cat)|\(q)|\(editMode)|\(lib.channels.count)|\(store.editsVersion)") { await rebuild() }
         .onAppear { if let c = nav.liveCat { cat = c; nav.liveCat = nil } }
+        .onChange(of: editMode) { _ in sel = [] }
+        .onChange(of: cat) { _ in sel = [] }
     }
 
     private var channelColumn: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionBar(placeholder: "Szukaj kanału…", query: $q, editMode: $editMode)
+            if editMode {
+                BulkBar(count: sel.count,
+                        all: { sel = Set(shown.map { String($0.id) }) }, none: { sel = [] },
+                        hide: { store.setHidden(chKey, sel, true) }, show: { store.setHidden(chKey, sel, false) },
+                        top: { store.moveToTop(ordKey, all: store.apply(ordKey, baseList(), id: { String($0.id) }, showHidden: true).map { String($0.id) }, sel) })
+            }
             if let e = lib.error {
                 Text("Nie udało się wczytać list: \(e)").foregroundStyle(W.bad).font(.system(size: 22))
                 Button("Spróbuj ponownie") { Task { await lib.load(force: true) } }.buttonStyle(PillStyle())
@@ -49,7 +58,8 @@ struct LiveView: View {
                         ForEach(rows) { row in
                             let ch = row.ch
                             ChannelRow(ch: ch, num: row.num, name: names.names[String(ch.id)] ?? ch.name,
-                                       hidden: names.hidden.contains(String(ch.id)), playing: player.channel?.id == ch.id) {
+                                       hidden: names.hidden.contains(String(ch.id)), playing: player.channel?.id == ch.id,
+                                       checked: editMode ? sel.contains(String(ch.id)) : nil) {
                                 tap(ch, name: names.names[String(ch.id)] ?? ch.name, hidden: names.hidden.contains(String(ch.id)))
                             } edit: {
                                 openEdit(ch, name: names.names[String(ch.id)] ?? ch.name, hidden: names.hidden.contains(String(ch.id)))
@@ -67,7 +77,7 @@ struct LiveView: View {
     }
 
     private func tap(_ ch: Channel, name: String, hidden: Bool) {
-        if editMode { openEdit(ch, name: name, hidden: hidden); return }
+        if editMode { let k = String(ch.id); if sel.contains(k) { sel.remove(k) } else { sel.insert(k) }; return }
         if player.channel?.id == ch.id && player.kind == .live { player.fullscreen = true; return }
         player.playLive(ch, in: shown)
     }
@@ -144,6 +154,7 @@ struct ChannelRow: View {
     let name: String
     let hidden: Bool
     let playing: Bool
+    var checked: Bool? = nil
     let action: () -> Void
     let edit: () -> Void
     @EnvironmentObject var store: Store
@@ -153,6 +164,7 @@ struct ChannelRow: View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 16) {
+                    if let c = checked { Image(systemName: c ? "checkmark.circle.fill" : "circle").font(.system(size: 28)) }
                     Logo(url: ch.icon, name: name).frame(width: 76, height: 52)
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 8) {
@@ -178,7 +190,7 @@ struct ChannelRow: View {
         .buttonStyle(CardStyle(selected: playing, radius: 18, padH: 18, padV: 12))
         .contextMenu {
             Button(store.isFav("live", String(ch.id)) ? "Usuń z ulubionych" : "Dodaj do ulubionych") { store.toggleFav("live", String(ch.id)) }
-            Button("Edytuj (ukryj, nazwa, kolejność)…") { edit() }
+            Button("Zmień nazwę lub przesuń…") { edit() }
         }
         .task(id: ch.id) { now = await NowEpg.shared.get(ch.id) }
     }

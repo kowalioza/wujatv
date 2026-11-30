@@ -22,6 +22,13 @@ final class Library: ObservableObject {
     @Published var newMovies: [Movie] = []
     @Published var newSeries: [Series] = []
     var chById: [Int: Channel] = [:]
+    /// te same kanały w różnych wersjach (HD/RAW/4K…) – do zapasowych źródeł i pożyczania programu TV
+    private var altIndex: [String: [Channel]] = [:]
+    private var altKeyOf: [Int: String] = [:]
+    func siblings(of ch: Channel) -> [Channel] {
+        guard let k = altKeyOf[ch.id], !k.isEmpty else { return [] }
+        return (altIndex[k] ?? []).filter { $0.id != ch.id }
+    }
     var movieById: [Int: Movie] = [:]
     private var loadedFor: String?
 
@@ -54,6 +61,12 @@ final class Library: ObservableObject {
             loadedFor = p.id
             loading = false
             dlog("biblioteka", "kanały: \(b.count) w \(a.count) kategoriach")
+            let (ai, ak) = await Task.detached(priority: .utility) { () -> ([String: [Channel]], [Int: String]) in
+                var idx: [String: [Channel]] = [:], keys: [Int: String] = [:]
+                for c in b { let k = altKey(c.name); keys[c.id] = k; if !k.isEmpty { idx[k, default: []].append(c) } }
+                return (idx, keys)
+            }.value
+            altIndex = ai; altKeyOf = ak
             vodCats = (try? await vc) ?? []
             let m = (try? await mv) ?? []
             let (mg, mid, mnew) = await Task.detached(priority: .utility) {
@@ -136,7 +149,9 @@ actor NowEpg {
         guard let p = Store.shared.profile else { return nil }
         while running >= 2 { await withCheckedContinuation { waiters.append($0) } }
         running += 1
-        let e = await Xtream(p: p).shortEpg(id, limit: 1).first
+        let ch = await MainActor.run { Library.shared.chById[id] }
+        let e: EpgItem?
+        if let ch = ch { e = await EpgService.epg(for: ch, limit: 1, allowDownload: false).first } else { e = await Xtream(p: p).shortEpg(id, limit: 1).first }
         running -= 1
         if !waiters.isEmpty { waiters.removeFirst().resume() }
         cache[id] = (e, Date())

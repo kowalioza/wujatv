@@ -47,7 +47,19 @@ struct AppSettings: Codable, Equatable {
         autoAlt = (try? c.decode(Bool.self, forKey: .autoAlt)) ?? true
         updSeen = (try? c.decode(String.self, forKey: .updSeen)) ?? ""
         engine = try? c.decode(String.self, forKey: .engine)
+        osKey = (try? c.decode(String.self, forKey: .osKey)) ?? ""
+        osUser = (try? c.decode(String.self, forKey: .osUser)) ?? ""
+        osPass = (try? c.decode(String.self, forKey: .osPass)) ?? ""
+        omdbKey = (try? c.decode(String.self, forKey: .omdbKey)) ?? ""
+        autoSubs = (try? c.decode(Bool.self, forKey: .autoSubs)) ?? true
+        extEpg = (try? c.decode(Bool.self, forKey: .extEpg)) ?? true
     }
+    /// OpenSubtitles: klucz API i konto; OMDb: klucz do ocen IMDb
+    var osKey = "", osUser = "", osPass = "", omdbKey = ""
+    /// polskie napisy automatycznie, gdy dźwięk nie jest po polsku
+    var autoSubs = true
+    /// zewnętrzny program TV dla kanałów bez programu od dostawcy
+    var extEpg = true
     var latency: LatencyMode = .low
     var deinterlace: Bool = true
     var autoAlt: Bool = true
@@ -206,6 +218,12 @@ final class Store: ObservableObject {
         let j = by == Int.min ? 0 : by == Int.max ? l.count : max(0, min(l.count, i + by))
         l.insert(id, at: j)
         var e = edit(k); e.order = l; edits[k] = e
+    }
+    func setHidden(_ k: String, _ ids: Set<String>, _ hidden: Bool) {
+        var e = edit(k); if hidden { e.hidden.formUnion(ids) } else { e.hidden.subtract(ids) }; edits[k] = e
+    }
+    func moveToTop(_ k: String, all: [String], _ ids: Set<String>) {
+        var e = edit(k); e.order = all.filter { ids.contains($0) } + all.filter { !ids.contains($0) }; edits[k] = e
     }
     func resetEdits(_ k: String) { edits.removeValue(forKey: k) }
 

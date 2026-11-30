@@ -282,6 +282,19 @@ struct SeriesView: View {
     }
 }
 
+/// Oceny: Filmweb i IMDb (gdy dostępne), w ostateczności ocena od dostawcy.
+struct RatingsRow: View {
+    let ext: ExtMeta
+    let provider: String?
+    var body: some View {
+        HStack(spacing: 14) {
+            if let f = ext.filmweb, f > 0 { Badge("Filmweb " + String(format: "%.1f", f).replacingOccurrences(of: ".", with: ",")) }
+            if let i = ext.imdb { Badge("IMDb " + i) }
+            if ext.filmweb == nil && ext.imdb == nil, let r = provider, let v = Double(r), v > 0 { Badge("★ " + String(format: "%.1f", v)) }
+        }
+    }
+}
+
 // MARK: - Szczegóły filmu
 
 struct MovieDetail: View {
@@ -289,6 +302,7 @@ struct MovieDetail: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) var dismiss
     @State private var info = VodInfo()
+    @State private var ext = ExtMeta()
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
@@ -301,7 +315,8 @@ struct MovieDetail: View {
                     RubyLabel(info.genre.isEmpty ? "Film" : "Film · " + info.genre)
                     Text(m.name).font(.system(size: 58, weight: .heavy)).lineLimit(2)
                     Text([info.year, info.duration].filter { !$0.isEmpty }.joined(separator: " · ")).font(.system(size: 26)).monospacedDigit().foregroundStyle(W.textSecondary)
-                    if !info.plot.isEmpty { Text(info.plot).font(.system(size: 26)).foregroundStyle(W.textSecondary).lineLimit(5) }
+                    RatingsRow(ext: ext, provider: m.rating)
+                    if let p = ext.plot ?? (info.plot.isEmpty ? nil : info.plot) { Text(p).font(.system(size: 26)).foregroundStyle(W.textSecondary).lineLimit(6) }
                     if !info.director.isEmpty { Text("Reżyseria: \(info.director)").font(.system(size: 22)).foregroundStyle(W.textTertiary).lineLimit(1) }
                     if !info.cast.isEmpty { Text("Obsada: \(info.cast)").font(.system(size: 22)).foregroundStyle(W.textTertiary).lineLimit(2) }
                     HStack(spacing: 22) {
@@ -322,6 +337,7 @@ struct MovieDetail: View {
             .padding(W.marginH)
         }
         .task { if let p = store.profile { info = await Xtream(p: p).vodInfo(m.id) } }
+        .task { ext = await MetaService.shared.get(name: m.name, series: false, omdbKey: store.settings.omdbKey) }
     }
 
     private func play(resume: Bool) {
@@ -341,6 +357,7 @@ struct SeriesDetail: View {
     @State private var eps: [Episode] = []
     @State private var season = 1
     @State private var loading = true
+    @State private var ext = ExtMeta()
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -356,7 +373,8 @@ struct SeriesDetail: View {
                 VStack(alignment: .leading, spacing: 20) {
                     RubyLabel("Serial")
                     Text(s.name).font(.system(size: 52, weight: .heavy)).lineLimit(2)
-                    if let p = s.plot { Text(p).font(.system(size: 24)).foregroundStyle(W.textSecondary).lineLimit(3) }
+                    RatingsRow(ext: ext, provider: s.rating)
+                    if let p = ext.plot ?? s.plot { Text(p).font(.system(size: 24)).foregroundStyle(W.textSecondary).lineLimit(3) }
                     if loading { ProgressView() }
                     let seasons = Array(Set(eps.map { $0.season })).sorted()
                     if seasons.count > 1 {
@@ -403,12 +421,13 @@ struct SeriesDetail: View {
             season = eps.first?.season ?? 1
             loading = false
         }
+        .task { ext = await MetaService.shared.get(name: s.name, series: true, omdbKey: store.settings.omdbKey) }
     }
 
     private func play(_ e: Episode) {
         guard let p = store.profile else { return }
         dismiss()
-        PlayerModel.shared.playVOD(url: Xtream(p: p).episodeURL(e), title: "\(s.name) – S\(e.season)E\(e.num) \(e.title)", key: "e\(e.id)")
+        PlayerModel.shared.playVOD(url: Xtream(p: p).episodeURL(e), title: "\(s.name) – S\(e.season)E\(e.num) \(e.title)", key: "e\(e.id)", name: s.name, season: e.season, episode: e.num)
     }
 }
 
