@@ -32,7 +32,6 @@ targets:
         UIRequiredDeviceCapabilities: [arm64]
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
-          NSAllowsLocalNetworking: true
         NSLocalNetworkUsageDescription: "WUJA TV udostępnia w sieci domowej stronę z raportem diagnostycznym (adres w Ustawieniach)."
     settings:
       base:

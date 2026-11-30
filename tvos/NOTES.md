@@ -1,4 +1,3 @@
-Pierwsza wersja WUJA TV dla Apple TV.
+Poprawka logowania na Apple TV.
 
-- Telewizja na żywo, filmy, seriale, ulubione – ta sama logika odporności na przerwy u dostawcy co w wersji dla Windows.
-
+- Naprawione logowanie do serwerów bez szyfrowania (http) – błąd „App Transport Security”.
