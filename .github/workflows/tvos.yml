@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: macos-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -26,7 +26,7 @@ jobs:
           V=$(cat VERSION); B=${{ github.run_number }}
           sed -i '' "s/MARKETING_VERSION: \".*\"/MARKETING_VERSION: \"$V\"/; s/CURRENT_PROJECT_VERSION: \".*\"/CURRENT_PROJECT_VERSION: \"$B\"/" project.yml
           xcodegen generate
-          pod install --repo-update 2>&1 | tail -20
+          pod install --repo-update > ../pod.log 2>&1 || { tail -40 ../pod.log; exit 1; }
       - name: Budowanie
         working-directory: tvos
         run: |
@@ -60,6 +60,7 @@ jobs:
             "versions": [{"version": v, "date": d, "downloadURL": url, "size": size, "localizedDescription": "\n".join(notes), "minOSVersion": "17.0"}],
             "version": v, "versionDate": d, "downloadURL": url, "size": size}]}, open('tvos-dist/altstore.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
           PY
+          git checkout -- tvos/project.yml 2>/dev/null || true
           git add tvos-dist/latest.json tvos-dist/altstore.json
           git commit -m "Apple TV: wydanie $V (budowanie ${{ github.run_number }})" || true
           for i in 1 2 3; do git pull --rebase -q origin main && git push -q origin HEAD:main && break; sleep 3; done
@@ -69,11 +70,10 @@ jobs:
         if: always()
         run: |
           echo "run=${{ github.run_number }} sha=${{ github.sha }} wynik=${{ job.status }}" >> status.txt
-          grep -nE "error:|warning: unre|fatal" build.log 2>/dev/null | head -300 > errors.txt || true
-          tail -150 build.log > build-tail.log 2>/dev/null || true
+          mkdir -p tvos-dist
+          { cat status.txt; echo; echo "=== błędy ==="; grep -nE "error:|fatal|\[!\]" build.log pod.log 2>/dev/null | head -300; echo; echo "=== koniec pod.log ==="; tail -40 pod.log 2>/dev/null; echo; echo "=== koniec build.log ==="; tail -120 build.log 2>/dev/null; } > tvos-dist/build-log.txt
           git config user.name "WUJA TV build"; git config user.email "wujatv@users.noreply.github.com"
-          git checkout -q --orphan tvos-log
-          git rm -rq --cached . || true
-          git add -f status.txt errors.txt build-tail.log
-          git commit -qm "dziennik budowania ${{ github.run_number }}"
-          git push -qf origin HEAD:tvos-log
+          git checkout -- tvos/project.yml 2>/dev/null || true
+          git add tvos-dist/build-log.txt
+          git commit -qm "Apple TV: dziennik budowania ${{ github.run_number }} (${{ job.status }})" || true
+          for i in 1 2 3; do git pull --rebase -q origin main && git push -q origin HEAD:main && break; sleep 3; done
