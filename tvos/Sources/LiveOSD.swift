@@ -128,7 +128,7 @@ struct LiveOverlay: View {
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(soft, lineWidth: 2))
     }
     private func neighbour(_ d: Int) -> Channel? {
-        guard let ch = p.channel, p.list.count > 1, let i = p.list.firstIndex(of: ch) else { return nil }
+        guard p.list.count > 1, let i = p.listIndex else { return nil }
         return p.list[(i + d + p.list.count) % p.list.count]
     }
 

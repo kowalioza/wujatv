@@ -170,6 +170,7 @@ final class PlayerModel: NSObject, ObservableObject {
         LocalServer.shared.ensureAlive()   // odtwarzacz pobiera obraz z lokalnego serwera – najpierw pewność, że odpowiada
         avReopens = 0; avBlackAt = nil
         kind = .live; channel = ch; self.list = list; title = ch.name
+        if list.contains(ch) { listAnchor = ch }
         alts = MainActor.assumeIsolated {
             Library.shared.siblings(of: ch).map { Alt(ch: $0, profile: nil) } + Library.shared.foreignSiblings(of: ch).map { Alt(ch: $1, profile: $0) }
         }
@@ -464,6 +465,15 @@ final class PlayerModel: NSObject, ObservableObject {
         }
     }
 
+    /// ostatni kanał z bieżącej listy – miejsce na liście, gdy gra źródło zapasowe spoza niej
+    private var listAnchor: Channel?
+    /// pozycja oglądanego kanału na bieżącej liście
+    var listIndex: Int? {
+        if let c = channel, let i = list.firstIndex(of: c) { return i }
+        if let a = listAnchor, let i = list.firstIndex(of: a) { return i }
+        return nil
+    }
+
     /// okno z obrazem w przewodniku (nil = cały ekran)
     @Published var miniRect: CGRect?
 
@@ -476,7 +486,9 @@ final class PlayerModel: NSObject, ObservableObject {
     }
 
     func zap(_ d: Int) {
-        guard kind == .live, let ch = channel, !list.isEmpty, let i = list.firstIndex(of: ch) else { return }
+        guard kind == .live, !list.isEmpty else { return }
+        // gdy gra zapasowe źródło spoza listy (inny kanał-bliźniak albo inne konto), liczymy od miejsca, z którego je włączono
+        guard let i = listIndex else { altTried = []; playLive(list[0], in: list); return }
         let n = list[(i + d + list.count) % list.count]
         altTried = []
         playLive(n, in: list)
