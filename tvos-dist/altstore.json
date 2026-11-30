@@ -10,18 +10,18 @@
    "iconURL": "https://raw.githubusercontent.com/kowalioza/wujatv/main/tvos-dist/icon.png",
    "versions": [
     {
-     "version": "1.3.1",
+     "version": "2.0.0",
      "date": "2026-11-30",
-     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-1.3.1/WujaTV.ipa",
-     "size": 25845461,
-     "localizedDescription": "Napis „Buforowanie” pojawia się dopiero po 2,5 s faktycznego postoju obrazu – nie miga już przy płynnej transmisji.\nUstawienia z przeglądarki: zarządzanie kategoriami Live TV, Filmów i Seriali (ukrywanie, zmiana nazw, kolejność, przypinanie, działania zbiorcze z filtrem).",
+     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-2.0.0/WujaTV.ipa",
+     "size": 18165274,
+     "localizedDescription": "Nowy motyw: stonowane kolory, szklane powierzchnie, jasny uniesiony focus, nowe logo i ikona.\nGórny pasek kapsułowy zamiast bocznego menu; zakładka „Szukaj” (kanały, filmy i seriale naraz).\nStart z dużym banerem i półkami; „Kontynuuj oglądanie” z prawdziwym paskiem postępu.\nLive TV: kategorie, lista kanałów z programem i godzinami, podgląd ze szklaną kartą programu.\nPełny ekran: szklane kapsuły (kanał, rozdzielczość, FPS, kodek, godzina), dolny dock z akcjami, poziomy Quick Zapper; panel znika po 4 s.",
      "minOSVersion": "17.0"
     }
    ],
-   "version": "1.3.1",
+   "version": "2.0.0",
    "versionDate": "2026-11-30",
-   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-1.3.1/WujaTV.ipa",
-   "size": 25845461
+   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-2.0.0/WujaTV.ipa",
+   "size": 18165274
   }
  ]
 }
