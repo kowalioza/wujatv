@@ -10,18 +10,18 @@
    "iconURL": "https://raw.githubusercontent.com/kowalioza/wujatv/main/tvos-dist/icon.png",
    "versions": [
     {
-     "version": "3.0.0",
+     "version": "3.0.1",
      "date": "2026-11-30",
-     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.0.0/WujaTV.ipa",
-     "size": 19844802,
-     "localizedDescription": "Nowa nazwa i szata: BynioTV – nowe logo (ikona, ekran górnej półki, logo w aplikacji), złoty akcent zamiast czerwieni, nowa nazwa w aplikacji, ustawieniach z przeglądarki i raporcie. Układ ekranów bez zmian.\nJednolite loga kanałów dla wszystkich kont: logo dobierane po nazwie kanału ze wspólnego zbioru logotypów pod ciemne tło; gdy kanału nie ma w zbiorze – logo od dostawcy po obróbce (obcięte marginesy, zachowane proporcje, dopasowany kolor kafelka). Loga są zapisywane na urządzeniu po pierwszym użyciu.",
+     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.0.1/WujaTV.ipa",
+     "size": 19844857,
+     "localizedDescription": "Ustawienia z przeglądarki w nowej szacie BynioTV: logo w nagłówku, złoty akcent, szklane karty, przyciski jak w aplikacji.\nBynioTV: nowa nazwa, logo i kolorystyka; jednolite loga kanałów dla wszystkich kont (z 3.0.0).",
      "minOSVersion": "17.0"
     }
    ],
-   "version": "3.0.0",
+   "version": "3.0.1",
    "versionDate": "2026-11-30",
-   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.0.0/WujaTV.ipa",
-   "size": 19844802
+   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.0.1/WujaTV.ipa",
+   "size": 19844857
   }
  ]
 }
