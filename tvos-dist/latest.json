@@ -1,9 +1,15 @@
 {
- "version": "1.0.1",
- "url": "https://github.com/kowalioza/wujatv/releases/download/tv-1.0.1/WujaTV.ipa",
- "sha256": "3be010c96494b1cbb82089d97cbf4b99db29b78861c8dad102e2e12e848c986b",
- "size": 25499660,
+ "version": "1.1.0",
+ "url": "https://github.com/kowalioza/wujatv/releases/download/tv-1.1.0/WujaTV.ipa",
+ "sha256": "1fadca263a5227a3927fd9a4b2afccbf7fedfaabb810f7a3207b454008bf1e9c",
+ "size": 25796080,
  "notes": [
-  "Naprawione logowanie do serwerów bez szyfrowania (http) – błąd „App Transport Security”."
+  "Naprawione kanały, które nie działały: dostawca zrywał połączenie po sekundzie, bo aplikacja przedstawiała się inaczej niż wersja Windows.",
+  "Pilot na pełnym ekranie: ▲▼ otwiera listę kanałów (przypadkowe muśnięcie nie zmienia kanału), OK – panel, ⏯ lub przytrzymanie OK – opcje, Menu – wyjście.",
+  "Nowy wygląd jak w Windows: menu boczne, Start, Live TV z kategoriami, listą kanałów i podglądem z programem TV.",
+  "Edycja list: ukrywanie, zmiana nazw i kolejność kategorii i kanałów; przypinanie kategorii.",
+  "„Teraz w TV” przy kanałach, szczegóły filmów, sezony seriali, wznawianie.",
+  "Szybsze działanie: listy liczone w tle, pamięć podręczna logotypów i plakatów.",
+  "Wydania do automatycznych aktualizacji przez ATVLoadly."
  ]
 }
