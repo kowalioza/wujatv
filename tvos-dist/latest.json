@@ -1,15 +1,11 @@
 {
- "version": "1.1.0",
- "url": "https://github.com/kowalioza/wujatv/releases/download/tv-1.1.0/WujaTV.ipa",
- "sha256": "1fadca263a5227a3927fd9a4b2afccbf7fedfaabb810f7a3207b454008bf1e9c",
- "size": 25796080,
+ "version": "1.1.1",
+ "url": "https://github.com/kowalioza/wujatv/releases/download/tv-1.1.1/WujaTV.ipa",
+ "sha256": "b0531c2b0c3b6859722ba94da15f41b27ba09c223e746abbfe4fd664b18db801",
+ "size": 25798601,
  "notes": [
-  "Naprawione kanały, które nie działały: dostawca zrywał połączenie po sekundzie, bo aplikacja przedstawiała się inaczej niż wersja Windows.",
-  "Pilot na pełnym ekranie: ▲▼ otwiera listę kanałów (przypadkowe muśnięcie nie zmienia kanału), OK – panel, ⏯ lub przytrzymanie OK – opcje, Menu – wyjście.",
-  "Nowy wygląd jak w Windows: menu boczne, Start, Live TV z kategoriami, listą kanałów i podglądem z programem TV.",
-  "Edycja list: ukrywanie, zmiana nazw i kolejność kategorii i kanałów; przypinanie kategorii.",
-  "„Teraz w TV” przy kanałach, szczegóły filmów, sezony seriali, wznawianie.",
-  "Szybsze działanie: listy liczone w tle, pamięć podręczna logotypów i plakatów.",
-  "Wydania do automatycznych aktualizacji przez ATVLoadly."
+  "Obraz VLC jest podłączony od startu aplikacji (wcześniej odtwarzacz mógł nie ruszać mimo pobranych danych).",
+  "Gdy odtwarzacz nie ruszy w 7 s mimo danych, kanał jest odtwarzany bezpośrednio z serwera dostawcy.",
+  "Więcej informacji w raporcie (połączenia odtwarzacza z buforem, stany VLC)."
  ]
 }
