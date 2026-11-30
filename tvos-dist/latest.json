@@ -1,11 +1,12 @@
 {
- "version": "2.9.0",
- "url": "https://github.com/kowalioza/wujatv/releases/download/tv-2.9.0/WujaTV.ipa",
- "sha256": "fe49f98ddacb0be6da7d83e0545d7ac7fbcab02250cff2ee7e292bc02a9289e4",
- "size": 21059398,
+ "version": "2.9.1",
+ "url": "https://github.com/kowalioza/wujatv/releases/download/tv-2.9.1/WujaTV.ipa",
+ "sha256": "70804e7d8171632eb397c08bc6c0eac4596cf89f60f2896c56b7ba8aa528c990",
+ "size": 21062344,
  "notes": [
-  "Kanały, na których był sam dźwięk bez obrazu (strumienie bez pełnych klatek kluczowych – m.in. Canal+ Sport, Canal+ Sport 3 i 6, TVP Sport na drugim koncie): idą od razu przez VLC, który pokazuje na nich obraz.",
-  "Drugie konto jako zapasowe źródła: ten sam kanał z konta, które nie jest teraz wybrane, trafia na listę zapasowych źródeł (przycisk zamiany źródła i automatyczna zamiana przy zacięciach, braku danych lub uszkodzonym dźwięku).",
-  "Wydarzenia: więcej kanałów na jedno wydarzenie i wybór, z którego oglądać (OK na trwającym wydarzeniu otwiera listę kanałów)."
+  "Dostawcy nadający porcjami (przerwy 5–12 s między porcjami, jak na drugim koncie): aplikacja uczy się typowej przerwy dla konta i od razu startuje kanał z pasującym zapasem zamiast zacinać się przy 2 s.",
+  "Po ponownym połączeniu serwer potrafił wysłać jeszcze raz ostatnie kilkadziesiąt sekund – taka powtórka jest teraz wycinana (pilnowanie czasu obrazu), więc obraz nie cofa się i nie buforuje.",
+  "„Szybkie ponowne połączenie” wyłącza się dla całego konta, gdy u danego dostawcy nie pomaga.",
+  "Odtwarzacz Apple: lista startowa czeka, aż pierwsza porcja od serwera zostanie pocięta – koniec startu kilkanaście sekund za nadawaniem i przeskoku po 2 s."
  ]
 }

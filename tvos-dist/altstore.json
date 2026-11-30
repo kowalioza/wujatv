@@ -10,18 +10,18 @@
    "iconURL": "https://raw.githubusercontent.com/kowalioza/wujatv/main/tvos-dist/icon.png",
    "versions": [
     {
-     "version": "2.9.0",
+     "version": "2.9.1",
      "date": "2026-11-30",
-     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-2.9.0/WujaTV.ipa",
-     "size": 21059398,
-     "localizedDescription": "Kanały, na których był sam dźwięk bez obrazu (strumienie bez pełnych klatek kluczowych – m.in. Canal+ Sport, Canal+ Sport 3 i 6, TVP Sport na drugim koncie): idą od razu przez VLC, który pokazuje na nich obraz.\nDrugie konto jako zapasowe źródła: ten sam kanał z konta, które nie jest teraz wybrane, trafia na listę zapasowych źródeł (przycisk zamiany źródła i automatyczna zamiana przy zacięciach, braku danych lub uszkodzonym dźwięku).\nWydarzenia: więcej kanałów na jedno wydarzenie i wybór, z którego oglądać (OK na trwającym wydarzeniu otwiera listę kanałów).",
+     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-2.9.1/WujaTV.ipa",
+     "size": 21062344,
+     "localizedDescription": "Dostawcy nadający porcjami (przerwy 5–12 s między porcjami, jak na drugim koncie): aplikacja uczy się typowej przerwy dla konta i od razu startuje kanał z pasującym zapasem zamiast zacinać się przy 2 s.\nPo ponownym połączeniu serwer potrafił wysłać jeszcze raz ostatnie kilkadziesiąt sekund – taka powtórka jest teraz wycinana (pilnowanie czasu obrazu), więc obraz nie cofa się i nie buforuje.\n„Szybkie ponowne połączenie” wyłącza się dla całego konta, gdy u danego dostawcy nie pomaga.\nOdtwarzacz Apple: lista startowa czeka, aż pierwsza porcja od serwera zostanie pocięta – koniec startu kilkanaście sekund za nadawaniem i przeskoku po 2 s.",
      "minOSVersion": "17.0"
     }
    ],
-   "version": "2.9.0",
+   "version": "2.9.1",
    "versionDate": "2026-11-30",
-   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-2.9.0/WujaTV.ipa",
-   "size": 21059398
+   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-2.9.1/WujaTV.ipa",
+   "size": 21062344
   }
  ]
 }
