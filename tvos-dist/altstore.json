@@ -1,0 +1,27 @@
+{
+ "name": "WUJA TV",
+ "identifier": "pl.wujatv.source",
+ "apps": [
+  {
+   "name": "WUJA TV",
+   "bundleIdentifier": "pl.wujatv.tv",
+   "developerName": "WUJA TV",
+   "localizedDescription": "Odtwarzacz IPTV (Xtream Codes) dla Apple TV.",
+   "iconURL": "https://raw.githubusercontent.com/kowalioza/wujatv/main/tvos-dist/icon.png",
+   "versions": [
+    {
+     "version": "1.0.0",
+     "date": "2026-11-30",
+     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-1.0.0/WujaTV.ipa",
+     "size": 25499683,
+     "localizedDescription": "Telewizja na żywo, filmy, seriale, ulubione – ta sama logika odporności na przerwy u dostawcy co w wersji dla Windows.",
+     "minOSVersion": "17.0"
+    }
+   ],
+   "version": "1.0.0",
+   "versionDate": "2026-11-30",
+   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-1.0.0/WujaTV.ipa",
+   "size": 25499683
+  }
+ ]
+}
