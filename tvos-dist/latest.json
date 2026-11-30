@@ -1,9 +1,15 @@
 {
- "version": "2.1.1",
- "url": "https://github.com/kowalioza/wujatv/releases/download/tv-2.1.1/WujaTV.ipa",
- "sha256": "ff11406bda4814d9dbf9a846749dec9f2f507333909ebf16d3391e7be3269cd0",
- "size": 20806192,
+ "version": "2.2.0",
+ "url": "https://github.com/kowalioza/wujatv/releases/download/tv-2.2.0/WujaTV.ipa",
+ "sha256": "d1c30318eb307cf65e99982022a305f5df1263f2f88449ec04297237da41a386",
+ "size": 20849851,
  "notes": [
-  "Nowe logo aplikacji (ikona, ekran górnej półki, logo w interfejsie) – z grafiki dostarczonej przez użytkownika."
+  "Ustawienia: wejście przez zakładkę z kołem zębatym w górnym pasku; nowy układ (działy po lewej, opcje po prawej) z pewną nawigacją pilotem.",
+  "Napisy rysuje teraz sama aplikacja (koniec z wgrywaniem pliku do VLC), a film przerwany w połowie wznawia się sam od tego samego miejsca.",
+  "Automatyczne dopasowanie napisów: dobór do konkretnego pliku, a gdy polskie są z innego wydania – dosunięcie ich do napisów wzorcowych pasujących do pliku (przesunięcie i tempo).",
+  "Kontrola tytułu przy doborze napisów (koniec z napisami do innego filmu), „Inne napisy”, zapamiętywanie ręcznego przesunięcia i pobranych napisów.",
+  "Znaczek serwisu przy ocenie (IMDb / Filmweb), także na okładce na ekranie filmu i serialu.",
+  "Kanały na żywo: usunięty błąd „START-TIME is too close to live”, przez który część kanałów przechodziła na VLC.",
+  "Zewnętrzny program TV wczytuje się wielokrotnie szybciej."
  ]
 }
