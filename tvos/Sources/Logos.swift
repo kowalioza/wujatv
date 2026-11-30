@@ -81,8 +81,11 @@ enum ChannelLogos {
         func find(_ key: String, anywhere: Bool = true) -> String? {
             let multi = key.contains(" ") || key.count >= 6
             let compact = "#" + key.replacingOccurrences(of: " ", with: "")
-            return byCountry[cc]?[key] ?? byCountry[cc]?[compact] ?? byCountry["pl"]?[key] ?? byCountry["pl"]?[compact] ?? byCountry["int"]?[key]
-                ?? (anywhere && multi ? anyCountry[key] : nil)
+            if let own = byCountry[cc] { if let p = own[key] { return p }; if let p = own[compact] { return p } }
+            if let pl = byCountry["pl"] { if let p = pl[key] { return p }; if let p = pl[compact] { return p } }
+            if let p = byCountry["int"]?[key] { return p }
+            if anywhere && multi, let p = anyCountry[key] { return p }
+            return nil
         }
         let base = "https://raw.githubusercontent.com/tv-logo/tv-logos/\(sha)/"
         if let p = find(k) { return (base + p, nil) }
