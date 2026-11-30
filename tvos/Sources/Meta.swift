@@ -173,6 +173,11 @@ actor MetaService {
                 } else { pick = id; break }
             }
             if pick == nil, year != nil, cand.count == 1 { pick = cand.first?["id"] as? Int }
+            // tytuł oryginalny jest potrzebny do oceny IMDb (nazwy od dostawcy bywają polskie)
+            if let id = pick, m.original == nil, !MetaService.omdbClean(omdbKey ?? "").isEmpty,
+               let info = await json("https://www.filmweb.pl/api/v1/title/\(id)/info") as? [String: Any] {
+                m.title = m.title ?? info["title"] as? String; m.original = info["originalTitle"] as? String
+            }
             if let id = pick {
                 if full {
                     async let r = json("https://www.filmweb.pl/api/v1/film/\(id)/rating")
@@ -226,7 +231,7 @@ final class RatingCache {
     private var d: [String: R] = [:]
     private let lock = NSLock()
     private var saveQueued = false
-    private var file: URL { FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("oceny.json") }
+    private var file: URL { FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("oceny2.json") }
     init() { if let x = try? Data(contentsOf: file), let v = try? JSONDecoder().decode([String: R].self, from: x) { d = v } }
 
     func get(_ k: String, wantImdb: Bool) -> R? {
@@ -234,7 +239,7 @@ final class RatingCache {
         guard let r = d[k] else { return nil }
         let age = Date().timeIntervalSince1970 - r.at
         if age > 14 * 86400 || (r.fw == nil && r.imdb == nil && age > 2 * 86400) { return nil }
-        if wantImdb && r.imdb == nil && r.hadKey != true { return nil }   // klucz OMDb wpisano później – pytamy jeszcze raz
+        if wantImdb && r.imdb == nil && (r.hadKey != true || age > 2 * 86400) { return nil }   // klucz OMDb wpisano później – pytamy jeszcze raz
         return r
     }
     func put(_ k: String, _ r: R) {

@@ -36,6 +36,25 @@ struct RootView: View {
     @State private var previewRect: CGRect = .zero
     @State private var showUpd = false
     @FocusState private var barFocus: NavSection?
+    @State private var pendingLink: URL?
+
+    /// Odnośniki z górnej półki Apple TV: wujatv://vod/<klucz> oraz wujatv://live/<id kanału>.
+    private func openLink() {
+        guard let u = pendingLink, store.profile != nil else { return }
+        let arg = u.path.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        if u.host == "vod" {
+            pendingLink = nil
+            if let r = store.recentVod.first(where: { $0.key == arg }), let url = URL(string: r.url) {
+                player.playVOD(url: url, title: r.title, key: r.key, name: r.name, season: r.season, episode: r.episode, image: r.image)
+            }
+        } else if u.host == "live", let id = Int(arg) {
+            guard let ch = lib.channels.first(where: { $0.id == id }) else { return }   // listy jeszcze się wczytują – wrócimy tu po wczytaniu
+            pendingLink = nil
+            nav.section = .live
+            player.playLive(ch, in: lib.chByCat[ch.catId] ?? [ch])
+            player.fullscreen = true
+        } else { pendingLink = nil }
+    }
 
     private var full: Bool { player.fullscreen || player.kind == .vod }
 
@@ -76,6 +95,8 @@ struct RootView: View {
             if s != .live && player.kind == .live && !player.fullscreen { player.stop() }
         }
         .task(id: store.currentId) { await lib.load() }
+        .onOpenURL { u in pendingLink = u; openLink() }
+        .onChange(of: lib.channels.count) { _ in openLink() }
         .task {
             await upd.check()
             if upd.newer, let v = upd.latest, store.settings.updSeen != v { store.settings.updSeen = v; showUpd = true }

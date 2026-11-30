@@ -1,4 +1,5 @@
 import Foundation
+import TVServices
 import SwiftUI
 import UIKit
 import TVVLCKit
@@ -487,8 +488,10 @@ final class PlayerModel: NSObject, ObservableObject {
     }
     func subsOff() { vlc.currentVideoSubTitleIndex = -1; subs.clear(); subsInfo = "" }
 
-    func playVOD(url: URL, title: String, key: String, name: String? = nil, season: Int? = nil, episode: Int? = nil) {
+    func playVOD(url: URL, title: String, key: String, name: String? = nil, season: Int? = nil, episode: Int? = nil, image: String? = nil) {
         stopAll(keepKind: true)
+        let old = Store.shared.recentVod.first { $0.key == key }
+        Store.shared.touchVod(Store.RecentVod(key: key, title: title, image: image ?? old?.image, url: url.absoluteString, name: name ?? title, season: season, episode: episode))
         vodGen += 1
         vodURL = url; vodTitle = title; vodName = name ?? title; vodSE = season.flatMap { s in episode.map { (s, $0) } }; subsChecked = false; subsInfo = ""
         subs.clear(); subShift = (UserDefaults.standard.dictionary(forKey: "subShift") as? [String: Double])?[key] ?? 0
@@ -574,6 +577,7 @@ final class PlayerModel: NSObject, ObservableObject {
             let t = max(Double(vlc.time.intValue) / 1000, vodLastPos), len = duration
             Store.shared.resume[k] = (len > 0 && t > len - 120) ? 0 : t
             if len > 0 { Store.shared.lengths[k] = len }
+            TVTopShelfContentProvider.topShelfContentDidChange()
         }
     }
 

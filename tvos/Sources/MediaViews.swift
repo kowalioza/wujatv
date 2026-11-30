@@ -130,7 +130,7 @@ struct HomeView: View {
                     HStack(spacing: 20) {
                         Button {
                             guard let p = store.profile else { return }
-                            PlayerModel.shared.playVOD(url: Xtream(p: p).movieURL(m), title: m.name, key: "m\(m.id)")
+                            PlayerModel.shared.playVOD(url: Xtream(p: p).movieURL(m), title: m.name, key: "m\(m.id)", image: m.icon)
                         } label: { Label(r > 60 ? "Wznów" : "Odtwórz", systemImage: "play.fill") }.buttonStyle(PillStyle(primary: true))
                         Button { store.toggleFav("vod", String(m.id)) } label: {
                             Label("Moja lista", systemImage: store.isFav("vod", String(m.id)) ? "checkmark" : "plus")
@@ -342,7 +342,7 @@ struct MovieDetail: View {
         guard let p = store.profile else { return }
         if !resume { store.resume["m\(m.id)"] = 0 }
         dismiss()
-        PlayerModel.shared.playVOD(url: Xtream(p: p).movieURL(m), title: m.name, key: "m\(m.id)")
+        PlayerModel.shared.playVOD(url: Xtream(p: p).movieURL(m), title: m.name, key: "m\(m.id)", image: m.icon)
     }
 }
 
@@ -425,7 +425,7 @@ struct SeriesDetail: View {
     private func play(_ e: Episode) {
         guard let p = store.profile else { return }
         dismiss()
-        PlayerModel.shared.playVOD(url: Xtream(p: p).episodeURL(e), title: "\(s.name) – S\(e.season)E\(e.num) \(e.title)", key: "e\(e.id)", name: s.name, season: e.season, episode: e.num)
+        PlayerModel.shared.playVOD(url: Xtream(p: p).episodeURL(e), title: "\(s.name) – S\(e.season)E\(e.num) \(e.title)", key: "e\(e.id)", name: s.name, season: e.season, episode: e.num, image: s.icon)
     }
 }
 
