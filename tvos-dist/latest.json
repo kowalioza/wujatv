@@ -1,10 +1,11 @@
 {
- "version": "2.3.2",
- "url": "https://github.com/kowalioza/wujatv/releases/download/tv-2.3.2/WujaTV.ipa",
- "sha256": "05a7bd6d79b336189648cf28cbc51b0582726428baea12319b3900ab3dbd46c4",
- "size": 20849304,
+ "version": "2.3.3",
+ "url": "https://github.com/kowalioza/wujatv/releases/download/tv-2.3.3/WujaTV.ipa",
+ "sha256": "a66554931dc851bf5987dee03756de9dede2a58ea4e960c6d88293ca787decbb",
+ "size": 20851093,
  "notes": [
-  "Oceny IMDb: klucz OMDb jest oczyszczany (można wkleić cały odnośnik z e-maila), wyszukiwanie po tytule oryginalnym, przycisk „Sprawdź klucz OMDb” w ustawieniach z przeglądarki.",
-  "Filmy oglądane przed wpisaniem poprawnego klucza dostaną ocenę IMDb bez czekania 14 dni."
+  "Oceny IMDb: chwilowy błąd połączenia z OMDb nie wstrzymuje już pobierania ocen (ponowna próba, blokada tylko przy odrzuconym kluczu lub wyczerpanym limicie – na godzinę).",
+  "Ustawienia z przeglądarki: przycisk zapisu przy kontach, sprawdzanie pól nowego konta, komunikat o zapisie zawsze widoczny na dole strony.",
+  "Kanały na żywo: przy błędzie „Cannot get that close to live” kanał zostaje w odtwarzaczu Apple z bezpieczną odległością od nadawania zamiast przechodzić na VLC."
  ]
 }
