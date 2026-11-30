@@ -1,0 +1,79 @@
+name: tvOS
+on:
+  push:
+    branches: [main]
+    paths: ['tvos/**', '.github/workflows/tvos.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: tvos
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Narzędzia
+        run: |
+          brew install xcodegen
+          xcodebuild -version | tee status.txt
+          xcodebuild -showsdks | grep -i tvos | tee -a status.txt
+      - name: Projekt
+        working-directory: tvos
+        run: |
+          V=$(cat VERSION); B=${{ github.run_number }}
+          sed -i '' "s/MARKETING_VERSION: \".*\"/MARKETING_VERSION: \"$V\"/; s/CURRENT_PROJECT_VERSION: \".*\"/CURRENT_PROJECT_VERSION: \"$B\"/" project.yml
+          xcodegen generate
+          pod install --repo-update 2>&1 | tail -20
+      - name: Budowanie
+        working-directory: tvos
+        run: |
+          set -o pipefail
+          xcodebuild -workspace WujaTV.xcworkspace -scheme WujaTV -configuration Release \
+            -sdk appletvos -destination 'generic/platform=tvOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > ../build.log 2>&1 \
+            || { grep -E "error:|fatal" ../build.log | head -80; exit 1; }
+          grep -E "BUILD SUCCEEDED" ../build.log
+      - name: IPA i wydanie
+        run: |
+          V=$(cat tvos/VERSION)
+          APP=$(find tvos/build/Build/Products -maxdepth 2 -name "WujaTV.app" | head -1)
+          rm -rf Payload && mkdir Payload && cp -R "$APP" Payload/ && zip -qry WujaTV.ipa Payload
+          ls -la WujaTV.ipa
+          SHA=$(shasum -a 256 WujaTV.ipa | cut -d' ' -f1); SIZE=$(stat -f%z WujaTV.ipa)
+          git config user.name "WUJA TV build"; git config user.email "wujatv@users.noreply.github.com"
+          gh release delete "tv-$V" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "tv-$V" WujaTV.ipa --title "WUJA TV dla Apple TV $V" --notes-file tvos/NOTES.md --latest=false
+          URL="https://github.com/${{ github.repository }}/releases/download/tv-$V/WujaTV.ipa"
+          mkdir -p tvos-dist
+          python3 - "$V" "$URL" "$SHA" "$SIZE" <<'PY'
+          import json, sys, datetime
+          v, url, sha, size = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4])
+          notes = [l[2:].strip() for l in open('tvos/NOTES.md', encoding='utf-8') if l.startswith('- ')]
+          json.dump({"version": v, "url": url, "sha256": sha, "size": size, "notes": notes}, open('tvos-dist/latest.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+          d = datetime.date.today().isoformat()
+          json.dump({"name": "WUJA TV", "identifier": "pl.wujatv.source", "apps": [{"name": "WUJA TV", "bundleIdentifier": "pl.wujatv.tv",
+            "developerName": "WUJA TV", "localizedDescription": "Odtwarzacz IPTV (Xtream Codes) dla Apple TV.",
+            "iconURL": "https://raw.githubusercontent.com/${{ github.repository }}/main/tvos-dist/icon.png",
+            "versions": [{"version": v, "date": d, "downloadURL": url, "size": size, "localizedDescription": "\n".join(notes), "minOSVersion": "17.0"}],
+            "version": v, "versionDate": d, "downloadURL": url, "size": size}]}, open('tvos-dist/altstore.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+          PY
+          git add tvos-dist/latest.json tvos-dist/altstore.json
+          git commit -m "Apple TV: wydanie $V (budowanie ${{ github.run_number }})" || true
+          for i in 1 2 3; do git pull --rebase -q origin main && git push -q origin HEAD:main && break; sleep 3; done
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Dziennik budowania
+        if: always()
+        run: |
+          echo "run=${{ github.run_number }} sha=${{ github.sha }} wynik=${{ job.status }}" >> status.txt
+          grep -nE "error:|warning: unre|fatal" build.log 2>/dev/null | head -300 > errors.txt || true
+          tail -150 build.log > build-tail.log 2>/dev/null || true
+          git config user.name "WUJA TV build"; git config user.email "wujatv@users.noreply.github.com"
+          git checkout -q --orphan tvos-log
+          git rm -rq --cached . || true
+          git add -f status.txt errors.txt build-tail.log
+          git commit -qm "dziennik budowania ${{ github.run_number }}"
+          git push -qf origin HEAD:tvos-log
