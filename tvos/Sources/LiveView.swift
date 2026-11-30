@@ -11,6 +11,7 @@ struct LiveView: View {
     @State private var editMode = false
     @State private var shown: [Channel] = []
     @State private var rows: [NumRow] = []
+    @State private var more = 0
     @State private var editTarget: EditTarget?
     @State private var building = false
 
@@ -57,6 +58,7 @@ struct LiveView: View {
                         }
                     }
                     .padding(.horizontal, 14).padding(.vertical, 10)
+                    if more > 0 { Text("…i jeszcze \(more) kanałów – wybierz kategorię albo użyj wyszukiwania").font(.system(size: 20)).foregroundStyle(T.muted).padding(20) }
                 }
                 .onAppear { if let id = player.channel?.id { sv.scrollTo(id, anchor: .center) } }
             }
@@ -114,7 +116,12 @@ struct LiveView: View {
             return l
         }.value
         if Task.isCancelled { return }
-        if result != shown { shown = result; rows = result.enumerated().map { NumRow(id: $1.id, num: $0 + 1, ch: $1) } }
+        if result != shown {
+            shown = result
+            // lista na ekranie: najwyżej 1500 pozycji (pełna lista zostaje do przełączania kanałów i wyszukiwania)
+            rows = result.prefix(1500).enumerated().map { NumRow(id: $1.id, num: $0 + 1, ch: $1) }
+            more = max(0, result.count - 1500)
+        }
         building = false
     }
 }

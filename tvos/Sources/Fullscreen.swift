@@ -108,13 +108,22 @@ struct FullscreenOverlay: View {
         focus = .catcher
     }
 
+    /// przy bardzo długich listach pokazujemy 600 kanałów wokół bieżącego (szybkie otwieranie panelu)
+    private var zapItems: [(Int, Channel)] {
+        let l = p.list
+        guard l.count > 800 else { return Array(l.enumerated()).map { ($0.offset, $0.element) } }
+        let i = p.channel.flatMap { c in l.firstIndex(of: c) } ?? 0
+        let lo = max(0, i - 300), hi = min(l.count, lo + 600)
+        return (lo..<hi).map { ($0, l[$0]) }
+    }
+
     private var zapperPanel: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Kanały").font(.system(size: 30, weight: .heavy)).padding(.leading, 10)
             ScrollViewReader { sv in
                 ScrollView {
                     LazyVStack(spacing: 8) {
-                        ForEach(Array(p.list.enumerated()), id: \.element.id) { i, ch in
+                        ForEach(zapItems, id: \.1.id) { i, ch in
                             Button {
                                 closeZapper()
                                 if ch.id != p.channel?.id { p.playLive(ch, in: p.list) }

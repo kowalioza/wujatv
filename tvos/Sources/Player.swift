@@ -149,6 +149,13 @@ final class PlayerModel: NSObject, ObservableObject {
         let src = LiveSource(url: api.liveURL(ch.id), name: ch.name, gen: gen)
         src.onFatal = { [weak self] why in self?.sourceFailed(why) }
         src.onChunky = { [weak self] in self?.chunky(ch) }
+        src.onFile = { [weak self] in
+            guard let self = self, self.channel?.id == ch.id else { return }
+            self.placeholder = true
+            dlog("odtwarzacz", "dostawca wysłał plik zamiast transmisji (plansza zastępcza) – kanał jest u niego wyłączony")
+            self.flash("Dostawca nadaje planszę zastępczą – ten kanał jest u niego teraz wyłączony", 12)
+        }
+        placeholder = false; vlcReopenAt = .distantPast
         source = src
         src.start()
         dlog("odtwarzacz", "kanał „\(ch.name)” – tryb: \(mode.rawValue), zapas docelowy \(target.s1) s")
@@ -176,9 +183,10 @@ final class PlayerModel: NSObject, ObservableObject {
     }
 
     /// Zapas dla odtwarzacza Apple: w trybie „stabilnym” zostaje cały zapas od serwera (co najmniej 14 s).
-    private var avTarget: Double { mode == .stable ? max(target, 14) : target }
+    private var avTarget: Double { mode == .stable ? max(target, 14) : max(target, 3) }
 
     private func openAV() {
+        HLS.shared.startOffset = avTarget
         let item = AVPlayerItem(url: LocalServer.shared.hlsURL(gen: gen))
         item.configuredTimeOffsetFromLive = CMTime(seconds: avTarget, preferredTimescale: 600)
         item.automaticallyPreservesTimeOffsetFromLive = false
@@ -226,6 +234,8 @@ final class PlayerModel: NSObject, ObservableObject {
         avView.isHidden = false; videoView.isHidden = true; engineName = "Apple (HLS dostawcy)"
     }
     private var avSeeked = false
+    private var placeholder = false
+    private var vlcReopenAt = Date.distantPast
     private var avLogAt = Date()
 
     private func dropAV() {
@@ -284,11 +294,11 @@ final class PlayerModel: NSObject, ObservableObject {
             let ev = item.accessLog()?.events.last
             dlog("apple", "zapas \(c.s1) s, tempo \(av.rate), zgubione klatki \(ev?.numberOfDroppedVideoFrames ?? -1), zacięcia wg odtwarzacza \(ev?.numberOfStalls ?? -1), bufor pełny: \(item.isPlaybackBufferFull), nadąża: \(item.isPlaybackLikelyToKeepUp)")
         }
-        guard tcs == .playing, !paused, stallStart == nil, !avDirect, el > 4, edge.isFinite, edge > 0 else { return }
+        guard tcs == .playing, !paused, stallStart == nil, !avDirect, !placeholder, el > 1.5, edge.isFinite, edge > 0 else { return }
         // po starcie: jeśli odtwarzacz zaczął za daleko od nadawania (serwer przysłał duży zapas) – jeden przeskok na docelowy zapas
         if !avSeeked {
             avSeeked = true
-            if c > avTarget + 6 {
+            if c > avTarget + 4 {
                 dlog("apple", "start \(c.s1) s za nadawaniem – przeskok na zapas \(avTarget.s1) s")
                 av.seek(to: CMTime(seconds: edge - avTarget, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: CMTime(seconds: 2, preferredTimescale: 600))
                 return
@@ -298,12 +308,12 @@ final class PlayerModel: NSObject, ObservableObject {
         let tg = avTarget
         var want = rateNow
         if rateNow == 1 {
-            if c < tg - 4 { want = 0.95 } else if mode != .stable && c > tg + 8 { want = 1.05 }
+            if c < tg - 4 { want = 0.95 } else if mode != .stable && c > tg + 5 { want = 1.05 }
         } else if rateNow < 1 {
             if c >= tg - 1 { want = 1 }
-        } else if c <= tg + 3 { want = 1 }
+        } else if c <= tg + 2 { want = 1 }
         if want != rateNow { rateNow = want; av.rate = want; dlog("apple", "tempo \(want) (zapas \(c.s1) s, docelowy \(tg.s1) s)") }
-        if c > tg + 30 {
+        if c > tg + 20 {
             dlog("apple", "zapas \(c.s1) s – przeskok bliżej nadawania")
             av.seek(to: CMTime(seconds: edge - tg, preferredTimescale: 600))
         }
@@ -482,7 +492,7 @@ final class PlayerModel: NSObject, ObservableObject {
         } else if !pictureLogged && now.timeIntervalSince(openedAt) > 12 && now.timeIntervalSince(openedAt) < 12.26 {
             dlog("vlc", "brak obrazu po 12 s (stan: \(stateName(st)), dane w buforze: \(Hub.shared.bufferedSeconds.s1) s)")
         }
-        if kind == .live && !pictureLogged && !directTried && now.timeIntervalSince(openedAt) > 12 && st != .playing && st != .buffering && Hub.shared.bufferedSeconds > 3 {
+        if kind == .live && !pictureLogged && !directTried && now.timeIntervalSince(openedAt) > 5 && st != .playing && st != .buffering && Hub.shared.bufferedSeconds > 2 {
             directTried = true
             directPlay("VLC nie odtwarza z bufora (stan: \(stateName(st)))")
             return
@@ -502,9 +512,12 @@ final class PlayerModel: NSObject, ObservableObject {
         } else if !paused && st != .paused && lastT > 0 && stallStart == nil && now.timeIntervalSince(lastMove) > 0.7 {
             stallStart = lastMove; setStalled(true)
         }
-        if st == .error || st == .ended, !directFallback {
-            dlog("odtwarzacz", "VLC: \(st == .error ? "błąd" : "koniec strumienia") – ponowne otwarcie")
-            openVLC(back: min(target, Hub.shared.bufferedSeconds))
+        if (st == .error || st == .ended || st == .stopped), pictureLogged, now.timeIntervalSince(vlcReopenAt) > 3, now.timeIntervalSince(openedAt) > 3 {
+            vlcReopenAt = now
+            dlog("odtwarzacz", "VLC przerwał odtwarzanie (\(stateName(st))) – ponowne otwarcie")
+            if directFallback, let api = api, let ch = channel {
+                vlc.media = VLCMedia(url: api.liveURL(ch.id)); vlc.play(); openedAt = now
+            } else { openVLC(back: min(max(target, 2), Hub.shared.bufferedSeconds)); pictureLogged = true }
         }
         // --- zapas: dobieranie (wolniej) i nadrabianie (szybciej) ---
         let c = Hub.shared.cushion + 1.5

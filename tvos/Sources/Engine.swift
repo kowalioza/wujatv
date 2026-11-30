@@ -1,5 +1,4 @@
 import Foundation
-import Network
 
 // MARK: - Hub: bufor ostatnich danych kanału (odtwarzacz czyta go przez lokalny serwer)
 
@@ -157,6 +156,9 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
     var onFatal: ((String) -> Void)?
     /// serwer kilka razy z rzędu wysłał porcję danych i od razu zamknął połączenie
     var onChunky: (() -> Void)?
+    /// serwer zamiast transmisji na żywo wysłał plik o znanej długości (plansza zastępcza dostawcy)
+    var onFile: (() -> Void)?
+    private var fileMode = false
     private var shortEnds = 0
     private var attemptNew = 0
     private var headersLogged = false
@@ -265,6 +267,7 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
         }
         if !headersLogged, let h = response as? HTTPURLResponse {
             headersLogged = true
+            if h.expectedContentLength > 0 { fileMode = true; let f = onFile; DispatchQueue.main.async { f?() } }
             let host = h.url?.host ?? "?"
             dlog("źródło", "odpowiedź serwera: HTTP \(h.statusCode), typ \(h.value(forHTTPHeaderField: "Content-Type") ?? "-"), długość \(h.expectedContentLength), serwer końcowy \(host == url.host ? "ten sam" : "inny (przekierowanie)")")
         }
@@ -292,6 +295,11 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
         let ns = error as NSError?
         if ns?.code == NSURLErrorCancelled { return }
         reconnecting = false
+        if fileMode && error == nil {
+            dlog("źródło", "serwer wysłał plik (\(gotThisAttempt / 1024) KB) zamiast transmisji na żywo – nie ponawiam")
+            stopped = true; timer?.cancel(); timer = nil
+            return
+        }
         let life = Date().timeIntervalSince(attemptAt)
         let why = (error.map { "połączenie przerwane (\($0.localizedDescription))" } ?? "serwer zakończył transmisję")
             + " po \(life.s1) s (odebrano \(gotThisAttempt / 1024) KB, nowych \(attemptNew / 1024) KB)"
@@ -396,153 +404,158 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
     var silenceNow: Double { q.sync { started ? Date().timeIntervalSince(lastByte) : 0 } }
 }
 
-// MARK: - Lokalny serwer HTTP (odtwarzacz + strona z raportem w sieci domowej)
+// MARK: - Lokalny serwer HTTP (odtwarzacz, raport i ustawienia z przeglądarki)
 
+/// Serwer na zwykłych gniazdach BSD. Poprzedni (Network.framework) po chwilowej utracie sieci przestawał
+/// przyjmować połączenia odtwarzacza z tego samego urządzenia – kanały ruszały wtedy po kilkunastu sekundach.
 final class LocalServer {
     static let shared = LocalServer()
-    private var listener: NWListener?
     private(set) var port: UInt16 = 0
-    private let q = DispatchQueue(label: "wujatv.server", attributes: .concurrent)
+    private var fd: Int32 = -1
     var reportProvider: (() -> String)?
+    /// kod do strony ustawień (pokazywany w Ustawieniach na telewizorze)
+    let code = String(format: "%04d", Int.random(in: 0...9999))
 
     func start() {
-        for p in [UInt16(8090), 8091, 8092, 0] {
-            do {
-                let params = NWParameters.tcp
-                params.allowLocalEndpointReuse = true
-                let l = try NWListener(using: params, on: NWEndpoint.Port(rawValue: p) ?? .any)
-                l.newConnectionHandler = { [weak self] c in self?.accept(c) }
-                let sem = DispatchSemaphore(value: 0)
-                var ok = false
-                l.stateUpdateHandler = { st in
-                    switch st {
-                    case .ready: ok = true; sem.signal()
-                    case .failed, .cancelled: sem.signal()
-                    default: break
-                    }
-                }
-                l.start(queue: q)
-                _ = sem.wait(timeout: .now() + 2)
-                if ok, let real = l.port?.rawValue { listener = l; port = real; dlog("serwer", "lokalny serwer na porcie \(real)"); return }
-                l.cancel()
-            } catch { continue }
+        signal(SIGPIPE, SIG_IGN)
+        for p in [8090, 8091, 8092, 8093] {
+            let s = socket(AF_INET, SOCK_STREAM, 0)
+            if s < 0 { continue }
+            var yes: Int32 = 1
+            setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &yes, socklen_t(MemoryLayout<Int32>.size))
+            var a = sockaddr_in()
+            a.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+            a.sin_family = sa_family_t(AF_INET)
+            a.sin_port = in_port_t(UInt16(p)).bigEndian
+            a.sin_addr = in_addr(s_addr: INADDR_ANY)
+            let r = withUnsafePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(s, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
+            if r == 0 && listen(s, 64) == 0 { fd = s; port = UInt16(p); break }
+            close(s)
         }
-        dlog("serwer", "nie udało się uruchomić lokalnego serwera")
+        guard fd >= 0 else { dlog("serwer", "nie udało się uruchomić lokalnego serwera"); return }
+        dlog("serwer", "lokalny serwer na porcie \(port)")
+        let lfd = fd
+        Thread.detachNewThread { [weak self] in
+            while true {
+                var ca = sockaddr_in()
+                var len = socklen_t(MemoryLayout<sockaddr_in>.size)
+                let c = withUnsafeMutablePointer(to: &ca) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { accept(lfd, $0, &len) } }
+                if c < 0 { usleep(50_000); continue }
+                var yes: Int32 = 1
+                setsockopt(c, SOL_SOCKET, SO_NOSIGPIPE, &yes, socklen_t(MemoryLayout<Int32>.size))
+                var tv = timeval(tv_sec: 15, tv_usec: 0)
+                setsockopt(c, SOL_SOCKET, SO_SNDTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+                setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+                let local = ca.sin_addr.s_addr == in_addr_t(0x7F000001).bigEndian
+                Thread.detachNewThread { self?.serve(c, local: local); close(c) }
+            }
+        }
     }
 
     func hlsURL(gen: Int) -> URL { URL(string: "http://127.0.0.1:\(port)/hls/\(gen)/live.m3u8")! }
     func liveURL(back: Double, gen: Int) -> URL { URL(string: "http://127.0.0.1:\(port)/live/\(gen).ts?back=\(back)")! }
 
-    private func accept(_ c: NWConnection) {
-        c.start(queue: q)
-        receiveHead(c, Data())
-    }
-
-    private func receiveHead(_ c: NWConnection, _ acc: Data) {
-        c.receive(minimumIncompleteLength: 1, maximumLength: 8192) { [weak self] d, _, done, err in
-            guard let self = self else { return }
-            var a = acc; if let d = d { a.append(d) }
-            if let r = a.range(of: Data("\r\n\r\n".utf8)) {
-                let head = String(decoding: a[..<r.lowerBound], as: UTF8.self)
-                self.handle(c, head)
-            } else if done || err != nil || a.count > 65536 {
-                c.cancel()
-            } else {
-                self.receiveHead(c, a)
+    private func writeAll(_ c: Int32, _ d: Data) -> Bool {
+        d.withUnsafeBytes { (b: UnsafeRawBufferPointer) -> Bool in
+            var off = 0
+            while off < b.count {
+                let n = Darwin.send(c, b.baseAddress! + off, b.count - off, 0)
+                if n <= 0 { return false }
+                off += n
             }
+            return true
         }
     }
 
-    private func isLocal(_ c: NWConnection) -> Bool {
-        if case let .hostPort(host, _) = c.endpoint {
-            let h = "\(host)"
-            return h.hasPrefix("127.") || h == "::1" || h.hasPrefix("::ffff:127.")
-        }
-        return false
-    }
-
-    private func handle(_ c: NWConnection, _ head: String) {
-        let first = head.split(separator: "\r\n").first.map(String.init) ?? ""
-        let parts = first.split(separator: " ")
-        guard parts.count >= 2 else { c.cancel(); return }
-        if String(parts[1]).hasPrefix("/live/") && !isLocal(c) { dlog("serwer", "odmowa /live dla \(c.endpoint)") }
-        let target = String(parts[1])
-        let comps = URLComponents(string: "http://x" + target)
-        let path = comps?.path ?? "/"
-        if path.hasPrefix("/live/") {
-            guard isLocal(c) else { send(c, 403, "text/plain", Data("tylko lokalnie".utf8)); return }
-            let gen = Int(path.dropFirst(6).split(separator: ".").first ?? "") ?? -1
-            let back = Double(comps?.queryItems?.first { $0.name == "back" }?.value ?? "-1") ?? -1
-            let from = Hub.shared.offset(backSeconds: back)
-            dlog("serwer", "odtwarzacz pobiera kanał z bufora (od \(from / 1000) KB, w buforze \(Hub.shared.bufferedSeconds.s1) s)")
-            stream(c, gen: gen, from: from)
-            return
-        }
-        if path.hasPrefix("/hls/") {
-            guard isLocal(c) else { send(c, 403, "text/plain", Data("tylko lokalnie".utf8)); return }
-            let parts = path.split(separator: "/")
-            guard parts.count == 3, let gen = Int(parts[1]) else { send(c, 404, "text/plain", Data()); return }
-            if parts[2] == "live.m3u8" { sendPlaylist(c, gen: gen, tries: 0); return }
-            if let seq = Int(parts[2].split(separator: ".").first ?? ""), let d = HLS.shared.segment(gen: gen, seq: seq) {
-                send(c, 200, "video/mp2t", d)
-            } else { send(c, 404, "text/plain", Data()) }
-            return
-        }
-        switch path {
-        case "/raport.txt":
-            send(c, 200, "text/plain; charset=utf-8", Data((reportProvider?() ?? "").utf8), download: "WUJA-TV-raport.txt")
-        case "/probka.ts":
-            send(c, 200, "video/mp2t", Hub.shared.tail(20 << 20), download: "probka.ts")
-        default:
-            let html = """
-            <!doctype html><meta charset="utf-8"><title>WUJA TV – Apple TV</title>
-            <body style="font-family:sans-serif;background:#111;color:#eee;padding:30px">
-            <h1>WUJA TV na Apple TV \(appVersion) (\(appBuild))</h1>
-            <p><a style="color:#ff8a3d;font-size:22px" href="/raport.txt">Pobierz raport (dziennik i stan odtwarzacza)</a></p>
-            <p><a style="color:#ff8a3d" href="/probka.ts">Pobierz próbkę ostatniego kanału (do 20 MB)</a></p>
-            <p style="color:#999">Loginy i hasła w raporcie są zamaskowane.</p></body>
-            """
-            send(c, 200, "text/html; charset=utf-8", Data(html.utf8))
-        }
-    }
-
-    /// Lista odtwarzania: pierwsza odpowiedź czeka, aż uzbiera się kilka sekund obrazu (do 12 s).
-    private func sendPlaylist(_ c: NWConnection, gen: Int, tries: Int) {
-        let n = HLS.shared.count, dur = HLS.shared.totalDuration
-        if (n >= 3 || dur >= 6 || (n >= 1 && tries > 40)), let pl = HLS.shared.playlist(gen: gen) {
-            send(c, 200, "application/vnd.apple.mpegurl", Data(pl.utf8)); return
-        }
-        if tries > 120 { send(c, 404, "text/plain", Data()); return }
-        q.asyncAfter(deadline: .now() + 0.1) { [weak self] in self?.sendPlaylist(c, gen: gen, tries: tries + 1) }
-    }
-
-    private func send(_ c: NWConnection, _ code: Int, _ type: String, _ body: Data, download: String? = nil) {
+    private func respond(_ c: Int32, _ code: Int, _ type: String, _ body: Data, download: String? = nil) {
         var h = "HTTP/1.1 \(code) \(code == 200 ? "OK" : "Error")\r\nContent-Type: \(type)\r\nContent-Length: \(body.count)\r\nConnection: close\r\nCache-Control: no-store\r\n"
         if let d = download { h += "Content-Disposition: attachment; filename=\"\(d)\"\r\n" }
         h += "\r\n"
         var all = Data(h.utf8); all.append(body)
-        c.send(content: all, completion: .contentProcessed { _ in c.cancel() })
+        _ = writeAll(c, all)
     }
 
-    private func stream(_ c: NWConnection, gen: Int, from: Int64) {
-        let h = "HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n"
-        c.send(content: Data(h.utf8), completion: .contentProcessed { [weak self] err in
-            if err != nil { c.cancel(); return }
-            self?.pump(c, gen: gen, off: from)
-        })
-    }
+    private func serve(_ c: Int32, local: Bool) {
+        var acc = Data()
+        var buf = [UInt8](repeating: 0, count: 16384)
+        var headEnd: Range<Data.Index>?
+        while headEnd == nil && acc.count < 65536 {
+            let n = recv(c, &buf, buf.count, 0)
+            if n <= 0 { return }
+            acc.append(buf, count: n)
+            headEnd = acc.range(of: Data("\r\n\r\n".utf8))
+        }
+        guard let he = headEnd else { return }
+        let head = String(decoding: acc[..<he.lowerBound], as: UTF8.self)
+        let lines = head.components(separatedBy: "\r\n")
+        let parts = (lines.first ?? "").split(separator: " ")
+        guard parts.count >= 2 else { return }
+        let method = String(parts[0])
+        let comps = URLComponents(string: "http://x" + String(parts[1]))
+        let path = comps?.path ?? "/"
+        func q(_ n: String) -> String? { comps?.queryItems?.first { $0.name == n }?.value }
 
-    private func pump(_ c: NWConnection, gen: Int, off: Int64) {
-        let (d, next, gone) = Hub.shared.read(from: off, max: 256 * 1024, gen: gen)
-        if gone { c.cancel(); return }
-        guard let data = d else {
-            Hub.shared.wait { [weak self] in self?.q.async { self?.pump(c, gen: gen, off: next) } }
+        if path.hasPrefix("/live/") {
+            guard local else { respond(c, 403, "text/plain", Data()); return }
+            let gen = Int(path.dropFirst(6).split(separator: ".").first ?? "") ?? -1
+            var off = Hub.shared.offset(backSeconds: Double(q("back") ?? "-1") ?? -1)
+            dlog("serwer", "VLC pobiera kanał z bufora (w buforze \(Hub.shared.bufferedSeconds.s1) s)")
+            guard writeAll(c, Data("HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n".utf8)) else { return }
+            while true {
+                let (d, next, gone) = Hub.shared.read(from: off, max: 256 * 1024, gen: gen)
+                if gone { return }
+                off = next
+                if let d = d { if !writeAll(c, d) { return } } else {
+                    let sem = DispatchSemaphore(value: 0)
+                    Hub.shared.wait { sem.signal() }
+                    _ = sem.wait(timeout: .now() + 1)
+                }
+            }
+        }
+        if path.hasPrefix("/hls/") {
+            guard local else { respond(c, 403, "text/plain", Data()); return }
+            let pp = path.split(separator: "/")
+            guard pp.count == 3, let gen = Int(pp[1]) else { respond(c, 404, "text/plain", Data()); return }
+            if pp[2] == "live.m3u8" {
+                // pierwsza odpowiedź czeka, aż będą co najmniej 2 odcinki (do 12 s)
+                for t in 0..<120 {
+                    let n = HLS.shared.count
+                    if (n >= 2 || (n >= 1 && t > 30)), let pl = HLS.shared.playlist(gen: gen) {
+                        respond(c, 200, "application/vnd.apple.mpegurl", Data(pl.utf8)); return
+                    }
+                    usleep(100_000)
+                }
+                respond(c, 404, "text/plain", Data()); return
+            }
+            if let seq = Int(pp[2].split(separator: ".").first ?? ""), let d = HLS.shared.segment(gen: gen, seq: seq) {
+                respond(c, 200, "video/mp2t", d)
+            } else { respond(c, 404, "text/plain", Data()) }
             return
         }
-        c.send(content: data, completion: .contentProcessed { [weak self] err in
-            if err != nil { c.cancel(); return }
-            self?.pump(c, gen: gen, off: next)
-        })
+        switch path {
+        case "/raport.txt":
+            respond(c, 200, "text/plain; charset=utf-8", Data((reportProvider?() ?? "").utf8), download: "WUJA-TV-raport.txt")
+        case "/probka.ts":
+            respond(c, 200, "video/mp2t", Hub.shared.tail(20 << 20), download: "probka.ts")
+        case "/api/config":
+            guard q("k") == code else { respond(c, 403, "text/plain; charset=utf-8", Data("Nieprawidłowy kod – sprawdź go w Ustawieniach na telewizorze.".utf8)); return }
+            if method == "POST" {
+                var body = Data(acc[he.upperBound...])
+                let want = lines.first { $0.lowercased().hasPrefix("content-length:") }.flatMap { Int($0.split(separator: ":")[1].trimmingCharacters(in: .whitespaces)) } ?? 0
+                while body.count < want && want < 20 << 20 {
+                    let n = recv(c, &buf, buf.count, 0)
+                    if n <= 0 { break }
+                    body.append(buf, count: n)
+                }
+                let err: String? = DispatchQueue.main.sync { Store.shared.importConfig(body) }
+                respond(c, err == nil ? 200 : 400, "text/plain; charset=utf-8", Data((err ?? "Zapisano").utf8))
+            } else {
+                let d: Data = DispatchQueue.main.sync { Store.shared.exportConfig() }
+                respond(c, 200, "application/json; charset=utf-8", d)
+            }
+        default:
+            respond(c, 200, "text/html; charset=utf-8", Data(webPage.utf8))
+        }
     }
 }
 

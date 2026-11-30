@@ -13,7 +13,9 @@ final class HLS {
     private var gen = -1
     private var nextSeq = 0
     private var discRemoved = 0
-    private var targetDur = 4
+    private var targetDur = 2
+    /// ile sekund od końca listy ma zacząć odtwarzacz (zapas docelowy)
+    var startOffset: Double = 6
 
     // budowany odcinek
     private var cur = Data()
@@ -37,7 +39,7 @@ final class HLS {
 
     func reset(gen g: Int) {
         lock.lock(); defer { lock.unlock() }
-        segs.removeAll(); bytes = 0; gen = g; nextSeq = 0; discRemoved = 0; targetDur = 4
+        segs.removeAll(); bytes = 0; gen = g; nextSeq = 0; discRemoved = 0; targetDur = 2
         cur.removeAll(); pat = nil; pmt = nil; pmtPid = -1; videoPid = -1; videoType = 0; pmtSeen = false
         started = false; segStart = -1; firstAt = nil; pendingDisc = false; info = ""; avOK = nil
     }
@@ -61,7 +63,7 @@ final class HLS {
     func playlist(gen g: Int) -> String? {
         lock.lock(); defer { lock.unlock() }
         guard g == gen, let first = segs.first else { return nil }
-        var s = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:\(targetDur)\n#EXT-X-MEDIA-SEQUENCE:\(first.seq)\n#EXT-X-DISCONTINUITY-SEQUENCE:\(discRemoved)\n"
+        var s = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:\(targetDur)\n#EXT-X-MEDIA-SEQUENCE:\(first.seq)\n#EXT-X-DISCONTINUITY-SEQUENCE:\(discRemoved)\n#EXT-X-START:TIME-OFFSET=-\(String(format: "%.1f", max(startOffset, 1.5))),PRECISE=NO\n"
         for x in segs {
             if x.disc { s += "#EXT-X-DISCONTINUITY\n" }
             s += String(format: "#EXTINF:%.3f,\n", x.dur) + "\(x.seq).ts\n"
@@ -195,7 +197,7 @@ final class HLS {
                             close(max(0.5, min(Date().timeIntervalSince(segWall), 10)))
                             pendingDisc = true
                             segStart = ts
-                        } else if (key && dur >= 2.0) || dur >= 10 {
+                        } else if (key && dur >= 1.0) || dur >= 10 {
                             close(dur)
                             segStart = ts
                         }

@@ -160,7 +160,7 @@ struct VodView: View {
             if !qq.isEmpty { l = l.filter { fold($0.name).contains(qq) } }
             return l
         }.value
-        if !Task.isCancelled && r != shown { shown = r }
+        if !Task.isCancelled { let cut = Array(r.prefix(1200)); if cut != shown { shown = cut } }
     }
 }
 
@@ -211,7 +211,7 @@ struct SeriesView: View {
             if !qq.isEmpty { l = l.filter { fold($0.name).contains(qq) } }
             return l
         }.value
-        if !Task.isCancelled && r != shown { shown = r }
+        if !Task.isCancelled { let cut = Array(r.prefix(1200)); if cut != shown { shown = cut } }
     }
 }
 

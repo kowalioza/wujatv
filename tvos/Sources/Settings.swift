@@ -60,10 +60,11 @@ struct SettingsView: View {
                         Text("github.com/kowalioza/wujatv").font(.system(size: 24, weight: .bold)).foregroundStyle(T.fireEnd)
                         Text("Każda poprawka pojawi się tam jako nowe wydanie, a ATVLoadly wgra ją bez ręcznego pobierania plików.").font(.system(size: 19)).foregroundStyle(T.muted)
                     }
-                    card("Raport") {
-                        Text("Na komputerze w tej samej sieci otwórz w przeglądarce:").font(.system(size: 21))
+                    card("Ustawienia z przeglądarki i raport") {
+                        Text("Na komputerze lub telefonie w tej samej sieci otwórz:").font(.system(size: 21))
                         Text("http://\(localIPAddress() ?? "adres-apple-tv"):\(LocalServer.shared.port)").font(.system(size: 30, weight: .heavy)).foregroundStyle(T.fireEnd)
-                        Text("Pobierzesz tam raport (dziennik i stan odtwarzacza) oraz próbkę ostatniego kanału. Loginy i hasła są zamaskowane.").font(.system(size: 19)).foregroundStyle(T.muted)
+                        Text("Kod: \(LocalServer.shared.code)").font(.system(size: 30, weight: .heavy))
+                        Text("Dodasz tam konta (wygodne wpisywanie adresu i hasła), zmienisz ustawienia, zrobisz i wgrasz kopię zapasową, pobierzesz raport. Kod zmienia się po każdym uruchomieniu aplikacji.").font(.system(size: 19)).foregroundStyle(T.muted)
                     }
                     card("Edycja list") {
                         Text("Ukrywanie, zmiana nazw i kolejność: przycisk „Edytuj listy” w Live TV, Filmach i Serialach.").font(.system(size: 20)).foregroundStyle(T.text2)
@@ -127,6 +128,7 @@ struct ProfileForm: View {
                 SecureField("Hasło", text: $pass).textContentType(.password)
             }
             .frame(width: 900)
+            Text("Wygodniej: otwórz w przeglądarce http://\(localIPAddress() ?? "adres-apple-tv"):\(LocalServer.shared.port) i wpisz kod \(LocalServer.shared.code)").font(.system(size: 22)).foregroundStyle(T.text2)
             if let e = err { Text(e).foregroundStyle(T.bad).multilineTextAlignment(.center).frame(width: 1200) }
             HStack(spacing: 30) {
                 Button(busy ? "Sprawdzam…" : "Zapisz i zaloguj") { Task { await save() } }.buttonStyle(PillStyle(primary: true)).disabled(busy || server.isEmpty || user.isEmpty)

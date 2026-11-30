@@ -29,8 +29,26 @@ enum LatencyMode: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+struct ConfigDTO: Codable {
+    var profiles: [Profile]
+    var currentId: String?
+    var settings: AppSettings
+    var favs: [String: [String]]?
+    var pins: [String: [String]]?
+    var edits: [String: ListEdit]?
+}
+
 struct AppSettings: Codable, Equatable {
-    var latency: LatencyMode = .stable
+    init() {}
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        latency = (try? c.decode(LatencyMode.self, forKey: .latency)) ?? .low
+        deinterlace = (try? c.decode(Bool.self, forKey: .deinterlace)) ?? true
+        autoAlt = (try? c.decode(Bool.self, forKey: .autoAlt)) ?? true
+        updSeen = (try? c.decode(String.self, forKey: .updSeen)) ?? ""
+        engine = try? c.decode(String.self, forKey: .engine)
+    }
+    var latency: LatencyMode = .low
     var deinterlace: Bool = true
     var autoAlt: Bool = true
     var updSeen: String = ""
@@ -118,6 +136,27 @@ final class Store: ObservableObject {
         l.removeAll { $0 == id }
         l.insert(id, at: 0)
         recentCats[key(sec)] = Array(l.prefix(12))
+    }
+
+    // ---- ustawienia z przeglądarki / kopia zapasowa ----
+    func exportConfig() -> Data {
+        let c = ConfigDTO(profiles: profiles, currentId: currentId, settings: settings, favs: favs, pins: pins, edits: edits)
+        return (try? JSONEncoder().encode(c)) ?? Data()
+    }
+    /// zwraca opis błędu albo nil
+    func importConfig(_ d: Data) -> String? {
+        guard let c = try? JSONDecoder().decode(ConfigDTO.self, from: d) else { return "Nieprawidłowe dane" }
+        for p in c.profiles where p.server.trimmingCharacters(in: .whitespaces).isEmpty || p.user.isEmpty { return "Konto „\(p.name)”: brak adresu serwera lub loginu" }
+        let changed = c.profiles != profiles || c.currentId != currentId
+        profiles = c.profiles
+        settings = c.settings
+        if let f = c.favs { favs = f }
+        if let p = c.pins { pins = p }
+        if let e = c.edits { edits = e }
+        currentId = c.currentId.flatMap { id in profiles.contains { $0.id == id } ? id : nil } ?? profiles.first?.id
+        dlog("ustawienia", "wgrano ustawienia z przeglądarki (konta: \(profiles.count))")
+        if changed { Task { @MainActor in PlayerModel.shared.stop(); Library.shared.reset(); await Library.shared.load(force: true) } }
+        return nil
     }
 
     // ---- edycja list ----
