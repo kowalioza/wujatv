@@ -1,10 +1,12 @@
 {
- "version": "4.1.1",
- "url": "https://raw.githubusercontent.com/kowalioza/wujatv/main/wydania/WujaTV-Setup-4.1.1.exe",
- "sha256": "895a5e95c1e9d649b43f8296843c6ba429531199d88cb5c8a54730f13a79cc3b",
- "size": 6489600,
+ "version": "4.1.2",
+ "url": "https://raw.githubusercontent.com/kowalioza/wujatv/main/wydania/WujaTV-Setup-4.1.2.exe",
+ "sha256": "35decfe93144ab3a9a81766904e57c96b41747e8b4a26db63247b116f0919605",
+ "size": 6502912,
  "notes": [
-  "Raport jednym kliknięciem: Ustawienia → „Zapisz raport (ZIP)” – plik na pulpicie do przesłania.",
-  "Zmiany wewnętrzne: kod interfejsu podzielony na części, testy na nagraniach prawdziwych kanałów przed każdym wydaniem."
+  "Krótsze zacięcia przy przerwach u dostawcy: obraz rusza wcześniej, zapas nie jest wyrzucany na kanałach z przerwami, szybkie ponowne połączenie, gdy serwer milknie.",
+  "Live TV: kategorie w kolumnie z wyszukiwaniem, liczbą kanałów i przypinaniem (K – zwiń).",
+  "Filmy i Seriale: okno „Wszystkie kategorie” z wyszukiwaniem.",
+  "Usunięta zakładka Sport, poprawione napisy."
  ]
 }
