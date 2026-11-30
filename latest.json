@@ -1,0 +1,11 @@
+{
+ "version": "4.0.2",
+ "url": "https://raw.githubusercontent.com/kowalioza/wujatv/main/wydania/WujaTV-Setup-4.0.2.exe",
+ "sha256": "284c18cf2a5f12e81a9178f569cf00d2f005c5034fa3a37db7db6e875dee40d8",
+ "size": 6443520,
+ "notes": [
+  "Usunięta przyczyna regularnych zacięć ok. 2–3 s na części kanałów (zdublowane czasy klatek u dostawcy).",
+  "Skrót „WUJA TV” na pulpicie i w menu Start z nową ikoną.",
+  "Zapas obrazu rośnie po każdym zacięciu przy pustym buforze."
+ ]
+}
