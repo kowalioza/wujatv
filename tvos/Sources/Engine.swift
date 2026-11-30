@@ -168,7 +168,8 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
         c.timeoutIntervalForResource = 24 * 3600
         c.requestCachePolicy = .reloadIgnoringLocalCacheData
         c.httpMaximumConnectionsPerHost = 1
-        c.httpAdditionalHeaders = ["User-Agent": "WujaTV-tvOS/\(appVersion)", "Connection": "close"]
+        // jak w wersji Windows: część dostawców zrywa połączenie po sekundzie, jeśli nie rozpozna odtwarzacza
+        c.httpAdditionalHeaders = ["User-Agent": playerUserAgent, "Accept": "*/*", "Accept-Encoding": "identity"]
         let oq = OperationQueue(); oq.maxConcurrentOperationCount = 1; oq.underlyingQueue = q
         session = URLSession(configuration: c, delegate: self, delegateQueue: oq)
     }

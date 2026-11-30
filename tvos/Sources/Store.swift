@@ -37,6 +37,13 @@ struct AppSettings: Codable, Equatable {
 }
 
 struct GapMem: Codable { var s: Double; var at: Date }
+
+/// Edycja list (jak „Edytuj listy” w wersji Windows): ukryte, zmienione nazwy, własna kolejność.
+struct ListEdit: Codable, Equatable {
+    var hidden: Set<String> = []
+    var names: [String: String] = [:]
+    var order: [String] = []
+}
 struct QDay: Codable, Equatable { var day: String; var minutes: Double; var stalls: Int; var prov: Int }
 
 /// Wszystkie zapisywane dane (UserDefaults – jedyne trwałe miejsce na Apple TV).
@@ -47,10 +54,13 @@ final class Store: ObservableObject {
     @Published var profiles: [Profile] = [] { didSet { put("profiles", profiles) } }
     @Published var currentId: String? { didSet { ud.set(currentId, forKey: "currentId") } }
     @Published var settings = AppSettings() { didSet { put("settings", settings) } }
-    @Published var favs: [String: [String]] = [:] { didSet { put("favs", favs) } }
-    @Published var pins: [String: [String]] = [:] { didSet { put("pins", pins) } }
+    @Published var favs: [String: [String]] = [:] { didSet { put("favs", favs); editsVersion += 1 } }
+    @Published var pins: [String: [String]] = [:] { didSet { put("pins", pins); editsVersion += 1 } }
     @Published var recentCats: [String: [String]] = [:] { didSet { put("recentCats", recentCats) } }
     @Published var qhist: [String: [QDay]] = [:]
+    @Published var edits: [String: ListEdit] = [:] { didSet { put("edits", edits); editsVersion += 1 } }
+    @Published var editsVersion = 0
+    @Published var recentCh: [String: [Int]] = [:] { didSet { put("recentCh", recentCh) } }
     var gapMem: [String: GapMem] = [:]
     var latExtra: [String: Double] = [:]
     var resume: [String: Double] = [:]
@@ -68,6 +78,8 @@ final class Store: ObservableObject {
         latExtra = get("latExtra") ?? [:]
         resume = get("resume") ?? [:]
         lastChannel = get("lastChannel") ?? [:]
+        edits = get("edits") ?? [:]
+        recentCh = get("recentCh") ?? [:]
         if currentId == nil || !profiles.contains(where: { $0.id == currentId }) { currentId = profiles.first?.id }
     }
 
@@ -104,6 +116,55 @@ final class Store: ObservableObject {
         l.removeAll { $0 == id }
         l.insert(id, at: 0)
         recentCats[key(sec)] = Array(l.prefix(12))
+    }
+
+    // ---- edycja list ----
+    /// klucz: kategorie sekcji („cats”) albo kanały („ch”); kolejność kanałów osobno dla kategorii
+    func editKey(_ sec: String, _ what: String) -> String { "\(currentId ?? "-"):\(sec):\(what)" }
+    func edit(_ k: String) -> ListEdit { edits[k] ?? ListEdit() }
+    func name(_ k: String, _ id: String, _ def: String) -> String { edits[k]?.names[id] ?? def }
+
+    /// Zastosowanie edycji: nazwy, kolejność, ukrycie (w trybie edycji ukryte zostają, ale są oznaczone).
+    func apply<T>(_ k: String, _ items: [T], id: (T) -> String, showHidden: Bool) -> [T] {
+        let e = edits[k] ?? ListEdit()
+        var list = items
+        if !e.order.isEmpty {
+            let pos = Dictionary(e.order.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+            list = list.enumerated().sorted { a, b in
+                let pa = pos[id(a.element)], pb = pos[id(b.element)]
+                switch (pa, pb) {
+                case let (x?, y?): return x < y
+                case (_?, nil): return true
+                case (nil, _?): return false
+                default: return a.offset < b.offset
+                }
+            }.map { $0.element }
+        }
+        if !showHidden && !e.hidden.isEmpty { list = list.filter { !e.hidden.contains(id($0)) } }
+        return list
+    }
+    func toggleHidden(_ k: String, _ id: String) {
+        var e = edit(k); if e.hidden.contains(id) { e.hidden.remove(id) } else { e.hidden.insert(id) }; edits[k] = e
+    }
+    func rename(_ k: String, _ id: String, _ name: String?) {
+        var e = edit(k); if let n = name, !n.isEmpty { e.names[id] = n } else { e.names.removeValue(forKey: id) }; edits[k] = e
+    }
+    /// Przesunięcie w bieżącej kolejności (ids = pełna lista po edycji, łącznie z ukrytymi).
+    func move(_ k: String, ids: [String], _ id: String, by: Int) {
+        var l = ids
+        guard let i = l.firstIndex(of: id) else { return }
+        l.remove(at: i)
+        let j = by == Int.min ? 0 : by == Int.max ? l.count : max(0, min(l.count, i + by))
+        l.insert(id, at: j)
+        var e = edit(k); e.order = l; edits[k] = e
+    }
+    func resetEdits(_ k: String) { edits.removeValue(forKey: k) }
+
+    func touchChannel(_ id: Int) {
+        let k = currentId ?? "-"
+        var l = recentCh[k] ?? []
+        l.removeAll { $0 == id }; l.insert(id, at: 0)
+        recentCh[k] = Array(l.prefix(20))
     }
 
     // ---- historia jakości (14 dni) ----

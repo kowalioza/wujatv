@@ -45,7 +45,7 @@ jobs:
           SHA=$(shasum -a 256 WujaTV.ipa | cut -d' ' -f1); SIZE=$(stat -f%z WujaTV.ipa)
           git config user.name "WUJA TV build"; git config user.email "wujatv@users.noreply.github.com"
           gh release delete "tv-$V" --yes --cleanup-tag 2>/dev/null || true
-          gh release create "tv-$V" WujaTV.ipa --title "WUJA TV dla Apple TV $V" --notes-file tvos/NOTES.md --latest=false
+          gh release create "tv-$V" WujaTV.ipa --title "WUJA TV dla Apple TV $V" --notes-file tvos/NOTES.md --latest
           URL="https://github.com/${{ github.repository }}/releases/download/tv-$V/WujaTV.ipa"
           mkdir -p tvos-dist
           python3 - "$V" "$URL" "$SHA" "$SIZE" <<'PY'

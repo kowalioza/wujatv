@@ -22,6 +22,11 @@ struct Movie: Identifiable, Hashable {
     let catId: String
     let ext: String
     let rating: String?
+    var added: Double = 0
+}
+
+struct VodInfo {
+    var plot = "", genre = "", duration = "", year = "", director = "", cast = "", backdrop: String?
 }
 
 struct Series: Identifiable, Hashable {
@@ -30,6 +35,8 @@ struct Series: Identifiable, Hashable {
     let icon: String?
     let catId: String
     let plot: String?
+    var rating: String? = nil
+    var modified: Double = 0
 }
 
 struct Episode: Identifiable, Hashable {
@@ -80,7 +87,7 @@ struct Xtream {
     static let session: URLSession = {
         let c = URLSessionConfiguration.default
         c.timeoutIntervalForRequest = 25
-        c.httpAdditionalHeaders = ["User-Agent": "WujaTV-tvOS/\(appVersion)"]
+        c.httpAdditionalHeaders = ["User-Agent": playerUserAgent, "Accept": "*/*"]
         return URLSession(configuration: c)
     }()
 
@@ -134,7 +141,7 @@ struct Xtream {
         return arr.compactMap { d in
             guard let id = int(d["stream_id"]) else { return nil }
             return Movie(id: id, name: str(d["name"]) ?? "Film \(id)", icon: str(d["stream_icon"]), catId: str(d["category_id"]) ?? "",
-                         ext: str(d["container_extension"]) ?? "mp4", rating: str(d["rating"]))
+                         ext: str(d["container_extension"]) ?? "mp4", rating: str(d["rating"]), added: Double(str(d["added"]) ?? "") ?? 0)
         }
     }
 
@@ -142,7 +149,8 @@ struct Xtream {
         guard let arr = try await api("get_series") as? [[String: Any]] else { return [] }
         return arr.compactMap { d in
             guard let id = int(d["series_id"]) else { return nil }
-            return Series(id: id, name: str(d["name"]) ?? "Serial \(id)", icon: str(d["cover"]), catId: str(d["category_id"]) ?? "", plot: str(d["plot"]))
+            return Series(id: id, name: str(d["name"]) ?? "Serial \(id)", icon: str(d["cover"]), catId: str(d["category_id"]) ?? "", plot: str(d["plot"]),
+                          rating: str(d["rating"]), modified: Double(str(d["last_modified"]) ?? "") ?? 0)
         }
     }
 
@@ -160,6 +168,19 @@ struct Xtream {
             }
         }
         return out.sorted { ($0.season, $0.num) < ($1.season, $1.num) }
+    }
+
+    func vodInfo(_ id: Int) async -> VodInfo {
+        var v = VodInfo()
+        guard let o = try? await api("get_vod_info", ["vod_id": String(id)]) as? [String: Any], let i = o["info"] as? [String: Any] else { return v }
+        v.plot = str(i["plot"]) ?? str(i["description"]) ?? ""
+        v.genre = str(i["genre"]) ?? ""
+        v.duration = str(i["duration"]) ?? ""
+        v.year = str(i["releasedate"]).map { String($0.prefix(4)) } ?? str(i["year"]) ?? ""
+        v.director = str(i["director"]) ?? ""
+        v.cast = str(i["cast"]) ?? str(i["actors"]) ?? ""
+        if let b = i["backdrop_path"] as? [Any], let f = b.first as? String { v.backdrop = f } else { v.backdrop = str(i["cover_big"]) ?? str(i["movie_image"]) }
+        return v
     }
 
     func shortEpg(_ streamId: Int, limit: Int = 3) async -> [EpgItem] {
@@ -180,6 +201,7 @@ struct Xtream {
     func episodeURL(_ e: Episode) -> URL { URL(string: "\(base)/series/\(u)/\(pw)/\(e.id).\(e.ext)")! }
 }
 
+let playerUserAgent = "VLC/3.0.21 LibVLC/3.0.21"
 let appVersion: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
 let appBuild: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0"
 

@@ -14,6 +14,15 @@ final class Library: ObservableObject {
     @Published var loading = false
     @Published var error: String?
     @Published var accountInfo = ""
+    @Published var chByCat: [String: [Channel]] = [:]
+    @Published var moviesByCat: [String: [Movie]] = [:]
+    @Published var seriesByCat: [String: [Series]] = [:]
+    @Published var vodCounts: [String: Int] = [:]
+    @Published var seriesCounts: [String: Int] = [:]
+    @Published var newMovies: [Movie] = []
+    @Published var newSeries: [Series] = []
+    var chById: [Int: Channel] = [:]
+    var movieById: [Int: Movie] = [:]
     private var loadedFor: String?
 
     func load(force: Bool = false) async {
@@ -37,16 +46,26 @@ final class Library: ObservableObject {
             let (a, b) = try await (lc, ch)
             liveCats = a; channels = b
             PlayerModel.shared.allChannels = b
-            var cnt: [String: Int] = [:]
-            for c in b { cnt[c.catId, default: 0] += 1 }
-            liveCounts = cnt
+            let (g, byId) = await Task.detached(priority: .userInitiated) {
+                (Dictionary(grouping: b, by: { $0.catId }), Dictionary(b.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }))
+            }.value
+            chByCat = g; liveCounts = g.mapValues { $0.count }; chById = byId
             loadedFor = p.id
             loading = false
             dlog("biblioteka", "kanały: \(b.count) w \(a.count) kategoriach")
             vodCats = (try? await vc) ?? []
-            movies = (try? await mv) ?? []
+            let m = (try? await mv) ?? []
+            let (mg, mid, mnew) = await Task.detached(priority: .utility) {
+                (Dictionary(grouping: m, by: { $0.catId }), Dictionary(m.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }),
+                 Array(m.sorted { $0.added > $1.added }.prefix(30)))
+            }.value
+            movies = m; moviesByCat = mg; vodCounts = mg.mapValues { $0.count }; movieById = mid; newMovies = mnew
             seriesCats = (try? await sc) ?? []
-            series = (try? await se) ?? []
+            let sr = (try? await se) ?? []
+            let (sg, snew) = await Task.detached(priority: .utility) {
+                (Dictionary(grouping: sr, by: { $0.catId }), Array(sr.sorted { $0.modified > $1.modified }.prefix(30)))
+            }.value
+            series = sr; seriesByCat = sg; seriesCounts = sg.mapValues { $0.count }; newSeries = snew
             dlog("biblioteka", "filmy: \(movies.count), seriale: \(series.count)")
         } catch {
             loading = false
@@ -55,7 +74,10 @@ final class Library: ObservableObject {
         }
     }
 
-    func reset() { loadedFor = nil; liveCats = []; channels = []; vodCats = []; movies = []; seriesCats = []; series = [] }
+    func reset() {
+        loadedFor = nil; liveCats = []; channels = []; vodCats = []; movies = []; seriesCats = []; series = []
+        chByCat = [:]; moviesByCat = [:]; seriesByCat = [:]; newMovies = []; newSeries = []
+    }
 }
 
 /// Sprawdzanie nowej wersji (plik latest.json w publicznym repozytorium).
@@ -90,5 +112,27 @@ final class Updater: ObservableObject {
         } catch {
             status = "Nie udało się sprawdzić: \(error.localizedDescription)"
         }
+    }
+}
+
+
+/// „Teraz w TV” dla widocznych kanałów listy – najwyżej 2 zapytania naraz, pamięć 5 minut (jak w wersji Windows).
+actor NowEpg {
+    static let shared = NowEpg()
+    private var cache: [Int: (EpgItem?, Date)] = [:]
+    private var running = 0
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+
+    func get(_ id: Int) async -> EpgItem? {
+        if let c = cache[id], Date().timeIntervalSince(c.1) < 300, c.0.map({ $0.end > Date() }) ?? true { return c.0 }
+        guard let p = Store.shared.profile else { return nil }
+        while running >= 2 { await withCheckedContinuation { waiters.append($0) } }
+        running += 1
+        let e = await Xtream(p: p).shortEpg(id, limit: 1).first
+        running -= 1
+        if !waiters.isEmpty { waiters.removeFirst().resume() }
+        cache[id] = (e, Date())
+        if cache.count > 3000 { cache.removeAll() }
+        return e
     }
 }

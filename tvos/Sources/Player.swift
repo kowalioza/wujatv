@@ -3,6 +3,16 @@ import SwiftUI
 import UIKit
 import TVVLCKit
 
+/// Często zmieniające się wartości odtwarzacza – osobno, żeby nie przerysowywać list przy każdej zmianie.
+final class PlayerStats: ObservableObject {
+    static let shared = PlayerStats()
+    @Published var stalled = false
+    @Published var videoSize = CGSize.zero
+    @Published var position: Double = 0
+    @Published var duration: Double = 0
+    @Published var cushion: Double = 0
+}
+
 /// Odtwarzacz: VLC czyta kanał z lokalnego bufora (Hub), a logika zapasu, zacięć, pamięci przerw dostawcy,
 /// szybkiego ponownego łączenia i zapasowych źródeł działa jak w wersji Windows.
 final class PlayerModel: NSObject, ObservableObject {
@@ -14,15 +24,20 @@ final class PlayerModel: NSObject, ObservableObject {
     @Published var channel: Channel?
     @Published var list: [Channel] = []
     @Published var title = ""
-    @Published var stalled = false
     @Published var notice = ""
-    @Published var videoSize = CGSize.zero
     @Published var epg: [EpgItem] = []
     @Published var alts: [Channel] = []
-    @Published var position: Double = 0
-    @Published var duration: Double = 0
     @Published var paused = false
-    @Published var cushionNow: Double = 0
+    private let stats = PlayerStats.shared
+    private var stalled = false
+    private var videoSize = CGSize.zero
+    private var duration: Double = 0
+    private var cushionNow: Double = 0
+    /// pełny ekran (inaczej obraz w podglądzie w Live TV)
+    @Published var fullscreen = false
+    private var lastState: VLCMediaPlayerState = .stopped
+    private var pictureLogged = false
+    private var openedAt = Date()
 
     var allChannels: [Channel] = []
     private var api: Xtream? { Store.shared.profile.map { Xtream(p: $0) } }
@@ -82,7 +97,9 @@ final class PlayerModel: NSObject, ObservableObject {
         alts = allChannels.filter { $0.id != ch.id && altKey($0.name) == altKey(ch.name) && !altKey(ch.name).isEmpty }
         if altTried.isEmpty || !altTried.contains(ch.id) { altTried = [ch.id] }
         Store.shared.lastChannel[Store.shared.currentId ?? "-"] = ch.id
-        stalls = []; sessionAt = Date(); minuteAt = Date(); stallStart = nil; stalled = false
+        Store.shared.touchChannel(ch.id)
+        stalls = []; sessionAt = Date(); minuteAt = Date(); stallStart = nil; setStalled(false)
+        videoSize = .zero; stats.videoSize = .zero
         vlcOpened = false; firstDataAt = nil; directFallback = false; rateNow = 1
         gen = Hub.shared.reset()
         let src = LiveSource(url: api.liveURL(ch.id), name: ch.name, gen: gen)
@@ -108,7 +125,7 @@ final class PlayerModel: NSObject, ObservableObject {
         vlc.media = m
         vlc.play()
         vlcOpened = true
-        lastT = -1; lastMove = Date()
+        lastT = -1; lastMove = Date(); pictureLogged = false; openedAt = Date()
     }
 
     func zap(_ d: Int) {
@@ -149,7 +166,7 @@ final class PlayerModel: NSObject, ObservableObject {
     // MARK: filmy i seriale
     func playVOD(url: URL, title: String, key: String) {
         stopAll(keepKind: true)
-        kind = .vod; channel = nil; self.title = title; vodKey = key
+        kind = .vod; channel = nil; self.title = title; vodKey = key; fullscreen = true; pictureLogged = false; openedAt = Date()
         vodResume = Store.shared.resume[key] ?? 0
         let m = VLCMedia(url: url)
         m.addOption(":network-caching=3000")
@@ -190,7 +207,7 @@ final class PlayerModel: NSObject, ObservableObject {
         if vlcOpened { vlc.stop() }
         vlcOpened = false
         source?.stop(); source = nil
-        if !keepKind { kind = .none; channel = nil; _ = Hub.shared.reset() }
+        if !keepKind { kind = .none; channel = nil; fullscreen = false; _ = Hub.shared.reset() }
         Store.shared.saveRuntime()
     }
 
@@ -212,6 +229,8 @@ final class PlayerModel: NSObject, ObservableObject {
         timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.tick() }
     }
 
+    private func setStalled(_ v: Bool) { stalled = v; if stats.stalled != v { stats.stalled = v } }
+
     private func flash(_ s: String, _ secs: Double = 4) {
         notice = s; noticeUntil = Date().addingTimeInterval(secs)
     }
@@ -219,6 +238,7 @@ final class PlayerModel: NSObject, ObservableObject {
     private func tick() {
         let now = Date()
         if !notice.isEmpty && now > noticeUntil { notice = "" }
+        if kind == .live && !vlcOpened && !Hub.shared.hasData { return }
         if kind == .live {
             // tryby z mniejszym opóźnieniem: VLC startuje dopiero gdy serwer wysłał początkowy zapas – bierzemy z niego tylko „target”
             if !vlcOpened, Hub.shared.hasData {
@@ -235,10 +255,21 @@ final class PlayerModel: NSObject, ObservableObject {
         let st = vlc.state
         let t = vlc.time.intValue
         let sz = vlc.videoSize
-        if sz != videoSize { videoSize = sz }
+        if sz != videoSize { videoSize = sz; stats.videoSize = sz }
+        if st != lastState {
+            dlog("vlc", "stan: \(stateName(st))")
+            lastState = st
+        }
+        if !pictureLogged && sz.width > 0 {
+            pictureLogged = true
+            dlog("vlc", "obraz \(Int(sz.width))x\(Int(sz.height)) po \(now.timeIntervalSince(openedAt).s1) s")
+        } else if !pictureLogged && now.timeIntervalSince(openedAt) > 12 && now.timeIntervalSince(openedAt) < 12.3 {
+            dlog("vlc", "brak obrazu po 12 s (stan: \(stateName(st)), dane w buforze: \(Hub.shared.bufferedSeconds.s1) s)")
+        }
         if kind == .vod {
-            position = Double(t) / 1000
-            if let l = vlc.media?.length.intValue, l > 0 { duration = Double(l) / 1000 }
+            let pos = Double(t) / 1000
+            if abs(pos - stats.position) >= 0.5 { stats.position = pos }
+            if let l = vlc.media?.length.intValue, l > 0, Double(l) / 1000 != duration { duration = Double(l) / 1000; stats.duration = duration }
             if vodResume > 30, duration > 0, t > 0 { vlc.time = VLCTime(int: Int32(vodResume * 1000)); vodResume = 0 }
             if st == .ended { saveSession(); stop() }
             return
@@ -248,7 +279,7 @@ final class PlayerModel: NSObject, ObservableObject {
             lastT = t; lastMove = now
             if let s = stallStart { endStall(now.timeIntervalSince(s) + 0.5) }
         } else if !paused && st != .paused && lastT > 0 && stallStart == nil && now.timeIntervalSince(lastMove) > 0.7 {
-            stallStart = lastMove; stalled = true
+            stallStart = lastMove; setStalled(true)
         }
         if st == .error || st == .ended, !directFallback {
             dlog("odtwarzacz", "VLC: \(st == .error ? "błąd" : "koniec strumienia") – ponowne otwarcie")
@@ -257,6 +288,7 @@ final class PlayerModel: NSObject, ObservableObject {
         // --- zapas: dobieranie (wolniej) i nadrabianie (szybciej) ---
         let c = Hub.shared.cushion + 1.5
         cushionNow = c
+        if abs(c - stats.cushion) >= 0.5 { stats.cushion = c }
         var want: Float = 1
         if stallStart == nil && !directFallback {
             if c < target - 0.7 { want = c < 2.5 ? 0.93 : 0.95 }
@@ -269,7 +301,7 @@ final class PlayerModel: NSObject, ObservableObject {
 
     private func endStall(_ dur: Double) {
         guard let s = stallStart else { return }
-        stallStart = nil; stalled = false
+        stallStart = nil; setStalled(false)
         let gap = source?.recentGap(within: dur + 6) ?? 0
         let prov = gap >= 1.2
         let why = prov ? "dostawca (przerwa w dostawie danych \(gap.s1) s)" : "odtwarzacz lub sieć (dane od dostawcy płynęły)"
@@ -290,14 +322,27 @@ final class PlayerModel: NSObject, ObservableObject {
         }
     }
 
+    private func stateName(_ s: VLCMediaPlayerState) -> String {
+        switch s {
+        case .stopped: return "zatrzymany"
+        case .opening: return "otwieranie"
+        case .buffering: return "buforowanie"
+        case .ended: return "koniec"
+        case .error: return "błąd"
+        case .playing: return "odtwarzanie"
+        case .paused: return "pauza"
+        default: return "inny (\(s.rawValue))"
+        }
+    }
+
     // MARK: EPG
     private func loadEpg() {
         epgTask?.cancel()
         guard let ch = channel, let api = api else { return }
         epgTask = Task { [weak self] in
             while !Task.isCancelled {
-                let e = await api.shortEpg(ch.id, limit: 4)
-                await MainActor.run { if self?.channel?.id == ch.id { self?.epg = e } }
+                let e = await api.shortEpg(ch.id, limit: 8)
+                await MainActor.run { [weak self] in if self?.channel?.id == ch.id { self?.epg = e } }
                 try? await Task.sleep(nanoseconds: 300 * 1_000_000_000)
             }
         }
