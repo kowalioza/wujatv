@@ -158,9 +158,9 @@ final class PlayerModel: NSObject, ObservableObject {
     }
 
     // MARK: TV na żywo
-    func playLive(_ ch: Channel, in list: [Channel], source: Alt? = nil) {
+    func playLive(_ ch: Channel, in list: [Channel], source alt: Alt? = nil) {
         guard api != nil else { return }
-        srcProfile = source?.profile; srcCh = source?.profile != nil ? source?.ch : nil
+        srcProfile = alt?.profile; srcCh = alt?.profile != nil ? alt?.ch : nil
         stopAll(keepKind: true)
         LocalServer.shared.ensureAlive()   // odtwarzacz pobiera obraz z lokalnego serwera – najpierw pewność, że odpowiada
         avReopens = 0; avBlackAt = nil
@@ -169,7 +169,7 @@ final class PlayerModel: NSObject, ObservableObject {
             Library.shared.siblings(of: ch).map { Alt(ch: $0, profile: nil) } + Library.shared.foreignSiblings(of: ch).map { Alt(ch: $1, profile: $0) }
         }
         if altTried.isEmpty || !(altTried.contains(":\(ch.id)") || srcProfile != nil) { altTried = [":\(ch.id)"] }
-        if let s = source { altTried.insert(s.id) }
+        if let s = alt { altTried.insert(s.id) }
         Store.shared.lastChannel[Store.shared.currentId ?? "-"] = ch.id
         Store.shared.touchChannel(ch.id)
         stalls = []; sessionAt = Date(); minuteAt = Date(); stallStart = nil; setStalled(false); epg = []
