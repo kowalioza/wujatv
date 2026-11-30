@@ -36,6 +36,40 @@ final class HLS {
     private var interlaced: Bool?
     var isInterlaced: Bool? { lock.lock(); defer { lock.unlock() }; return interlaced }
     private var spsLogged = false
+    private var probe: [UInt8] = []
+    private var probeLeft = 0
+    private var idrCount = 0
+    private var softKeyCount = 0
+    private var kindLogged = false
+    /// true = strumień nie ma pełnych klatek kluczowych IDR (tylko „punkty wejścia”); nil = jeszcze nie wiadomo.
+    /// Odtwarzacz Apple umie taki strumień odtwarzać tylko liniowo od początku listy – bez przeskoków i zmian tempa.
+    var noIDR: Bool? { lock.lock(); defer { lock.unlock() }; return idrCount > 0 ? false : (softKeyCount >= 2 ? true : nil) }
+    enum StartMode: String { case normal, head, full }
+    /// normal – końcówka zapasu + znacznik startu od końca; head – krótka lista odtwarzana od pierwszego odcinka;
+    /// full – cała lista od pierwszego odebranego odcinka (jak w starszych wersjach)
+    var startMode: StartMode = .normal
+
+    private func probeScan() {
+        var k = 0
+        while k + 4 < probe.count {
+            if probe[k] == 0 && probe[k + 1] == 0 && probe[k + 2] == 1 {
+                let t = probe[k + 3] & 0x1F
+                if t == 7, !spsLogged, probe.count - k > 48 || probeLeft == 0, let il = HLS.spsInterlaced(Array(probe[(k + 4)...])) {
+                    spsLogged = true; interlaced = il
+                }
+                if t == 5 || t == 1 {
+                    if t == 5 { idrCount += 1 } else { softKeyCount += 1 }
+                    probeLeft = 0; probe.removeAll(keepingCapacity: true)
+                    if !kindLogged, idrCount > 0 || softKeyCount >= 2 {
+                        kindLogged = true
+                        dlog("obraz", (idrCount > 0 ? "klatki kluczowe: pełne (IDR)" : "klatki kluczowe: bez IDR (same punkty wejścia)") + (interlaced == true ? ", obraz z przeplotem" : interlaced == false ? ", obraz progresywny" : ""))
+                    }
+                    return
+                }
+                k += 3
+            } else { k += 1 }
+        }
+    }
     /// Czy systemowy odtwarzacz Apple obsłuży ten kanał (nil = jeszcze nie wiadomo). Decyduje tabela strumieni (PMT):
     /// obraz H.264/HEVC i dźwięk AAC, AC-3, E-AC-3 lub MPEG; reszta (np. AC-3 w wersji DVB, obraz MPEG-2) idzie przez VLC.
     /// Czy SPS H.264 opisuje obraz z przeplotem (frame_mbs_only_flag = 0). nil – nie da się odczytać (np. listy skalowania).
@@ -77,7 +111,7 @@ final class HLS {
 
     func reset(gen g: Int) {
         lock.lock(); defer { lock.unlock() }
-        interlaced = nil; spsLogged = false; floorSeq = nil; segs.removeAll(); bytes = 0; gen = g; nextSeq = 0; discRemoved = 0; targetDur = 2
+        interlaced = nil; spsLogged = false; floorSeq = nil; probe = []; probeLeft = 0; idrCount = 0; softKeyCount = 0; kindLogged = false; startMode = .normal; segs.removeAll(); bytes = 0; gen = g; nextSeq = 0; discRemoved = 0; targetDur = 2
         cur.removeAll(); pat = nil; pmt = nil; pmtPid = -1; videoPid = -1; videoType = 0; pmtSeen = false
         started = false; segStart = -1; firstAt = nil; pendingDisc = false; info = ""; avOK = nil
     }
@@ -97,7 +131,8 @@ final class HLS {
     /// Czy lista jest już dość długa, żeby punkt startu (odległość od nadawania) się w niej mieścił.
     var startReady: Bool {
         lock.lock(); defer { lock.unlock() }
-        return segs.reduce(0) { $0 + $1.dur } >= max(startOffset, Double(targetDur) + 1.5) + 0.3
+        let total = segs.reduce(0) { $0 + $1.dur }
+        return startMode == .head ? total >= headNeed : total >= max(startOffset, Double(targetDur) + 1.5) + 0.3
     }
 
     func segment(gen g: Int, seq: Int) -> Data? {
@@ -110,6 +145,8 @@ final class HLS {
     /// gdyby lista zawierała to wszystko, odtwarzacz Apple zaczynał ~18 s za nadawaniem i musiał potem przeskakiwać
     /// (przy tym potrafił zostać z czarnym obrazem). Dlatego od pierwszej listy podajemy tylko końcówkę: zapas docelowy + 1 odcinek.
     private var floorSeq: Int?
+    /// tryb „head”: ile sekund ma mieć lista na starcie (odtwarzacz zaczyna od jej początku, więc to jest opóźnienie)
+    private var headNeed: Double { max(3.0, Double(targetDur) * 1.5 + 0.5) }
 
     func playlist(gen g: Int) -> String? {
         lock.lock(); defer { lock.unlock() }
@@ -118,13 +155,14 @@ final class HLS {
         let off = max(startOffset, td + 1.5)
         if floorSeq == nil {
             var acc = 0.0, pick = segs.first!.seq
-            for x in segs.reversed() { acc += x.dur; pick = x.seq; if acc >= off + td { break } }
+            let need = startMode == .head ? headNeed : off + td
+            if startMode != .full { for x in segs.reversed() { acc += x.dur; pick = x.seq; if acc >= need { break } } }
             floorSeq = pick
         }
         let shown = segs.filter { $0.seq >= (floorSeq ?? 0) }
         guard let first = shown.first else { return nil }
         let discSkipped = segs.filter { $0.seq < first.seq && $0.disc }.count
-        let startTag = "#EXT-X-START:TIME-OFFSET=-\(String(format: "%.1f", off)),PRECISE=NO\n"
+        let startTag = startMode == .head ? "#EXT-X-START:TIME-OFFSET=0,PRECISE=NO\n" : "#EXT-X-START:TIME-OFFSET=-\(String(format: "%.1f", off)),PRECISE=NO\n"
         var s = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:\(targetDur)\n#EXT-X-MEDIA-SEQUENCE:\(first.seq)\n#EXT-X-DISCONTINUITY-SEQUENCE:\(discRemoved + discSkipped)\n" + startTag
         for x in shown {
             if x.disc { s += "#EXT-X-DISCONTINUITY\n" }
@@ -237,20 +275,15 @@ final class HLS {
                         while k + 4 < 188 {
                             if p[k] == 0 && p[k + 1] == 0 && p[k + 2] == 1 {
                                 let b = p[k + 3]
-                                if videoType == 0x1B {
-                                    let t = b & 0x1F
-                                    if t == 7, !spsLogged, let il = HLS.spsInterlaced(Array(p[(k + 4)...])) {
-                                        spsLogged = true; interlaced = il
-                                        dlog("obraz", il ? "obraz z przeplotem (np. 1080i) – odtwarzacz musi go rozplatać" : "obraz bez przeplotu (progresywny)")
-                                    }
-                                    if t == 5 || t == 7 { key = true; break }
-                                }
+                                if videoType == 0x1B { let t = b & 0x1F; if t == 5 || t == 7 { key = true; break } }
                                 else if videoType == 0x24 { let t = (b >> 1) & 0x3F; if (16...21).contains(t) || (32...34).contains(t) { key = true; break } }
                                 else if b == 0xB3 { key = true; break }
                                 k += 3
                             } else { k += 1 }
                         }
                     }
+                    // klatka kluczowa: sprawdzamy w jej pierwszych pakietach, czy to pełna klatka IDR, czy tylko punkt wejścia bez IDR
+                    if key && videoType == 0x1B { probe = Array(p[off...]); probeLeft = 4; probeScan() }
                     if !started {
                         if key || Date().timeIntervalSince(firstAt ?? Date()) > 3 {
                             started = true
@@ -271,6 +304,9 @@ final class HLS {
                             segStart = ts
                         }
                     } else if ts >= 0 { segStart = ts }
+                }
+                if pid == videoPid && !pusi && hasPayload && probeLeft > 0 {
+                    probe.append(contentsOf: p[off...]); probeLeft -= 1; probeScan()
                 }
                 if started {
                     cur.append(contentsOf: p)

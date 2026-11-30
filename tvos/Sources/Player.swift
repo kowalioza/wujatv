@@ -85,9 +85,12 @@ final class PlayerModel: NSObject, ObservableObject {
 
     /// Zapas docelowy (s): zapas trybu + pamięć przerw dostawcy na tym kanale (3 h) + wyuczony dodatek.
     var target: Double {
+        // Zapas dodawany po przerwach u dostawcy ma górną granicę zależną od trybu – w „Minimalnym” najwyżej 8 s
+        // (wcześniej potrafił urosnąć do 30 s, co kłóciło się z niskim opóźnieniem i psuło start w odtwarzaczu Apple).
+        let cap: Double = mode == .low ? 8 : mode == .balanced ? 12 : 30
         var t = mode.base
-        if let g = Store.shared.gapMem[chKey], Date().timeIntervalSince(g.at) < 3 * 3600 { t = max(t, min(g.s + 1.5, 30)) }
-        t = max(t, min(mode.base + (Store.shared.latExtra[chKey] ?? 0), 30))
+        if let g = Store.shared.gapMem[chKey], Date().timeIntervalSince(g.at) < 3 * 3600 { t = max(t, min(g.s + 1.5, cap)) }
+        t = max(t, min(mode.base + (Store.shared.latExtra[chKey] ?? 0), cap))
         return t
     }
     private func gapRemember(_ s: Double) {
@@ -215,9 +218,10 @@ final class PlayerModel: NSObject, ObservableObject {
         // Znacznik startu w liście i odległość od nadawania zawsze razem (sam jeden z nich odtwarzacz Apple potrafi odrzucić).
         // W trybie bezpiecznym (po błędzie „too close to live”) odległość rośnie do 3 odcinków.
         HLS.shared.startOffset = avTarget
+        HLS.shared.startMode = avMode
         HLS.shared.resetFloor()
         let item = AVPlayerItem(url: LocalServer.shared.hlsURL(gen: gen))
-        item.configuredTimeOffsetFromLive = CMTime(seconds: avTarget, preferredTimescale: 600)
+        if avMode != .head { item.configuredTimeOffsetFromLive = CMTime(seconds: avTarget, preferredTimescale: 600) }
         item.automaticallyPreservesTimeOffsetFromLive = false
         item.audioTimePitchAlgorithm = .timeDomain
         av.replaceCurrentItem(with: item)
@@ -264,6 +268,7 @@ final class PlayerModel: NSObject, ObservableObject {
     }
     private var avSeeked = false
     private var avReopens = 0
+    private var avMode: HLS.StartMode = .normal
     private var avReopenAt = Date.distantPast
     private var avBlackAt: Date?
     private var avJumpAt = Date.distantPast
@@ -345,11 +350,19 @@ final class PlayerModel: NSObject, ObservableObject {
         let name = tcs == .playing ? "odtwarzanie" : tcs == .paused ? "pauza" : "oczekiwanie na dane"
         if name != avStatus { avStatus = name; dlog("apple", "stan: \(name)") }
         let el = now.timeIntervalSince(openedAt)
+        let noSeek = !avDirect && HLS.shared.noIDR == true
         if !pictureLogged && sz.width > 0 {
             pictureLogged = true
-            dlog("apple", "obraz \(Int(sz.width))x\(Int(sz.height)) po \(el.s1) s")
-        } else if !pictureLogged && el > 15 && (avDirect || HLS.shared.count > 0) {
-            fallbackToVLC("brak obrazu po 15 s (stan: \(name), odcinków: \(HLS.shared.count))"); return
+            dlog("apple", "obraz \(Int(sz.width))x\(Int(sz.height)) po \(el.s1) s" + (noSeek ? " (tryb startu „\(avMode.rawValue)”)" : ""))
+            if noSeek { UserDefaults.standard.set(avMode.rawValue, forKey: "noIdrMode") }
+        } else if !pictureLogged && noSeek && avMode == .head && el > 5 {
+            // krótka lista od początku nie ruszyła – druga próba: cała lista od pierwszego odebranego odcinka (tak działały starsze wersje)
+            dlog("odtwarzacz", "odtwarzacz Apple: tryb „head” bez obrazu po 5 s (stan: \(name)) – próbuję trybu „full”")
+            avMode = .full
+            av.replaceCurrentItem(with: nil)
+            openAV(); return
+        } else if !pictureLogged && el > (noSeek ? 9 : 15) && (avDirect || HLS.shared.count > 0) {
+            fallbackToVLC("brak obrazu po \(noSeek ? 9 : 15) s (stan: \(name), odcinków: \(HLS.shared.count))"); return
         }
         var c = 0.0
         var edge = 0.0
@@ -378,6 +391,7 @@ final class PlayerModel: NSObject, ObservableObject {
                 if avBlackAt == nil { avBlackAt = now }
                 if let b = avBlackAt, now.timeIntervalSince(b) > 3 {
                     avBlackAt = nil
+                    if noSeek && avMode == .head { avMode = .full; dlog("odtwarzacz", "tryb „head”: dźwięk bez obrazu – przechodzę na tryb „full”") }
                     if reopenAV("dźwięk bez obrazu przez 3 s") { return }
                 }
             }
@@ -391,6 +405,7 @@ final class PlayerModel: NSObject, ObservableObject {
             dlog("apple", "zapas \(c.s1) s, tempo \(av.rate), zgubione klatki \(ev?.numberOfDroppedVideoFrames ?? -1), zacięcia wg odtwarzacza \(ev?.numberOfStalls ?? -1), bufor pełny: \(item.isPlaybackBufferFull), nadąża: \(item.isPlaybackLikelyToKeepUp)")
         }
         guard tcs == .playing, !paused, stallStart == nil, !avDirect, !placeholder, el > 1.5, edge.isFinite, edge > 0 else { return }
+        if noSeek { return }   // strumień bez IDR: każdy przeskok i zmiana tempa kończyły się czarnym ekranem albo zniekształconym obrazem
         // po starcie: jeśli odtwarzacz zaczął za daleko od nadawania (serwer przysłał duży zapas) – jeden przeskok na docelowy zapas
         if !avSeeked {
             avSeeked = true
@@ -676,30 +691,35 @@ final class PlayerModel: NSObject, ObservableObject {
         if !notice.isEmpty && now > noticeUntil { notice = "" }
         // napis „Buforowanie” dopiero po 2,5 s faktycznego postoju – krótkie przestoje odtwarzacza nie przeszkadzają w oglądaniu
         if let s = stallStart, !stalled, now.timeIntervalSince(s) > 2.5 { setStalled(true) }
+        if kind == .live, !vlcOpened, !avOpened, !Hub.shared.hasData, !directFallback, !noDataHandled, !placeholder, now.timeIntervalSince(sessionAt) > 8 {
+            noDataHandled = true
+            dlog("odtwarzacz", "źródło „\(title)” nie przysłało danych przez 8 s")
+            if alts.contains(where: { !altTried.contains($0.id) }) { switchAlt(auto: true); return }
+            flash("Ten kanał nie odpowiada u dostawcy", 8)
+        }
         if kind == .live && !vlcOpened && !Hub.shared.hasData { return }
         if kind == .live {
             if firstDataAt == nil, Hub.shared.hasData { firstDataAt = now }
-            // źródło w ogóle nie odpowiada (bez danych przez 8 s): komunikat i – jeśli są – kolejne zapasowe źródło
-            if firstDataAt == nil, !directFallback, !noDataHandled, now.timeIntervalSince(sessionAt) > 8 {
-                noDataHandled = true
-                dlog("odtwarzacz", "źródło „\(title)” nie przysłało danych przez 8 s")
-                if alts.contains(where: { !altTried.contains($0.id) }) { switchAlt(auto: true); return }
-                flash("Ten kanał nie odpowiada u dostawcy", 8)
-            }
             // wybór odtwarzacza, gdy znana jest tabela strumieni kanału (albo po 3 s bez niej)
             if !engineDecided, !directFallback, let f = firstDataAt {
                 let pref = Store.shared.settings.engine ?? "auto"
                 let compat = HLS.shared.avCompatible
                 let il = HLS.shared.isInterlaced
-                // na informację o przeplocie (z pierwszej klatki kluczowej) czekamy najwyżej 1,5 s
-                let waitIl = compat == true && il == nil && HLS.shared.codecName == "H.264" && now.timeIntervalSince(f) < 1.5
-                if (compat != nil && !waitIl) || now.timeIntervalSince(f) > 3 {
+                // rodzaj klatek kluczowych znamy po dwóch pierwszych (serwer wysyła je od razu w pierwszej porcji) – czekamy najwyżej 0,6 s
+                let waitKind = compat == true && HLS.shared.noIDR == nil && HLS.shared.codecName == "H.264" && now.timeIntervalSince(f) < 0.6
+                if (compat != nil && !waitKind) || now.timeIntervalSince(f) > 3 {
                     engineDecided = true
                     stats.codec = HLS.shared.codecName + (il == true ? " · przeplot" : "")
                     // Obraz z przeplotem zostaje w odtwarzaczu Apple (sprzętowe dekodowanie), ale bez zmian tempa – patrz tickAV.
                     useAV = pref == "apple" || (pref != "vlc" && compat == true && !vlcOnly.contains(channel?.id ?? -1))
                     dlog("odtwarzacz", "\(HLS.shared.describe) – używam: \(useAV ? "odtwarzacz Apple" : "VLC") (ustawienie: \(pref))")
-                    if useAV { openAV() }
+                    if useAV {
+                        if HLS.shared.noIDR == true {
+                            avMode = HLS.StartMode(rawValue: UserDefaults.standard.string(forKey: "noIdrMode") ?? "") ?? .head
+                            dlog("odtwarzacz", "strumień bez klatek IDR – start w trybie „\(avMode.rawValue)”, bez przeskoków i zmian tempa")
+                        } else { avMode = .normal }
+                        openAV()
+                    }
                 }
             }
             // VLC: w trybie stabilnym od początku bufora, w pozostałych po uzbieraniu początkowego zapasu
