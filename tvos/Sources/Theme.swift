@@ -44,9 +44,9 @@ struct CardStyle: ButtonStyle {
     var padH: CGFloat = 18
     var padV: CGFloat = 12
     var fireWhenSelected = true
-    func makeBody(configuration: Configuration) -> some View { Body(configuration: configuration, s: self) }
+    func makeBody(configuration: Configuration) -> some View { CardBody(configuration: configuration, s: self) }
 
-    struct Body: View {
+    struct CardBody: View {
         let configuration: Configuration
         let s: CardStyle
         @Environment(\.isFocused) private var focused
@@ -71,8 +71,8 @@ struct CardStyle: ButtonStyle {
 /// Przycisk akcji (jak „ODTWÓRZ”, „ULUBIONE” w Windows).
 struct PillStyle: ButtonStyle {
     var primary = false
-    func makeBody(configuration: Configuration) -> some View { Body(configuration: configuration, primary: primary) }
-    struct Body: View {
+    func makeBody(configuration: Configuration) -> some View { PillBody(configuration: configuration, primary: primary) }
+    struct PillBody: View {
         let configuration: Configuration
         let primary: Bool
         @Environment(\.isFocused) private var focused
