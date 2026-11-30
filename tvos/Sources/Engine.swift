@@ -521,7 +521,7 @@ final class LocalServer {
                 // pierwsza odpowiedź czeka, aż będą co najmniej 2 odcinki (do 12 s)
                 for t in 0..<120 {
                     let n = HLS.shared.count
-                    if (n >= 2 || (n >= 1 && t > 30)), let pl = HLS.shared.playlist(gen: gen) {
+                    if ((n >= 2 && (HLS.shared.startReady || t > 50)) || (n >= 1 && t > 60)), let pl = HLS.shared.playlist(gen: gen) {
                         respond(c, 200, "application/vnd.apple.mpegurl", Data(pl.utf8)); return
                     }
                     usleep(100_000)

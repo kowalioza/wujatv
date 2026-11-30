@@ -26,6 +26,17 @@ final class Library: ObservableObject {
     private var altIndex: [String: [Channel]] = [:]
     private var altKeyOf: [Int: String] = [:]
     func channels(forAltKey k: String) -> [Channel] { altIndex[k] ?? [] }
+    /// Dopasowanie luźniejsze: bez odstępów („polsat sport extra 2” = „polsatsportextra2”), indeks budowany przy pierwszym użyciu.
+    private var looseIndex: [String: [Channel]] = [:]
+    private var looseFor = 0
+    func channelsLoose(_ k: String) -> [Channel] {
+        if looseFor != altIndex.count || looseIndex.isEmpty {
+            var d: [String: [Channel]] = [:]
+            for (key, v) in altIndex { d[key.replacingOccurrences(of: " ", with: ""), default: []].append(contentsOf: v) }
+            looseIndex = d; looseFor = altIndex.count
+        }
+        return looseIndex[k.replacingOccurrences(of: " ", with: "")] ?? []
+    }
     func siblings(of ch: Channel) -> [Channel] {
         guard let k = altKeyOf[ch.id], !k.isEmpty else { return [] }
         return (altIndex[k] ?? []).filter { $0.id != ch.id }

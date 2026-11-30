@@ -53,6 +53,7 @@ targets:
       path: TopShelf/Info.plist
       properties:
         CFBundleDisplayName: WUJA TV
+        CFBundlePackageType: "XPC!"
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSAppTransportSecurity:

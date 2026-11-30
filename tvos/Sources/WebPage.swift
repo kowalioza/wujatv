@@ -37,7 +37,7 @@ small{color:#8a8e99}
 <small>Polskie opisy i oceny Filmweb nie wymagają klucza. Ocena IMDb wymaga klucza OMDb (darmowy: 1000 zapytań dziennie; oceny są zapamiętywane na 14 dni).</small></div>
 <button onclick="save()">Zapisz na Apple TV</button>
 <h2>Centrum wydarzeń</h2><div class="card">
-<small>Zakładka „Wydarzenia” na telewizorze: transmisje z programu TV kanałów z wybranych kategorii oraz audycje pasujące do słów kluczowych.</small>
+<small>Zakładka „Wydarzenia” bierze listę transmisji z rozkładu transmisji sportowych (konkretne mecze i zawody) i dopasowuje do nich kanały z listy. Własne słowa kluczowe (np. ulubione drużyny) oznaczają wydarzenia gwiazdką. Kategorie poniżej są używane tylko zapasowo, gdy rozkład jest niedostępny.</small>
 <label>Słowa kluczowe – ligi, drużyny, dyscypliny (jedno w wierszu)</label><textarea id="evKw" rows="8"></textarea>
 <label><input type="checkbox" id="evNoRep" style="width:auto"> Pomijaj powtórki, skróty i magazyny</label>
 <label>Kategorie Live TV objęte Centrum wydarzeń (nic nie zaznaczone = dobór automatyczny: sportowe przypięte lub polskie)</label><input id="evf" oninput="drawEv()" placeholder="Szukaj kategorii, np. sport">

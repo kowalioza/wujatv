@@ -203,8 +203,10 @@ final class PlayerModel: NSObject, ObservableObject {
     private var avSafe: Set<Int> = []
     private var avSafeNow: Bool { avSafe.contains(channel?.id ?? -1) }
     private var avTarget: Double {
-        let base = mode == .stable ? max(target, 14) : max(target, 3)
-        return avSafeNow ? max(base, Double(HLS.shared.targetDuration) * 3) : base
+        // odtwarzacz Apple odrzuca start bliżej nadawania niż długość odcinka („too close to live”) – zostawiamy odcinek + 1,5 s
+        let td = Double(HLS.shared.targetDuration)
+        let base = max(mode == .stable ? max(target, 14) : max(target, 3), td + 1.5)
+        return avSafeNow ? max(base, td * 3) : base
     }
 
     private func openAV() {

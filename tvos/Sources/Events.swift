@@ -8,6 +8,8 @@ struct LiveEvent: Identifiable, Hashable {
     let end: Date
     var channels: [Channel]
     let badge: String
+    /// nazwy stacji podane przez rozkład transmisji (także tych, których nie ma na liście kanałów konta)
+    var stations: [String] = []
 }
 
 struct EventReminder: Codable, Hashable { var id: String; var title: String; var start: Double; var chId: Int; var chName: String }
@@ -107,7 +109,82 @@ final class EventsModel: ObservableObject {
         return Array((pl.isEmpty ? sporty : pl).prefix(12))
     }
 
+    /// Źródło wydarzeń: rozkład transmisji sportowych (konkretne mecze i zawody z nazwą stacji), a kanały konta są do nich
+    /// dopasowywane po nazwie stacji. Gdy rozkład jest niedostępny – zapasowo program TV kanałów sportowych (jak wcześniej).
     func refresh(force: Bool = false) async {
+        let store = Store.shared, lib = Library.shared
+        guard store.profile != nil, !lib.channels.isEmpty, !loading else { return }
+        if !force, schedAt.timeIntervalSinceNow > -300, schedFor == store.currentId { return }
+        loading = true
+        let t0 = Date()
+        let rows = await SportSchedule.load()
+        if rows.isEmpty {
+            loading = false
+            dlog("wydarzenia", "rozkład transmisji niedostępny – korzystam z programu TV kanałów sportowych")
+            await refreshFromEpg(force: force)
+            return
+        }
+        defer { loading = false }
+        let hiddenCh = store.edit(store.editKey("live", "ch")).hidden
+        let hiddenCats = store.edit(store.editKey("live", "cats")).hidden
+        let catName = Dictionary(lib.liveCats.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
+        func visible(_ c: Channel) -> Bool { !hiddenCats.contains(c.catId) && !hiddenCh.contains(String(c.id)) }
+        func polish(_ c: Channel) -> Bool {
+            let re = #"(^|[^a-z])(pl|pol|polska|poland)([^a-z]|$)"#
+            return c.name.range(of: re, options: [.regularExpression, .caseInsensitive]) != nil
+                || (catName[c.catId] ?? "").range(of: re, options: [.regularExpression, .caseInsensitive]) != nil
+        }
+        var stationCache: [String: [Channel]] = [:]
+        func channels(for station: String) -> [Channel] {
+            if let c = stationCache[station] { return c }
+            let k = altKey(station)
+            var found = lib.channels(forAltKey: k)
+            if found.isEmpty { found = lib.channelsLoose(k) }
+            found = found.filter(visible)
+            let pl = found.filter(polish)
+            let out = (pl.isEmpty ? found : pl).sorted { EventRules.quality($0.name) > EventRules.quality($1.name) }
+            stationCache[station] = out
+            return out
+        }
+        let noRep = store.settings.evNoRepeats
+        let repRe = EventRules.matcher(EventRules.repeatWords + ["sportowy wieczór", "odc."])
+        let prio = EventRules.matcher(store.settings.evKeywords.filter { !EventRules.defaultKeywords.contains($0) })
+        let now = Date()
+        var merged: [String: LiveEvent] = [:]
+        var order: [String] = []
+        var skipped = 0
+        for r in rows where r.end > now {
+            let f = fold(r.title)
+            if noRep, r.sport.lowercased().contains("magazyn") || repRe?.firstMatch(in: f, range: NSRange(location: 0, length: (f as NSString).length)) != nil { skipped += 1; continue }
+            let id = f.lowercased().filter { $0.isLetter || $0.isNumber } + "@\(Int(r.start.timeIntervalSince1970 / 600))"
+            let chans = channels(for: r.station)
+            if var e = merged[id] {
+                for c in chans where !e.channels.contains(c) { e.channels.append(c) }
+                if !e.stations.contains(r.station) { e.stations.append(r.station) }
+                merged[id] = e
+            } else {
+                var badge = SportSchedule.discipline(r.sport, title: r.title)
+                if prio?.firstMatch(in: f, range: NSRange(location: 0, length: (f as NSString).length)) != nil { badge = "★ " + badge }
+                merged[id] = LiveEvent(id: id, title: r.title, start: r.start, end: r.end, channels: chans, badge: badge, stations: [r.station])
+                order.append(id)
+            }
+        }
+        events = order.compactMap { merged[$0] }.sorted { a, b in
+            if a.start != b.start { return a.start < b.start }
+            if a.channels.isEmpty != b.channels.isEmpty { return !a.channels.isEmpty }
+            return a.title < b.title
+        }
+        schedAt = Date(); schedFor = store.currentId ?? ""
+        let matched = events.filter { !$0.channels.isEmpty }.count
+        info = ""
+        dlog("wydarzenia", "rozkład transmisji: pozycji \(rows.count), pominięte magazyny/powtórki \(skipped), wydarzeń \(events.count), z dopasowanym kanałem \(matched), czas \(Date().timeIntervalSince(t0).s1) s")
+        let miss = Set(events.filter { $0.channels.isEmpty }.flatMap { $0.stations })
+        if !miss.isEmpty { dlog("wydarzenia", "stacje bez odpowiednika na liście kanałów: \(miss.sorted().joined(separator: ", "))") }
+    }
+    private var schedAt = Date.distantPast
+    private var schedFor = ""
+
+    private func refreshFromEpg(force: Bool) async {
         let store = Store.shared, lib = Library.shared
         guard let p = store.profile, !lib.channels.isEmpty, !loading else { return }
         let sig = "\(p.id)|\(store.settings.evKeywords.joined(separator: ","))|\(store.settings.evNoRepeats)|\(store.settings.evCats[p.id]?.joined(separator: ",") ?? "")"
@@ -268,6 +345,7 @@ struct EventsView: View {
     /// Trwające: OK = od razu najlepsze źródło. Nadchodzące: OK = przypomnienie. Przytrzymanie OK = wybór źródła.
     private func card(_ e: LiveEvent, now: Date, live: Bool) -> some View {
         Button {
+            if e.channels.isEmpty { return }
             if live { m.play(e) } else { m.toggleReminder(e) }
         } label: {
             VStack(alignment: .leading, spacing: 10) {
@@ -283,12 +361,16 @@ struct EventsView: View {
                     if let ch = e.channels.first {
                         if let i = ch.icon, !i.isEmpty { CachedImage(url: i, maxPixel: 120, fill: false).frame(width: 44, height: 32) }
                         Text(e.channels.count > 1 ? "\(ch.name) · \(e.channels.count) źródła" : ch.name).font(.system(size: 19)).lineLimit(1)
+                    } else {
+                        Image(systemName: "tv.slash").font(.system(size: 18))
+                        Text("\(e.stations.joined(separator: ", ")) – brak na liście kanałów").font(.system(size: 19)).lineLimit(1)
                     }
                 }
                 if live { ThinProgress(value: now.timeIntervalSince(e.start) / max(1, e.end.timeIntervalSince(e.start))).frame(height: 6) }
-                else { Text(m.reminders[e.id] != nil ? "Przypomnienie ustawione" : "OK – przypomnij").font(.system(size: 17)).opacity(0.7) }
+                else if !e.channels.isEmpty { Text(m.reminders[e.id] != nil ? "Przypomnienie ustawione" : "OK – przypomnij").font(.system(size: 17)).opacity(0.7) }
             }
             .frame(width: 420, height: 236, alignment: .topLeading)
+            .opacity(e.channels.isEmpty ? 0.5 : 1)
         }
         .buttonStyle(CardStyle(radius: 22, padH: 22, padV: 20, scale: 1.05))
         .contextMenu {
@@ -320,5 +402,103 @@ struct ReminderBanner: View {
             .allowsHitTesting(false)
             .transition(.opacity)
         }
+    }
+}
+
+// MARK: - Rozkład transmisji sportowych
+
+/// Rozkład transmisji sportowych na żywo w polskich stacjach (strona „Sport na żywo w telewizji” serwisu
+/// programtv.naziemna.info): konkretne mecze i zawody z godziną, dyscypliną i nazwą stacji. To zwykła strona
+/// internetowa, nie oficjalne API – gdy zmieni budowę, aplikacja wraca do programu TV kanałów sportowych.
+enum SportSchedule {
+    struct Row { let title: String; let sport: String; let station: String; let start: Date; let end: Date }
+    private static var cache: (at: Date, rows: [Row])?
+    private static let lock = NSLock()
+
+    static func load() async -> [Row] {
+        if let c = cached(), Date().timeIntervalSince(c.at) < 240 { return c.rows }
+        async let a = page("d-dzi%C5%9B")
+        async let b = page("d-jutro")
+        let rows = joinHalves(await a + b)
+        if !rows.isEmpty { store(rows) }
+        return rows
+    }
+    private static func cached() -> (at: Date, rows: [Row])? { lock.lock(); defer { lock.unlock() }; return cache }
+    private static func store(_ r: [Row]) { lock.lock(); cache = (Date(), r); lock.unlock() }
+
+    /// „(1 poł.)” i „(2 poł.)” tej samej transmisji w tej samej stacji łączymy w jedną pozycję.
+    private static func joinHalves(_ rows: [Row]) -> [Row] {
+        var out: [Row] = []
+        var last: [String: Int] = [:]
+        for r in rows.sorted(by: { $0.start < $1.start }) {
+            let t = r.title.replacingOccurrences(of: #"\s*\((1|2|I|II)\s*po[łl]\.?\)|\s*\(#\d+\)"#, with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+            let k = t + "|" + r.station
+            if let i = last[k], r.start.timeIntervalSince(out[i].end) < 1800, r.start >= out[i].start {
+                out[i] = Row(title: t, sport: out[i].sport.isEmpty ? r.sport : out[i].sport, station: r.station, start: out[i].start, end: max(out[i].end, r.end))
+            } else {
+                last[k] = out.count
+                out.append(Row(title: t, sport: r.sport, station: r.station, start: r.start, end: r.end))
+            }
+        }
+        return out
+    }
+
+    private static func page(_ day: String) async -> [Row] {
+        guard let u = URL(string: "https://programtv.naziemna.info/program/sportnazywo/" + day) else { return [] }
+        var r = URLRequest(url: u); r.timeoutInterval = 12
+        r.setValue("Mozilla/5.0 (AppleTV; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) WujaTV", forHTTPHeaderField: "User-Agent")
+        guard let (d, resp) = try? await URLSession.shared.data(for: r), (resp as? HTTPURLResponse)?.statusCode == 200, let html = String(data: d, encoding: .utf8) else { return [] }
+        return await Task.detached(priority: .utility) { parse(html, now: Date()) }.value
+    }
+
+    private static func first(_ pattern: String, _ s: String, groups: Int) -> [String]? {
+        guard let re = try? NSRegularExpression(pattern: pattern, options: [.dotMatchesLineSeparators]),
+              let m = re.firstMatch(in: s, range: NSRange(location: 0, length: (s as NSString).length)) else { return nil }
+        return (1...groups).map { m.range(at: $0).location == NSNotFound ? "" : (s as NSString).substring(with: m.range(at: $0)) }
+    }
+    private static func unescape(_ s: String) -> String {
+        var t = s.replacingOccurrences(of: #"<[^>]+>"#, with: "", options: .regularExpression)
+        for (a, b) in [("&amp;", "&"), ("&quot;", "\""), ("&#039;", "'"), ("&#39;", "'"), ("&lt;", "<"), ("&gt;", ">"), ("&nbsp;", " ")] { t = t.replacingOccurrences(of: a, with: b) }
+        return t.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static func parse(_ html: String, now: Date) -> [Row] {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "Europe/Warsaw") ?? .current
+        let today = cal.startOfDay(for: now)
+        var day: Date? = nil            // nil = sekcja „Trwające” (bez daty w nagłówku)
+        var ongoing = true
+        var out: [Row] = []
+        for part in html.components(separatedBy: "<div class=\"card-body p-3 m-0") {
+            if let h = first(#"<h3 class="card-title">(.*?)</h3>"#, part, groups: 1)?.first {
+                if let d = first(#"(\d{4})-(\d{2})-(\d{2})"#, h, groups: 3), let y = Int(d[0]), let mo = Int(d[1]), let dd = Int(d[2]) {
+                    day = cal.date(from: DateComponents(year: y, month: mo, day: dd)); ongoing = false
+                } else { day = nil; ongoing = true }
+            }
+            guard let t = first(#"text-monospace">(\d{2}):(\d{2})-(\d{2}):(\d{2})<"#, part, groups: 4),
+                  let ti = first(#"<span><b>(.*?)</b></span>\s*(?:\(([^)]*)\))?"#, part, groups: 2),
+                  let st = first(#"/program/stacja/[^"]*">\s*([^<]+?)\s*<"#, part, groups: 1)?.first,
+                  let h1 = Int(t[0]), let m1 = Int(t[1]), let h2 = Int(t[2]), let m2 = Int(t[3]) else { continue }
+            let base = day ?? today
+            guard var start = cal.date(byAdding: .minute, value: h1 * 60 + m1, to: base), var end = cal.date(byAdding: .minute, value: h2 * 60 + m2, to: base) else { continue }
+            if end <= start { end = end.addingTimeInterval(86400) }
+            if ongoing, start > now.addingTimeInterval(300) { start = start.addingTimeInterval(-86400); end = end.addingTimeInterval(-86400) }   // zaczęło się wczoraj
+            let title = unescape(ti[0])
+            if title.isEmpty { continue }
+            out.append(Row(title: title, sport: unescape(ti[1]), station: unescape(st), start: start, end: end))
+        }
+        return out
+    }
+
+    /// plakietka dyscypliny: z nawiasu przy tytule, a gdy go brak – z samego tytułu
+    static func discipline(_ sport: String, title: String) -> String {
+        let s = sport.trimmingCharacters(in: .whitespaces)
+        if !s.isEmpty, s.lowercased() != "sport" { return s.prefix(1).uppercased() + s.dropFirst() }
+        let f = fold(title).lowercased().replacingOccurrences(of: "ł", with: "l")
+        for (k, v) in [("pilka nozna", "Piłka nożna"), ("laliga", "Piłka nożna"), ("serie a", "Piłka nożna"), ("premier league", "Piłka nożna"), ("bundesliga", "Piłka nożna"), ("ekstraklasa", "Piłka nożna"),
+                       ("liga mistrzow", "Piłka nożna"), ("liga europy", "Piłka nożna"), ("ligue 1", "Piłka nożna"), ("koszykowka", "Koszykówka"), ("nba", "Koszykówka"), ("euroliga", "Koszykówka"),
+                       ("siatkowka", "Siatkówka"), ("plusliga", "Siatkówka"), ("pilka reczna", "Piłka ręczna"), ("tenis", "Tenis"), ("hokej", "Hokej"), ("nhl", "Hokej"),
+                       ("formula 1", "Formuła 1"), ("zuzel", "Żużel"), ("skoki", "Skoki narciarskie"), ("ufc", "MMA"), ("ksw", "MMA"), ("boks", "Boks"), ("snooker", "Snooker")] where f.contains(k) { return v }
+        return "Sport"
     }
 }
