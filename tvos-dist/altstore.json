@@ -10,18 +10,18 @@
    "iconURL": "https://raw.githubusercontent.com/kowalioza/wujatv/main/tvos-dist/icon.png",
    "versions": [
     {
-     "version": "1.2.0",
+     "version": "1.2.1",
      "date": "2026-11-30",
-     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-1.2.0/WujaTV.ipa",
-     "size": 25820225,
-     "localizedDescription": "Kanały na żywo odtwarza teraz systemowy odtwarzacz Apple (sprzętowe dekodowanie, także obrazu z przeplotem i 4K) – koniec z zacinaniem obrazu przy grającym dźwięku.\nVLC zostaje jako automatyczna rezerwa dla formatów, których odtwarzacz Apple nie obsługuje; wybór odtwarzacza jest też w Ustawieniach.\nCała logika odporności na przerwy dostawcy (jedno połączenie, szybkie ponowne łączenie, zapas, zapasowe źródła) działa z nowym odtwarzaczem.\nW panelu na pełnym ekranie widać, który odtwarzacz gra (Apple / VLC).",
+     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-1.2.1/WujaTV.ipa",
+     "size": 25829525,
+     "localizedDescription": "Gdy dostawca wysyła porcję danych i od razu zamyka połączenie, aplikacja nie ponawia już połączeń w kółko: sprawdza limit połączeń konta (komunikat, gdy konto gra na innym urządzeniu) i odtwarza kanał z listy HLS dostawcy.\nKanały 4K (HEVC) od razu idą przez VLC, bez sekundy straty na próbę.\nOdtwarzacz Apple nie zaczyna już dwie minuty za nadawaniem, gdy serwer przyśle duży zapas.\nDokładniejszy raport (odpowiedź serwera, zgubione klatki, limit połączeń konta).",
      "minOSVersion": "17.0"
     }
    ],
-   "version": "1.2.0",
+   "version": "1.2.1",
    "versionDate": "2026-11-30",
-   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-1.2.0/WujaTV.ipa",
-   "size": 25820225
+   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-1.2.1/WujaTV.ipa",
+   "size": 25829525
   }
  ]
 }
