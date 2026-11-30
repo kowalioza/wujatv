@@ -10,18 +10,18 @@
    "iconURL": "https://raw.githubusercontent.com/kowalioza/wujatv/main/tvos-dist/icon.png",
    "versions": [
     {
-     "version": "1.0.0",
+     "version": "1.0.1",
      "date": "2026-11-30",
-     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-1.0.0/WujaTV.ipa",
-     "size": 25499683,
-     "localizedDescription": "Telewizja na żywo, filmy, seriale, ulubione – ta sama logika odporności na przerwy u dostawcy co w wersji dla Windows.",
+     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-1.0.1/WujaTV.ipa",
+     "size": 25499660,
+     "localizedDescription": "Naprawione logowanie do serwerów bez szyfrowania (http) – błąd „App Transport Security”.",
      "minOSVersion": "17.0"
     }
    ],
-   "version": "1.0.0",
+   "version": "1.0.1",
    "versionDate": "2026-11-30",
-   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-1.0.0/WujaTV.ipa",
-   "size": 25499683
+   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-1.0.1/WujaTV.ipa",
+   "size": 25499660
   }
  ]
 }
