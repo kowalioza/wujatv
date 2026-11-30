@@ -1,11 +1,12 @@
 {
- "version": "1.1.1",
- "url": "https://github.com/kowalioza/wujatv/releases/download/tv-1.1.1/WujaTV.ipa",
- "sha256": "b0531c2b0c3b6859722ba94da15f41b27ba09c223e746abbfe4fd664b18db801",
- "size": 25798601,
+ "version": "1.2.0",
+ "url": "https://github.com/kowalioza/wujatv/releases/download/tv-1.2.0/WujaTV.ipa",
+ "sha256": "812cd04642bac71fbfc384ab3c62ea88781544d2acba05b75dc5e9ce4a55e690",
+ "size": 25820225,
  "notes": [
-  "Obraz VLC jest podłączony od startu aplikacji (wcześniej odtwarzacz mógł nie ruszać mimo pobranych danych).",
-  "Gdy odtwarzacz nie ruszy w 7 s mimo danych, kanał jest odtwarzany bezpośrednio z serwera dostawcy.",
-  "Więcej informacji w raporcie (połączenia odtwarzacza z buforem, stany VLC)."
+  "Kanały na żywo odtwarza teraz systemowy odtwarzacz Apple (sprzętowe dekodowanie, także obrazu z przeplotem i 4K) – koniec z zacinaniem obrazu przy grającym dźwięku.",
+  "VLC zostaje jako automatyczna rezerwa dla formatów, których odtwarzacz Apple nie obsługuje; wybór odtwarzacza jest też w Ustawieniach.",
+  "Cała logika odporności na przerwy dostawcy (jedno połączenie, szybkie ponowne łączenie, zapas, zapasowe źródła) działa z nowym odtwarzaczem.",
+  "W panelu na pełnym ekranie widać, który odtwarzacz gra (Apple / VLC)."
  ]
 }
