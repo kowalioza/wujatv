@@ -283,7 +283,7 @@ actor SubsService {
         r.httpMethod = method
         r.timeoutInterval = 15
         r.setValue(key, forHTTPHeaderField: "Api-Key")
-        r.setValue("WujaTV v\(appVersion)", forHTTPHeaderField: "User-Agent")
+        r.setValue("BynioTV v\(appVersion)", forHTTPHeaderField: "User-Agent")
         r.setValue("application/json", forHTTPHeaderField: "Accept")
         if let b = body { r.httpBody = try? JSONSerialization.data(withJSONObject: b); r.setValue("application/json", forHTTPHeaderField: "Content-Type") }
         if auth, let t = token { r.setValue("Bearer \(t)", forHTTPHeaderField: "Authorization") }
@@ -370,7 +370,7 @@ actor SubsService {
         var r = URLRequest(url: u)
         r.httpMethod = "POST"; r.timeoutInterval = 15
         r.setValue(key, forHTTPHeaderField: "Api-Key")
-        r.setValue("WujaTV v\(appVersion)", forHTTPHeaderField: "User-Agent")
+        r.setValue("BynioTV v\(appVersion)", forHTTPHeaderField: "User-Agent")
         r.setValue("application/json", forHTTPHeaderField: "Accept")
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         r.httpBody = try? JSONSerialization.data(withJSONObject: ["username": user, "password": pass])

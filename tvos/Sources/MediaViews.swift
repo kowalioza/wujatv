@@ -31,8 +31,7 @@ struct WideCard: View {
                 ZStack {
                     LinearGradient(colors: [Color(hex: "#2A2B33"), Color(hex: "#1A1B22")], startPoint: .top, endPoint: .bottom)
                     if logoStyle {
-                        Text(title).font(.system(size: 26, weight: .bold)).foregroundStyle(W.textSecondary).multilineTextAlignment(.center).padding(16)
-                        if let u = image, !u.isEmpty { CachedImage(url: u, maxPixel: 300).padding(34).background(Color(hex: "#22232B")) }
+                        Logo(url: image, name: title, inset: 0.2, radius: 0)
                     } else {
                         Text(title).font(.system(size: 24, weight: .semibold)).foregroundStyle(W.textSecondary).padding(16)
                         if let u = image, !u.isEmpty { CachedImage(url: u, maxPixel: 700, fill: true) }
@@ -151,7 +150,7 @@ struct HomeView: View {
                         PlayerModel.shared.playLive(ch, in: lib.chByCat[ch.catId] ?? [ch]); PlayerModel.shared.fullscreen = true
                     } label: { Label("Oglądaj", systemImage: "play.fill") }.buttonStyle(PillStyle(primary: true))
                 } else {
-                    RubyLabel("Wuja TV")
+                    RubyLabel("BynioTV")
                     Text(lib.loading ? "Wczytuję listy…" : "Witaj").font(.system(size: 76, weight: .heavy))
                     Button { nav.section = .live } label: { Label("Live TV", systemImage: "play.fill") }.buttonStyle(PillStyle(primary: true))
                 }

@@ -139,7 +139,7 @@ struct TopBar: View {
         ZStack {
             HStack(spacing: 14) {
                 Image("Logo").resizable().scaledToFit().frame(width: 64, height: 64)
-                if ev.due == nil { (Text("WUJA ").foregroundColor(W.textPrimary) + Text("TV").foregroundColor(W.accentRuby)).font(.system(size: 32, weight: .heavy)) }
+                if ev.due == nil { (Text("Bynio").foregroundColor(W.textPrimary) + Text("TV").foregroundColor(W.accentRuby)).font(.system(size: 32, weight: .heavy)) }
                 if lib.loading { ProgressView().padding(.leading, 10) }
                 Spacer()
             }

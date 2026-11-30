@@ -50,9 +50,9 @@ jobs:
           rm -rf Payload && mkdir Payload && cp -R "$APP" Payload/ && zip -qry WujaTV.ipa Payload
           ls -la WujaTV.ipa
           SHA=$(shasum -a 256 WujaTV.ipa | cut -d' ' -f1); SIZE=$(stat -f%z WujaTV.ipa)
-          git config user.name "WUJA TV build"; git config user.email "wujatv@users.noreply.github.com"
+          git config user.name "BynioTV build"; git config user.email "wujatv@users.noreply.github.com"
           gh release delete "tv-$V" --yes --cleanup-tag 2>/dev/null || true
-          gh release create "tv-$V" WujaTV.ipa --title "WUJA TV dla Apple TV $V" --notes-file tvos/NOTES.md --latest
+          gh release create "tv-$V" WujaTV.ipa --title "BynioTV dla Apple TV $V" --notes-file tvos/NOTES.md --latest
           URL="https://github.com/${{ github.repository }}/releases/download/tv-$V/WujaTV.ipa"
           mkdir -p tvos-dist
           python3 - "$V" "$URL" "$SHA" "$SIZE" <<'PY'
@@ -61,8 +61,8 @@ jobs:
           notes = [l[2:].strip() for l in open('tvos/NOTES.md', encoding='utf-8') if l.startswith('- ')]
           json.dump({"version": v, "url": url, "sha256": sha, "size": size, "notes": notes}, open('tvos-dist/latest.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
           d = datetime.date.today().isoformat()
-          json.dump({"name": "WUJA TV", "identifier": "pl.wujatv.source", "apps": [{"name": "WUJA TV", "bundleIdentifier": "pl.wujatv.tv",
-            "developerName": "WUJA TV", "localizedDescription": "Odtwarzacz IPTV (Xtream Codes) dla Apple TV.",
+          json.dump({"name": "BynioTV", "identifier": "pl.wujatv.source", "apps": [{"name": "BynioTV", "bundleIdentifier": "pl.wujatv.tv",
+            "developerName": "BynioTV", "localizedDescription": "Odtwarzacz IPTV (Xtream Codes) dla Apple TV.",
             "iconURL": "https://raw.githubusercontent.com/${{ github.repository }}/main/tvos-dist/icon.png",
             "versions": [{"version": v, "date": d, "downloadURL": url, "size": size, "localizedDescription": "\n".join(notes), "minOSVersion": "17.0"}],
             "version": v, "versionDate": d, "downloadURL": url, "size": size}]}, open('tvos-dist/altstore.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
@@ -79,7 +79,7 @@ jobs:
           echo "run=${{ github.run_number }} sha=${{ github.sha }} wynik=${{ job.status }}" >> status.txt
           mkdir -p tvos-dist
           { cat status.txt; echo; echo "=== błędy ==="; grep -nE "error:|fatal|\[!\]" build.log pod.log 2>/dev/null | head -300; echo; echo "=== koniec pod.log ==="; tail -40 pod.log 2>/dev/null; echo; echo "=== koniec build.log ==="; tail -120 build.log 2>/dev/null; } > tvos-dist/build-log.txt
-          git config user.name "WUJA TV build"; git config user.email "wujatv@users.noreply.github.com"
+          git config user.name "BynioTV build"; git config user.email "wujatv@users.noreply.github.com"
           git checkout -- tvos/project.yml 2>/dev/null || true
           git add tvos-dist/build-log.txt
           git commit -qm "Apple TV: dziennik budowania ${{ github.run_number }} (${{ job.status }})" || true

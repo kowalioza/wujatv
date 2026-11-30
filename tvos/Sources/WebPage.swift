@@ -3,18 +3,18 @@ import Foundation
 /// Strona w sieci domowej: ustawienia i konta z przeglądarki, kopia zapasowa, raport.
 var webPage: String { """
 <!doctype html><html lang="pl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>WUJA TV – Apple TV</title>
+<title>BynioTV – Apple TV</title>
 <style>
 body{font-family:system-ui,sans-serif;background:#090910;color:#f3f3f5;max-width:860px;margin:0 auto;padding:24px}
-h1{font-size:26px}h2{font-size:19px;margin-top:28px;color:#ff8a3d}
+h1{font-size:26px}h2{font-size:19px;margin-top:28px;color:#c8a672}
 .card{background:#151523;border:1px solid #2a2a3d;border-radius:14px;padding:18px;margin:12px 0}
 label{display:block;margin:10px 0 4px;color:#a9adb8;font-size:14px}
 input,select,textarea{width:100%;box-sizing:border-box;padding:10px;border-radius:9px;border:1px solid #33334a;background:#0e0e18;color:#fff;font-size:15px}
-button{padding:11px 18px;border-radius:10px;border:0;background:linear-gradient(135deg,#ff1e38,#ff6b00);color:#fff;font-weight:700;font-size:15px;cursor:pointer;margin:8px 8px 0 0}
-button.g{background:#26263a}a{color:#ff8a3d}.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}#msg{margin:12px 0;font-weight:700}.acc{border-top:1px solid #2a2a3d;padding-top:10px;margin-top:10px}
+button{padding:11px 18px;border-radius:10px;border:0;background:linear-gradient(135deg,#d9bb86,#b8935a);color:#15130e;font-weight:700;font-size:15px;cursor:pointer;margin:8px 8px 0 0}
+button.g{background:#26263a}a{color:#c8a672}.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}#msg{margin:12px 0;font-weight:700}.acc{border-top:1px solid #2a2a3d;padding-top:10px;margin-top:10px}
 small{color:#8a8e99}
 </style>
-<h1>WUJA TV na Apple TV \(appVersion) <small>(budowanie \(appBuild))</small></h1>
+<h1>BynioTV na Apple TV \(appVersion) <small>(budowanie \(appBuild))</small></h1>
 <div class="card"><label>Kod z telewizora (Ustawienia → Ustawienia z przeglądarki)</label>
 <input id="k" inputmode="numeric" maxlength="4" placeholder="4 cyfry" style="max-width:160px">
 <button onclick="load()">Wczytaj ustawienia</button><div id="msg"></div></div>
@@ -78,9 +78,9 @@ function ed(){cfg.edits=cfg.edits||{};return cfg.edits[ek()]=cfg.edits[ek()]||{h
 function ordered(){const e=ed(),pos={};e.order.forEach((id,i)=>pos[id]=i);return cats[sec].map((c,i)=>({c,i})).sort((a,b)=>{const x=pos[a.c.id],y=pos[b.c.id];return x!=null&&y!=null?x-y:x!=null?-1:y!=null?1:a.i-b.i}).map(x=>x.c)}
 function setOrder(l){ed().order=l.map(c=>c.id)}
 function vis(){const f=$('cf').value.toLowerCase(),e=ed();return ordered().filter(c=>!f||(e.names[c.id]||c.name).toLowerCase().includes(f))}
-function tab(s){sec=s;sel=new Set();['live','vod','series'].forEach(x=>$('t_'+x).style.outline=x===s?'2px solid #ff6b00':'');drawCats()}
+function tab(s){sec=s;sel=new Set();['live','vod','series'].forEach(x=>$('t_'+x).style.outline=x===s?'2px solid #c8a672':'');drawCats()}
 function drawCats(){if(!cfg)return;$('selN').textContent=sel.size?'Zaznaczono: '+sel.size:'';const e=ed(),pins=(cfg.pins=cfg.pins||{})[pk()]||[],l=vis();
- $('cats').innerHTML=l.map(c=>`<div draggable="true" data-id="${esc(c.id)}" style="display:flex;gap:8px;align-items:center;padding:5px 2px;border-bottom:1px solid #22223a;${e.hidden.includes(c.id)?'opacity:.45':''}"><span style="cursor:grab">☰</span><input type="checkbox" style="width:auto;outline:2px solid #ff6b00" title="zaznacz" ${sel.has(c.id)?'checked':''} onchange="pick('${esc(c.id)}',this.checked)"><input type="checkbox" style="width:auto" title="widoczna" ${e.hidden.includes(c.id)?'':'checked'} onchange="hid('${esc(c.id)}',!this.checked)"><label style="margin:0" title="przypięta"><input type="checkbox" style="width:auto" ${pins.includes(c.id)?'checked':''} onchange="pin('${esc(c.id)}',this.checked)">📌</label><input value="${esc(e.names[c.id]||c.name)}" title="${esc(c.name)}" onchange="ren('${esc(c.id)}',this.value,this.title)"><small style="width:60px;text-align:right">${c.n}</small><button class="g" style="margin:0;padding:6px 10px" onclick="mv('${esc(c.id)}',-1)">▲</button><button class="g" style="margin:0;padding:6px 10px" onclick="mv('${esc(c.id)}',1)">▼</button></div>`).join('')||'<small>Brak kategorii (listy na telewizorze jeszcze się wczytują?)</small>';
+ $('cats').innerHTML=l.map(c=>`<div draggable="true" data-id="${esc(c.id)}" style="display:flex;gap:8px;align-items:center;padding:5px 2px;border-bottom:1px solid #22223a;${e.hidden.includes(c.id)?'opacity:.45':''}"><span style="cursor:grab">☰</span><input type="checkbox" style="width:auto;outline:2px solid #c8a672" title="zaznacz" ${sel.has(c.id)?'checked':''} onchange="pick('${esc(c.id)}',this.checked)"><input type="checkbox" style="width:auto" title="widoczna" ${e.hidden.includes(c.id)?'':'checked'} onchange="hid('${esc(c.id)}',!this.checked)"><label style="margin:0" title="przypięta"><input type="checkbox" style="width:auto" ${pins.includes(c.id)?'checked':''} onchange="pin('${esc(c.id)}',this.checked)">📌</label><input value="${esc(e.names[c.id]||c.name)}" title="${esc(c.name)}" onchange="ren('${esc(c.id)}',this.value,this.title)"><small style="width:60px;text-align:right">${c.n}</small><button class="g" style="margin:0;padding:6px 10px" onclick="mv('${esc(c.id)}',-1)">▲</button><button class="g" style="margin:0;padding:6px 10px" onclick="mv('${esc(c.id)}',1)">▼</button></div>`).join('')||'<small>Brak kategorii (listy na telewizorze jeszcze się wczytują?)</small>';
  document.querySelectorAll('#cats>div').forEach(d=>{d.ondragstart=()=>drag=d.dataset.id;d.ondragover=ev=>ev.preventDefault();d.ondrop=ev=>{ev.preventDefault();if(drag==null||drag===d.dataset.id)return;const o=ordered(),a=o.findIndex(c=>c.id===drag),it=o.splice(a,1)[0],b=o.findIndex(c=>c.id===d.dataset.id);o.splice(b,0,it);setOrder(o);drawCats()}})}
 function hid(id,h){const e=ed();e.hidden=e.hidden.filter(x=>x!==id);if(h)e.hidden.push(id);drawCats()}
 function pin(id,on){const p=cfg.pins[pk()]=(cfg.pins[pk()]||[]).filter(x=>x!==id);if(on)p.push(id)}
@@ -94,7 +94,7 @@ async function omtest(){$('osres').textContent='Sprawdzam…';try{const r=await 
 async function ostest(){$('osres').textContent='Sprawdzam…';try{const r=await fetch('/api/ostest?k='+$('k').value,{method:'POST',body:JSON.stringify({key:$('osKey').value.trim(),user:$('osUser').value.trim(),pass:$('osPass').value})});$('osres').textContent=await r.text()}catch(e){$('osres').textContent='Brak połączenia z Apple TV'}}
 async function send(o){const r=await fetch('/api/config?k='+$('k').value,{method:'POST',body:JSON.stringify(o)});msg(await r.text(),r.ok);return r.ok}
 function save(){document.querySelectorAll('#accs input[data-f]').forEach(e=>cfg.profiles[e.dataset.i][e.dataset.f]=e.value.trim());for(const p of cfg.profiles){if(!p.server.startsWith('http')||p.server.length<11){msg('Konto „'+(p.name||p.user||'nowe')+'”: wpisz adres serwera (np. http://serwer.pl:8080)');return}if(!p.user){msg('Konto „'+(p.name||'nowe')+'”: wpisz login');return}if(!p.name)p.name=p.user}cfg.settings.latency=$('latency').value;cfg.settings.engine=$('engine').value;cfg.settings.autoAlt=$('autoAlt').checked;cfg.settings.deinterlace=$('deinterlace').checked;['osKey','osUser','omdbKey'].forEach(k=>cfg.settings[k]=$(k).value.trim());cfg.settings.osPass=$('osPass').value;cfg.settings.autoSubs=$('autoSubs').checked;['subSize','subBg','subColor','subPos'].forEach(k=>cfg.settings[k]=parseInt($(k).value)||0);cfg.settings.extEpg=$('extEpg').checked;cfg.settings.evKeywords=$('evKw').value.split(NL).map(x=>x.trim()).filter(x=>x);cfg.settings.evNoRepeats=$('evNoRep').checked;send(cfg)}
-function exp(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(cfg,null,1)],{type:'application/json'}));a.download='wuja-tv-kopia.json';a.click()}
-async function imp(i){try{const o=JSON.parse(await i.files[0].text());if(await send(o)){cfg=o;draw()}}catch(e){msg('To nie jest plik kopii WUJA TV')}}
+function exp(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(cfg,null,1)],{type:'application/json'}));a.download='byniotv-kopia.json';a.click()}
+async function imp(i){try{const o=JSON.parse(await i.files[0].text());if(await send(o)){cfg=o;draw()}}catch(e){msg('To nie jest plik kopii BynioTV')}}
 </script></html>
 """ }

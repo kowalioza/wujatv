@@ -6,8 +6,9 @@ struct WujaTVApp: App {
     @StateObject private var store = Store.shared
 
     init() {
-        dlog("start", "WUJA TV dla Apple TV \(appVersion) (budowanie \(appBuild))")
+        dlog("start", "BynioTV dla Apple TV \(appVersion) (budowanie \(appBuild))")
         LocalServer.shared.start()
+        ChannelLogos.load()
     }
 
     var body: some Scene {

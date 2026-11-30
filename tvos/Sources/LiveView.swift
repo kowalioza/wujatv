@@ -165,7 +165,7 @@ struct ChannelRow: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 16) {
                     if let c = checked { Image(systemName: c ? "checkmark.circle.fill" : "circle").font(.system(size: 28)) }
-                    Logo(url: ch.icon, name: name).frame(width: 76, height: 52)
+                    Logo(url: ch.icon, name: ch.name).frame(width: 76, height: 52)
                     VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 8) {
                             Text("\(num) ·").monospacedDigit()

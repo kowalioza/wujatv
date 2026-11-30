@@ -640,7 +640,7 @@ final class LocalServer {
         }
         switch path {
         case "/raport.txt":
-            respond(c, 200, "text/plain; charset=utf-8", Data((reportProvider?() ?? "").utf8), download: "WUJA-TV-raport.txt")
+            respond(c, 200, "text/plain; charset=utf-8", Data((reportProvider?() ?? "").utf8), download: "BynioTV-raport.txt")
         case "/probka.ts":
             respond(c, 200, "video/mp2t", Hub.shared.tail(20 << 20), download: "probka.ts")
         case "/ping":

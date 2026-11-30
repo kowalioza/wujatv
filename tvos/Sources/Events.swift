@@ -441,13 +441,13 @@ struct EventsView: View {
                     Text(e.badge.uppercased()).font(.system(size: 18, weight: .heavy)).tracking(1).lineLimit(1)
                     Spacer()
                     if m.reminders[e.id] != nil { Image(systemName: "bell.fill").font(.system(size: 20)) }
-                    if live { Circle().fill(W.accentRuby).frame(width: 12, height: 12) }
+                    if live { Circle().fill(W.live).frame(width: 12, height: 12) }
                 }
                 Text(e.title).font(.system(size: 27, weight: .bold)).lineLimit(2).multilineTextAlignment(.leading).frame(maxWidth: .infinity, minHeight: 68, alignment: .topLeading)
                 Text(e.detail.isEmpty ? "\(hm(e.start)) – \(hm(e.end))" : "\(hm(e.start)) · \(e.detail)").font(.system(size: 22, weight: .medium)).monospacedDigit().lineLimit(1)
                 HStack(spacing: 10) {
                     if let ch = e.channels.first {
-                        if let i = ch.icon, !i.isEmpty { CachedImage(url: i, maxPixel: 120, fill: false).frame(width: 44, height: 32) }
+                        Logo(url: ch.icon, name: ch.name, radius: 6).frame(width: 52, height: 34)
                         Text(e.channels.count > 1 ? "\(ch.name) · \(e.channels.count) źródła" : ch.name).font(.system(size: 19)).lineLimit(1)
                     } else {
                         Image(systemName: "tv.slash").font(.system(size: 18))

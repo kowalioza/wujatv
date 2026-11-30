@@ -23,8 +23,8 @@ targets:
     info:
       path: Sources/Info.plist
       properties:
-        CFBundleDisplayName: WUJA TV
-        CFBundleName: WUJA TV
+        CFBundleDisplayName: BynioTV
+        CFBundleName: BynioTV
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
@@ -35,7 +35,7 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: pl.wujatv.tv
             CFBundleURLSchemes: [wujatv]
-        NSLocalNetworkUsageDescription: "WUJA TV udostępnia w sieci domowej stronę z raportem diagnostycznym (adres w Ustawieniach)."
+        NSLocalNetworkUsageDescription: "BynioTV udostępnia w sieci domowej stronę z raportem diagnostycznym (adres w Ustawieniach)."
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: pl.wujatv.tv

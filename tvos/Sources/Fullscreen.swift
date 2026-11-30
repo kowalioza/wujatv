@@ -99,8 +99,8 @@ struct FullscreenOverlay: View {
                 if p.kind == .live, let ch = p.channel {
                     let n = (p.list.firstIndex(of: ch) ?? 0) + 1
                     Text("\(n) · \(ch.name)").font(.system(size: 28, weight: .semibold)).monospacedDigit().lineLimit(1)
-                    Circle().fill(W.accentRuby).frame(width: 12, height: 12)
-                    Text("NA ŻYWO").font(.system(size: 24, weight: .semibold)).foregroundStyle(W.accentRubyLight)
+                    Circle().fill(W.live).frame(width: 12, height: 12)
+                    Text("NA ŻYWO").font(.system(size: 24, weight: .semibold)).foregroundStyle(W.live)
                 } else {
                     Text(p.title).font(.system(size: 28, weight: .semibold)).lineLimit(1)
                 }

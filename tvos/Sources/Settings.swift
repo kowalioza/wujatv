@@ -48,7 +48,7 @@ struct SettingsView: View {
                     .focused($menuFocus, equals: t)
                 }
                 Spacer()
-                Text("WUJA TV \(appVersion) (budowanie \(appBuild))").font(.system(size: 19)).foregroundStyle(W.textTertiary)
+                Text("BynioTV \(appVersion) (budowanie \(appBuild))").font(.system(size: 19)).foregroundStyle(W.textTertiary)
             }
             .frame(width: 520)
             .focusSection()
@@ -133,7 +133,7 @@ struct SettingsView: View {
             note("Zainstalowana wersja: \(appVersion) (budowanie \(appBuild))")
             Text(upd.status).foregroundStyle(upd.newer ? W.accentRubyLight : W.textSecondary).font(.system(size: 22))
             Button("Sprawdź teraz") { Task { await upd.check() } }.buttonStyle(PillStyle())
-            note("Automatyczne aktualizacje: w ATVLoadly przy aplikacji WUJA TV ustaw źródło")
+            note("Automatyczne aktualizacje: w ATVLoadly przy aplikacji BynioTV ustaw źródło")
             Text("github.com/kowalioza/wujatv").font(.system(size: 24, weight: .bold))
         case .web:
             note("Na komputerze lub telefonie w tej samej sieci otwórz:")

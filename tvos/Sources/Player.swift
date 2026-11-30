@@ -922,7 +922,7 @@ final class PlayerModel: NSObject, ObservableObject {
 
     // MARK: raport (strona w sieci domowej)
     func report() -> String {
-        var r = "WUJA TV dla Apple TV \(appVersion) (budowanie \(appBuild))\n"
+        var r = "BynioTV dla Apple TV \(appVersion) (budowanie \(appBuild))\n"
         r += "Utworzono: \(Date())\n"
         let s = Store.shared.settings
         r += "Ustawienia: opóźnienie=\(s.latency.rawValue), przeplot=\(s.deinterlace), zapasowe źródła=\(s.autoAlt)\n"

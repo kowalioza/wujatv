@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-// MARK: - Tokeny „Wuja TV — tvOS Liquid Glass”
+// MARK: - Tokeny „BynioTV — tvOS Liquid Glass”
 
 extension Color {
     init(hex: String) {
@@ -13,10 +13,13 @@ extension Color {
 }
 
 enum W {
-    static let canvasTop = Color(hex: "#0A0B0F")
-    static let canvasBottom = Color(hex: "#14151D")
-    static let accentRuby = Color(hex: "#D93848")
-    static let accentRubyLight = Color(hex: "#E85664")
+    static let canvasTop = Color(hex: "#0C0C10")
+    static let canvasBottom = Color(hex: "#131318")
+    /// akcent marki BynioTV: złoto z logo (nazwy „ruby” zostały z poprzedniej szaty – używa ich cały kod widoków)
+    static let accentRuby = Color(hex: "#C8A672")
+    static let accentRubyLight = Color(hex: "#DDBE8A")
+    /// czerwień tylko dla znacznika „na żywo”
+    static let live = Color(hex: "#E5484D")
     static let textPrimary = Color(hex: "#F5F5F7")
     static let textSecondary = Color(hex: "#A1A1A6")
     static let textTertiary = Color(hex: "#6E6E73")
@@ -201,7 +204,7 @@ struct Badge: View {
     init(_ t: String, fire: Bool = false) { self.t = t; self.fire = fire }
     var body: some View {
         HStack(spacing: 8) {
-            if fire { Circle().fill(W.accentRuby).frame(width: 10, height: 10) }
+            if fire { Circle().fill(W.live).frame(width: 10, height: 10) }
             Text(t).font(.system(size: 20, weight: .semibold)).monospacedDigit()
         }
         .padding(.horizontal, 12).padding(.vertical, 5)
@@ -235,21 +238,6 @@ struct QualityDot: View {
     let level: Int
     var body: some View {
         if level > 0 { Circle().fill(level == 1 ? W.ok : level == 2 ? W.warn : W.bad).frame(width: 12, height: 12) }
-    }
-}
-
-/// Logo kanału albo szklany kafelek z inicjałami.
-struct Logo: View {
-    let url: String?
-    let name: String
-    var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(hex: "#2A2B33"))
-            Text(String(name.filter { $0.isLetter || $0.isNumber }.prefix(2)).uppercased())
-                .font(.system(size: 22, weight: .bold)).foregroundStyle(W.textSecondary)
-            if let u = url, !u.isEmpty { CachedImage(url: u, maxPixel: 200).padding(6).background(Color(hex: "#2A2B33")) }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 }
 
