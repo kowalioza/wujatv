@@ -1,4 +1,4 @@
-Wersja 2.0.1 – natywne szkło tvOS.
+Wersja 2.0.2 – poprawki nowego wyglądu.
 
-- Aplikacja jest budowana nowszym Xcode, więc szklane powierzchnie używają natywnego efektu Liquid Glass systemu tvOS 26+.
-- Wygląd i funkcje jak w 2.0.0.
+- Filmy i Seriale: siatka plakatów mieści się w szerokości ekranu.
+- Ustawienia: da się po nich poruszać pilotem (szkło nie przechwytuje już focusa).

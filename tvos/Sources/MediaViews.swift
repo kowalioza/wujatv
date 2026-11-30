@@ -186,9 +186,9 @@ struct VodView: View {
         VStack(alignment: .leading, spacing: 20) {
             SectionBar(placeholder: "Szukaj filmu…", query: $q, editMode: $editMode)
             HStack(alignment: .top, spacing: 30) {
-                CategoryColumn(sec: "vod", cats: lib.vodCats, counts: lib.vodCounts, total: lib.movies.count, selected: $cat, editMode: editMode).frame(width: 400)
+                CategoryColumn(sec: "vod", cats: lib.vodCats, counts: lib.vodCounts, total: lib.movies.count, selected: $cat, editMode: editMode).frame(width: 420)
                 ScrollView {
-                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(260), spacing: 30), count: 5), spacing: 44) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 240, maximum: 280), spacing: 40)], spacing: 44) {
                         ForEach(shown) { m in
                             Button { open = m } label: {
                                 Poster(title: m.name, icon: m.icon, rating: m.rating, fav: store.isFav("vod", String(m.id)),
@@ -243,9 +243,9 @@ struct SeriesView: View {
         VStack(alignment: .leading, spacing: 20) {
             SectionBar(placeholder: "Szukaj serialu…", query: $q, editMode: $editMode)
             HStack(alignment: .top, spacing: 30) {
-                CategoryColumn(sec: "series", cats: lib.seriesCats, counts: lib.seriesCounts, total: lib.series.count, selected: $cat, editMode: editMode).frame(width: 400)
+                CategoryColumn(sec: "series", cats: lib.seriesCats, counts: lib.seriesCounts, total: lib.series.count, selected: $cat, editMode: editMode).frame(width: 420)
                 ScrollView {
-                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(260), spacing: 30), count: 5), spacing: 44) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 240, maximum: 280), spacing: 40)], spacing: 44) {
                         ForEach(shown) { s in
                             Button { open = s } label: { Poster(title: s.name, icon: s.icon, rating: s.rating, fav: store.isFav("series", String(s.id))) }
                                 .buttonStyle(LiftStyle())

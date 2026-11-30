@@ -72,10 +72,11 @@ struct WujaGlass<S: InsettableShape>: ViewModifier {
             .shadow(color: .black.opacity(isFocused ? 0.45 : 0), radius: 24, y: 12)
             .animation(W.spring, value: isFocused)
     }
+    /// Szkło jest osobną warstwą POD treścią (nie opakowuje jej) – przyciski w środku zachowują normalny focus pilota.
     @ViewBuilder private func surface(_ content: Content) -> some View {
         #if compiler(>=6.2)
         if #available(tvOS 26.0, *) {
-            content.glassEffect(.regular, in: shape)
+            content.background { Color.clear.glassEffect(.regular, in: shape).allowsHitTesting(false) }
         } else {
             content.background(.ultraThinMaterial, in: shape)
         }
