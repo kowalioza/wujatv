@@ -537,6 +537,10 @@ final class LocalServer {
             respond(c, 200, "text/plain; charset=utf-8", Data((reportProvider?() ?? "").utf8), download: "WUJA-TV-raport.txt")
         case "/probka.ts":
             respond(c, 200, "video/mp2t", Hub.shared.tail(20 << 20), download: "probka.ts")
+        case "/api/cats":
+            guard q("k") == code else { respond(c, 403, "text/plain; charset=utf-8", Data("Nieprawidłowy kod".utf8)); return }
+            let d: Data = DispatchQueue.main.sync { MainActor.assumeIsolated { Library.shared.catsJSON() } }
+            respond(c, 200, "application/json; charset=utf-8", d)
         case "/api/config":
             guard q("k") == code else { respond(c, 403, "text/plain; charset=utf-8", Data("Nieprawidłowy kod – sprawdź go w Ustawieniach na telewizorze.".utf8)); return }
             if method == "POST" {

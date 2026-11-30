@@ -26,6 +26,13 @@ small{color:#8a8e99}
 <label><input type="checkbox" id="autoAlt" style="width:auto"> Automatyczne zapasowe źródło, gdy kanał się zacina</label>
 <label><input type="checkbox" id="deinterlace" style="width:auto"> Usuwanie przeplotu w VLC</label></div>
 <button onclick="save()">Zapisz na Apple TV</button>
+<h2>Kategorie</h2><div class="card">
+<div><button class="g" id="t_live" onclick="tab('live')">Live TV</button><button class="g" id="t_vod" onclick="tab('vod')">Filmy</button><button class="g" id="t_series" onclick="tab('series')">Seriale</button></div>
+<label>Filtr (np. „PL”) – działa też na przyciski poniżej</label><input id="cf" oninput="drawCats()" placeholder="Szukaj kategorii…">
+<div><button class="g" onclick="bulk(true)">Pokaż widoczne w filtrze</button><button class="g" onclick="bulk(false)">Ukryj widoczne w filtrze</button><button class="g" onclick="toTop()">Przenieś widoczne w filtrze na górę</button><button class="g" onclick="resetCats()">Przywróć domyślne</button></div>
+<small>☑ = widoczna na telewizorze · 📌 = przypięta na górze · nazwę można zmienić · kolejność: przeciągnij wiersz albo użyj ▲▼. Dotyczy aktywnego konta.</small>
+<div id="cats" style="max-height:60vh;overflow:auto;margin-top:10px"></div>
+<button onclick="save()">Zapisz na Apple TV</button></div>
 <h2>Kopia zapasowa</h2><div class="card"><small>Wszystko: konta, ustawienia, ulubione, przypięte kategorie, edycja list. Można zapisać do pliku i wgrać ponownie (także po reinstalacji).</small><br>
 <button class="g" onclick="exp()">Pobierz kopię (plik JSON)</button> <input type="file" id="f" accept=".json" style="display:none" onchange="imp(this)"><button class="g" onclick="f.click()">Wgraj kopię z pliku</button></div>
 </div>
@@ -37,7 +44,24 @@ function draw(){ $('accs').innerHTML=cfg.profiles.map((p,i)=>`<div class="acc"><
  document.querySelectorAll('#accs input[data-f]').forEach(e=>e.oninput=()=>cfg.profiles[e.dataset.i][e.dataset.f]=e.value);
  $('latency').value=cfg.settings.latency;$('engine').value=cfg.settings.engine||'auto';$('autoAlt').checked=cfg.settings.autoAlt;$('deinterlace').checked=cfg.settings.deinterlace}
 function addAcc(){const id=crypto.randomUUID?crypto.randomUUID():String(Date.now());cfg.profiles.push({id,name:'',server:'http://',user:'',pass:''});if(!cfg.currentId)cfg.currentId=id;draw()}
-async function load(){try{const r=await fetch('/api/config?k='+$('k').value);if(!r.ok){msg(await r.text());return}cfg=await r.json();$('app').style.display='';draw();msg('Wczytano',1)}catch(e){msg('Brak połączenia z Apple TV')}}
+let cats={live:[],vod:[],series:[]},sec='live',drag=null;
+const ek=()=>cfg.currentId+':'+sec+':cats',pk=()=>cfg.currentId+':'+sec;
+function ed(){cfg.edits=cfg.edits||{};return cfg.edits[ek()]=cfg.edits[ek()]||{hidden:[],names:{},order:[]}}
+function ordered(){const e=ed(),pos={};e.order.forEach((id,i)=>pos[id]=i);return cats[sec].map((c,i)=>({c,i})).sort((a,b)=>{const x=pos[a.c.id],y=pos[b.c.id];return x!=null&&y!=null?x-y:x!=null?-1:y!=null?1:a.i-b.i}).map(x=>x.c)}
+function setOrder(l){ed().order=l.map(c=>c.id)}
+function vis(){const f=$('cf').value.toLowerCase(),e=ed();return ordered().filter(c=>!f||(e.names[c.id]||c.name).toLowerCase().includes(f))}
+function tab(s){sec=s;['live','vod','series'].forEach(x=>$('t_'+x).style.outline=x===s?'2px solid #ff6b00':'');drawCats()}
+function drawCats(){if(!cfg)return;const e=ed(),pins=(cfg.pins=cfg.pins||{})[pk()]||[],l=vis();
+ $('cats').innerHTML=l.map(c=>`<div draggable="true" data-id="${esc(c.id)}" style="display:flex;gap:8px;align-items:center;padding:5px 2px;border-bottom:1px solid #22223a;${e.hidden.includes(c.id)?'opacity:.45':''}"><span style="cursor:grab">☰</span><input type="checkbox" style="width:auto" title="widoczna" ${e.hidden.includes(c.id)?'':'checked'} onchange="hid('${esc(c.id)}',!this.checked)"><label style="margin:0" title="przypięta"><input type="checkbox" style="width:auto" ${pins.includes(c.id)?'checked':''} onchange="pin('${esc(c.id)}',this.checked)">📌</label><input value="${esc(e.names[c.id]||c.name)}" title="${esc(c.name)}" onchange="ren('${esc(c.id)}',this.value,this.title)"><small style="width:60px;text-align:right">${c.n}</small><button class="g" style="margin:0;padding:6px 10px" onclick="mv('${esc(c.id)}',-1)">▲</button><button class="g" style="margin:0;padding:6px 10px" onclick="mv('${esc(c.id)}',1)">▼</button></div>`).join('')||'<small>Brak kategorii (listy na telewizorze jeszcze się wczytują?)</small>';
+ document.querySelectorAll('#cats>div').forEach(d=>{d.ondragstart=()=>drag=d.dataset.id;d.ondragover=ev=>ev.preventDefault();d.ondrop=ev=>{ev.preventDefault();if(drag==null||drag===d.dataset.id)return;const o=ordered(),a=o.findIndex(c=>c.id===drag),it=o.splice(a,1)[0],b=o.findIndex(c=>c.id===d.dataset.id);o.splice(b,0,it);setOrder(o);drawCats()}})}
+function hid(id,h){const e=ed();e.hidden=e.hidden.filter(x=>x!==id);if(h)e.hidden.push(id);drawCats()}
+function pin(id,on){const p=cfg.pins[pk()]=(cfg.pins[pk()]||[]).filter(x=>x!==id);if(on)p.push(id)}
+function ren(id,v,orig){const e=ed();if(!v||v===orig)delete e.names[id];else e.names[id]=v}
+function mv(id,d){const o=ordered(),v=vis(),i=v.findIndex(c=>c.id===id),j=i+d;if(j<0||j>=v.length)return;const a=o.findIndex(c=>c.id===id),it=o.splice(a,1)[0],b=o.findIndex(c=>c.id===v[j].id);o.splice(d>0?b+1:b,0,it);setOrder(o);drawCats()}
+function bulk(show){const e=ed(),ids=vis().map(c=>c.id);e.hidden=e.hidden.filter(x=>!ids.includes(x));if(!show)e.hidden.push(...ids);drawCats()}
+function toTop(){const v=vis(),ids=v.map(c=>c.id);setOrder(v.concat(ordered().filter(c=>!ids.includes(c.id))));drawCats()}
+function resetCats(){if(confirm('Przywrócić domyślne kategorie w tej sekcji?')){delete cfg.edits[ek()];drawCats()}}
+async function load(){try{const r=await fetch('/api/config?k='+$('k').value);if(!r.ok){msg(await r.text());return}cfg=await r.json();cfg.edits=cfg.edits||{};cfg.pins=cfg.pins||{};try{cats=await(await fetch('/api/cats?k='+$('k').value)).json()}catch(e){}$('app').style.display='';draw();tab(sec);msg('Wczytano',1)}catch(e){msg('Brak połączenia z Apple TV')}}
 async function send(o){const r=await fetch('/api/config?k='+$('k').value,{method:'POST',body:JSON.stringify(o)});msg(await r.text(),r.ok);return r.ok}
 function save(){cfg.settings.latency=$('latency').value;cfg.settings.engine=$('engine').value;cfg.settings.autoAlt=$('autoAlt').checked;cfg.settings.deinterlace=$('deinterlace').checked;send(cfg)}
 function exp(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(cfg,null,1)],{type:'application/json'}));a.download='wuja-tv-kopia.json';a.click()}

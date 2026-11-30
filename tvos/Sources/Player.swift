@@ -287,7 +287,7 @@ final class PlayerModel: NSObject, ObservableObject {
             if let s = stallStart { endStall(now.timeIntervalSince(s)) }
         } else if tcs == .waitingToPlayAtSpecifiedRate && avPlayed && !paused {
             if avWait == nil { avWait = now }
-            if stallStart == nil, let w = avWait, now.timeIntervalSince(w) > 0.7 { stallStart = w; setStalled(true) }
+            if stallStart == nil, let w = avWait, now.timeIntervalSince(w) > 0.7 { stallStart = w }
         }
         if now.timeIntervalSince(avLogAt) >= 15 {
             avLogAt = now
@@ -452,6 +452,8 @@ final class PlayerModel: NSObject, ObservableObject {
     private func tick() {
         let now = Date()
         if !notice.isEmpty && now > noticeUntil { notice = "" }
+        // napis „Buforowanie” dopiero po 2,5 s faktycznego postoju – krótkie przestoje odtwarzacza nie przeszkadzają w oglądaniu
+        if let s = stallStart, !stalled, now.timeIntervalSince(s) > 2.5 { setStalled(true) }
         if kind == .live && !vlcOpened && !Hub.shared.hasData { return }
         if kind == .live {
             if firstDataAt == nil, Hub.shared.hasData { firstDataAt = now }
@@ -509,8 +511,8 @@ final class PlayerModel: NSObject, ObservableObject {
         if t != lastT && t > 0 {
             lastT = t; lastMove = now
             if let s = stallStart { endStall(now.timeIntervalSince(s) + 0.5) }
-        } else if !paused && st != .paused && lastT > 0 && stallStart == nil && now.timeIntervalSince(lastMove) > 0.7 {
-            stallStart = lastMove; setStalled(true)
+        } else if !paused && st != .paused && lastT > 0 && stallStart == nil && now.timeIntervalSince(lastMove) > 1.5 {
+            stallStart = lastMove
         }
         if (st == .error || st == .ended || st == .stopped), pictureLogged, now.timeIntervalSince(vlcReopenAt) > 3, now.timeIntervalSince(openedAt) > 3 {
             vlcReopenAt = now
@@ -529,6 +531,7 @@ final class PlayerModel: NSObject, ObservableObject {
     private func endStall(_ dur: Double) {
         guard let s = stallStart else { return }
         stallStart = nil; setStalled(false)
+        if dur < 1.5 { return }   // chwilowy przestój odtwarzacza, niewidoczny dla widza – nie liczymy jako zacięcie
         let gap = source?.recentGap(within: dur + 6) ?? 0
         let prov = gap >= 1.2
         let why = prov ? "dostawca (przerwa w dostawie danych \(gap.s1) s)" : "odtwarzacz lub sieć (dane od dostawcy płynęły)"

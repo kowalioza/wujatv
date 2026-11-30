@@ -75,6 +75,13 @@ final class Library: ObservableObject {
         }
     }
 
+    /// kategorie bieżącego konta dla strony ustawień w przeglądarce
+    func catsJSON() -> Data {
+        func m(_ c: [Category], _ n: [String: Int]) -> [[String: Any]] { c.map { ["id": $0.id, "name": $0.name, "n": n[$0.id] ?? 0] } }
+        let o: [String: Any] = ["live": m(liveCats, liveCounts), "vod": m(vodCats, vodCounts), "series": m(seriesCats, seriesCounts)]
+        return (try? JSONSerialization.data(withJSONObject: o)) ?? Data("{}".utf8)
+    }
+
     func reset() {
         loadedFor = nil; liveCats = []; channels = []; vodCats = []; movies = []; seriesCats = []; series = []
         chByCat = [:]; moviesByCat = [:]; seriesByCat = [:]; newMovies = []; newSeries = []

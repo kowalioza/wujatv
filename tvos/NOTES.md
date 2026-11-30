@@ -1,8 +1,4 @@
-Wersja 1.3.0 – niezawodny start kanałów, ustawienia z przeglądarki.
+Wersja 1.3.1.
 
-- Naprawiona główna przyczyna kanałów ruszających po kilkunastu–30 sekundach: wewnętrzny serwer aplikacji po chwilowej utracie sieci przestawał obsługiwać odtwarzacz. Napisany od nowa.
-- Mniejsze opóźnienie: krótsze odcinki, start od razu przy nadawaniu, domyślny tryb „Minimalne”.
-- Ustawienia z przeglądarki: konta, ustawienia odtwarzania, kopia zapasowa i raport pod adresem z Ustawień (z kodem z telewizora).
-- Plansza zastępcza dostawcy (kanał wyłączony u dostawcy) jest rozpoznawana i opisana komunikatem.
-- VLC sam wznawia odtwarzanie, gdy je przerwie.
-- Szybsze listy: na ekranie najwyżej 1500 pozycji naraz (reszta przez kategorie i wyszukiwanie).
+- Napis „Buforowanie” pojawia się dopiero po 2,5 s faktycznego postoju obrazu – nie miga już przy płynnej transmisji.
+- Ustawienia z przeglądarki: zarządzanie kategoriami Live TV, Filmów i Seriali (ukrywanie, zmiana nazw, kolejność, przypinanie, działania zbiorcze z filtrem).
