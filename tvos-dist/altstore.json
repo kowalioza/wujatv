@@ -10,18 +10,18 @@
    "iconURL": "https://raw.githubusercontent.com/kowalioza/wujatv/main/tvos-dist/icon.png",
    "versions": [
     {
-     "version": "2.8.2",
+     "version": "2.9.0",
      "date": "2026-11-30",
-     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-2.8.2/WujaTV.ipa",
-     "size": 21038365,
-     "localizedDescription": "Wykrywanie kanałów nadawanych przez dostawcę z uszkodzonym dźwiękiem (czas dźwięku przesunięty o kilkanaście minut względem obrazu – zmierzone na Canal+ Sport 6 HD): aplikacja od razu przełącza na zapasowe źródło, a gdy go nie ma, pokazuje obraz i komunikat zamiast czekać kilkanaście sekund.\nPoprawki z 2.8.1: start bez dodatkowego czekania, limit zapasu, zamiana źródła bez danych.",
+     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-2.9.0/WujaTV.ipa",
+     "size": 21059398,
+     "localizedDescription": "Kanały, na których był sam dźwięk bez obrazu (strumienie bez pełnych klatek kluczowych – m.in. Canal+ Sport, Canal+ Sport 3 i 6, TVP Sport na drugim koncie): idą od razu przez VLC, który pokazuje na nich obraz.\nDrugie konto jako zapasowe źródła: ten sam kanał z konta, które nie jest teraz wybrane, trafia na listę zapasowych źródeł (przycisk zamiany źródła i automatyczna zamiana przy zacięciach, braku danych lub uszkodzonym dźwięku).\nWydarzenia: więcej kanałów na jedno wydarzenie i wybór, z którego oglądać (OK na trwającym wydarzeniu otwiera listę kanałów).",
      "minOSVersion": "17.0"
     }
    ],
-   "version": "2.8.2",
+   "version": "2.9.0",
    "versionDate": "2026-11-30",
-   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-2.8.2/WujaTV.ipa",
-   "size": 21038365
+   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-2.9.0/WujaTV.ipa",
+   "size": 21059398
   }
  ]
 }
