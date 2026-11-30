@@ -1,5 +1,5 @@
-Wersja 2.3.0.
+Wersja 2.3.1.
 
-- Oceny IMDb i Filmweb ze znaczkiem serwisu także na okładkach w listach filmów i seriali (wczytywane przy przeglądaniu i zapamiętywane na 14 dni).
-- Ustawienia z przeglądarki: przycisk „Sprawdź logowanie do OpenSubtitles” pokazujący odpowiedź serwisu; pola konta nie są już wypełniane przez przeglądarkę, hasło nie jest przycinane.
-- Ikona na ekranie głównym wyśrodkowana, nadzór zamrożonego obrazu w VLC, ustawienia wyglądu napisów (z 2.2.x).
+- Opisy filmów i seriali: zamiast znaczników typu [person=140][/person] pojawia się nazwisko lub tytuł, pozostałe znaczniki są usuwane.
+- Poprawiony adres ustawień z przeglądarki pokazywany w aplikacji (port bez odstępu w środku).
+- Oceny IMDb i Filmweb ze znaczkiem serwisu na okładkach, przycisk „Sprawdź logowanie do OpenSubtitles” w ustawieniach z przeglądarki (z 2.3.0).

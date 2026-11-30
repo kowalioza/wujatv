@@ -80,6 +80,26 @@ actor MetaService {
         return m
     }
 
+    /// Opisy z Filmwebu mają znaczniki typu [person=140][/person] (odnośnik do osoby bez wpisanego nazwiska) albo [b]…[/b].
+    /// Puste odnośniki uzupełniamy nazwiskiem / tytułem, resztę znaczników usuwamy.
+    private func cleanPlot(_ raw: String) async -> String {
+        var s = raw
+        if let re = try? NSRegularExpression(pattern: #"\[(person|film|serial|title)=(\d+)\]\s*\[/\1\]"#) {
+            let ns = s as NSString
+            var done = 0
+            for mt in re.matches(in: s, range: NSRange(location: 0, length: ns.length)).reversed() where done < 8 {
+                done += 1
+                let kind = ns.substring(with: mt.range(at: 1)), id = ns.substring(with: mt.range(at: 2))
+                let o = await json("https://www.filmweb.pl/api/v1/\(kind == "person" ? "person" : "title")/\(id)/info") as? [String: Any]
+                let name = (o?[kind == "person" ? "name" : "title"] as? String) ?? ""
+                s = (s as NSString).replacingCharacters(in: mt.range, with: name)
+            }
+        }
+        s = s.replacingOccurrences(of: #"\[/?[a-zA-Z]+(=[^\]]*)?\]"#, with: "", options: .regularExpression)
+        s = s.replacingOccurrences(of: #"[ \t]{2,}"#, with: " ", options: .regularExpression).replacingOccurrences(of: #"\s+([,.;:!?])"#, with: "$1", options: .regularExpression)
+        return s.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     private func lookup(name: String, series: Bool, omdbKey: String?, full: Bool) async -> ExtMeta {
         let key = (series ? "s:" : "m:") + name
         let (title, year) = cleanTitle(name)
@@ -103,7 +123,7 @@ actor MetaService {
                     async let r = json("https://www.filmweb.pl/api/v1/film/\(id)/rating")
                     async let d = json("https://www.filmweb.pl/api/v1/film/\(id)/description")
                     if let rr = await r as? [String: Any] { m.filmweb = rr["rate"] as? Double; m.filmwebVotes = rr["count"] as? Int }
-                    if let dd = await d as? [String: Any], let s = dd["synopsis"] as? String, !s.isEmpty { m.plot = s }
+                    if let dd = await d as? [String: Any], let s = dd["synopsis"] as? String, !s.isEmpty { m.plot = await cleanPlot(s) }
                 } else if let rr = await json("https://www.filmweb.pl/api/v1/film/\(id)/rating") as? [String: Any] {
                     m.filmweb = rr["rate"] as? Double; m.filmwebVotes = rr["count"] as? Int
                 }

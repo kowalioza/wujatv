@@ -137,7 +137,7 @@ struct SettingsView: View {
             Text("github.com/kowalioza/wujatv").font(.system(size: 24, weight: .bold))
         case .web:
             note("Na komputerze lub telefonie w tej samej sieci otwórz:")
-            Text("http://\(localIPAddress() ?? "adres-apple-tv"):\(LocalServer.shared.port)").font(.system(size: 34, weight: .heavy))
+            Text("http://\(localIPAddress() ?? "adres-apple-tv"):\(String(LocalServer.shared.port))").font(.system(size: 34, weight: .heavy))
             Text("Kod: \(LocalServer.shared.code)").font(.system(size: 34, weight: .heavy))
             note("Dodasz tam konta, wpiszesz klucze do napisów i ocen, zmienisz ustawienia, uporządkujesz kategorie, zrobisz i wgrasz kopię zapasową, pobierzesz raport. Kod zmienia się po każdym uruchomieniu aplikacji.")
         case .lists:
@@ -190,7 +190,7 @@ struct ProfileForm: View {
                 SecureField("Hasło", text: $pass).textContentType(.password)
             }
             .frame(width: 900)
-            Text("Wygodniej: otwórz w przeglądarce http://\(localIPAddress() ?? "adres-apple-tv"):\(LocalServer.shared.port) i wpisz kod \(LocalServer.shared.code)").font(.system(size: 22)).foregroundStyle(.secondary)
+            Text("Wygodniej: otwórz w przeglądarce http://\(localIPAddress() ?? "adres-apple-tv"):\(String(LocalServer.shared.port)) i wpisz kod \(LocalServer.shared.code)").font(.system(size: 22)).foregroundStyle(.secondary)
             if let e = err { Text(e).foregroundStyle(T.bad).multilineTextAlignment(.center).frame(width: 1200) }
             HStack(spacing: 30) {
                 Button(busy ? "Sprawdzam…" : "Zapisz i zaloguj") { Task { await save() } }.buttonStyle(PillStyle(primary: true)).disabled(busy || server.isEmpty || user.isEmpty)
