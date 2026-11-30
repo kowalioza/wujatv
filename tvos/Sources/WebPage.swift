@@ -5,16 +5,27 @@ var webPage: String { """
 <!doctype html><html lang="pl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>BynioTV – Apple TV</title>
 <style>
-body{font-family:system-ui,sans-serif;background:#090910;color:#f3f3f5;max-width:860px;margin:0 auto;padding:24px}
-h1{font-size:26px}h2{font-size:19px;margin-top:28px;color:#c8a672}
-.card{background:#151523;border:1px solid #2a2a3d;border-radius:14px;padding:18px;margin:12px 0}
-label{display:block;margin:10px 0 4px;color:#a9adb8;font-size:14px}
-input,select,textarea{width:100%;box-sizing:border-box;padding:10px;border-radius:9px;border:1px solid #33334a;background:#0e0e18;color:#fff;font-size:15px}
-button{padding:11px 18px;border-radius:10px;border:0;background:linear-gradient(135deg,#d9bb86,#b8935a);color:#15130e;font-weight:700;font-size:15px;cursor:pointer;margin:8px 8px 0 0}
-button.g{background:#26263a}a{color:#c8a672}.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}#msg{margin:12px 0;font-weight:700}.acc{border-top:1px solid #2a2a3d;padding-top:10px;margin-top:10px}
-small{color:#8a8e99}
+:root{--bg:#0c0c10;--card:rgba(255,255,255,.055);--line:rgba(255,255,255,.12);--gold:#c8a672;--gold2:#ddbe8a;--txt:#f5f5f7;--txt2:#a1a1a6}
+*{box-sizing:border-box}
+body{font-family:-apple-system,"SF Pro Text",system-ui,sans-serif;background:radial-gradient(1200px 600px at 80% -10%,#2a2318 0,transparent 60%),var(--bg);background-attachment:fixed;color:var(--txt);max-width:900px;margin:0 auto;padding:28px 22px 80px}
+header{display:flex;align-items:center;gap:16px;margin-bottom:18px}
+header img{width:72px;height:72px;object-fit:contain}
+header .n{font-size:34px;font-weight:800;letter-spacing:-.5px}header .n b{color:var(--gold);font-weight:800}
+header small{display:block;font-size:13px;margin-top:2px}
+h2{font-size:14px;margin:30px 0 6px;color:var(--gold);text-transform:uppercase;letter-spacing:1.2px;font-weight:700}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:20px;margin:10px 0;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+label{display:block;margin:12px 0 5px;color:var(--txt2);font-size:14px}
+input,select,textarea{width:100%;padding:11px 13px;border-radius:12px;border:1px solid var(--line);background:rgba(0,0,0,.35);color:var(--txt);font-size:15px;outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--gold)}
+input[type=checkbox],input[type=radio]{accent-color:var(--gold)}
+button{padding:11px 20px;border-radius:999px;border:0;background:#f5f5f7;color:#0c0c10;font-weight:700;font-size:15px;cursor:pointer;margin:10px 8px 0 0}
+button:hover{background:#fff}
+button.g{background:rgba(255,255,255,.12);color:var(--txt);border:1px solid var(--line)}button.g:hover{background:rgba(255,255,255,.2)}
+a{color:var(--gold2)}.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}#msg{margin:12px 0;font-weight:700}.acc{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
+small{color:#8e8e93}
+@media(max-width:620px){.row{grid-template-columns:1fr}}
 </style>
-<h1>BynioTV na Apple TV \(appVersion) <small>(budowanie \(appBuild))</small></h1>
+<header><img src="/logo.png" alt=""><div><div class="n">Bynio<b>TV</b></div><small>Ustawienia Apple TV · wersja \(appVersion) (budowanie \(appBuild))</small></div></header>
 <div class="card"><label>Kod z telewizora (Ustawienia → Ustawienia z przeglądarki)</label>
 <input id="k" inputmode="numeric" maxlength="4" placeholder="4 cyfry" style="max-width:160px">
 <button onclick="load()">Wczytaj ustawienia</button><div id="msg"></div></div>

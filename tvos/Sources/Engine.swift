@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 // MARK: - Hub: bufor ostatnich danych kanału (odtwarzacz czyta go przez lokalny serwer)
 
@@ -643,6 +644,9 @@ final class LocalServer {
             respond(c, 200, "text/plain; charset=utf-8", Data((reportProvider?() ?? "").utf8), download: "BynioTV-raport.txt")
         case "/probka.ts":
             respond(c, 200, "video/mp2t", Hub.shared.tail(20 << 20), download: "probka.ts")
+        case "/logo.png":
+            let d: Data = DispatchQueue.main.sync { UIImage(named: "Logo")?.pngData() ?? Data() }
+            respond(c, d.isEmpty ? 404 : 200, "image/png", d)
         case "/ping":
             respond(c, 200, "text/plain", Data("ok".utf8))
         case "/api/cats":
