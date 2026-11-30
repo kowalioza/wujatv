@@ -1,9 +1,20 @@
 import SwiftUI
-import TVVLCKit
 
 @main
 struct WujaTVApp: App {
+    @StateObject private var store = Store.shared
+
+    init() {
+        dlog("start", "WUJA TV dla Apple TV \(appVersion) (budowanie \(appBuild))")
+        LocalServer.shared.start()
+    }
+
     var body: some Scene {
-        WindowGroup { Text("WUJA TV – test budowania \(VLCLibrary.shared().version)") }
+        WindowGroup {
+            RootView()
+                .environmentObject(store)
+                .preferredColorScheme(.dark)
+                .tint(accent)
+        }
     }
 }

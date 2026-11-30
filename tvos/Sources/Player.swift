@@ -1,0 +1,332 @@
+import Foundation
+import SwiftUI
+import UIKit
+import TVVLCKit
+
+/// Odtwarzacz: VLC czyta kanał z lokalnego bufora (Hub), a logika zapasu, zacięć, pamięci przerw dostawcy,
+/// szybkiego ponownego łączenia i zapasowych źródeł działa jak w wersji Windows.
+final class PlayerModel: NSObject, ObservableObject {
+    static let shared = PlayerModel()
+    let vlc = VLCMediaPlayer()
+
+    enum Kind { case none, live, vod }
+    @Published var kind: Kind = .none
+    @Published var channel: Channel?
+    @Published var list: [Channel] = []
+    @Published var title = ""
+    @Published var stalled = false
+    @Published var notice = ""
+    @Published var videoSize = CGSize.zero
+    @Published var epg: [EpgItem] = []
+    @Published var alts: [Channel] = []
+    @Published var position: Double = 0
+    @Published var duration: Double = 0
+    @Published var paused = false
+    @Published var cushionNow: Double = 0
+
+    var allChannels: [Channel] = []
+    private var api: Xtream? { Store.shared.profile.map { Xtream(p: $0) } }
+    private var source: LiveSource?
+    private var gen = 0
+    private var timer: Timer?
+    private var lastT: Int32 = -1
+    private var lastMove = Date()
+    private var stallStart: Date?
+    private var stalls: [(at: Date, dur: Double, prov: Bool, why: String)] = []
+    private var sessionAt = Date()
+    private var minuteAt = Date()
+    private var vlcOpened = false
+    private var firstDataAt: Date?
+    private var lastAltSwitch = Date.distantPast
+    private var altTried: Set<Int> = []
+    private var rateNow: Float = 1
+    private var vodKey: String?
+    private var vodResume: Double = 0
+    private var epgTask: Task<Void, Never>?
+    private var noticeUntil = Date.distantPast
+    private var directFallback = false
+
+    // MARK: zapas
+    private var mode: LatencyMode { Store.shared.settings.latency }
+    private var chKey: String { channel.map { "\(Store.shared.currentId ?? "-"):\($0.id)" } ?? "-" }
+
+    /// Zapas docelowy (s): zapas trybu + pamięć przerw dostawcy na tym kanale (3 h) + wyuczony dodatek.
+    var target: Double {
+        var t = mode.base
+        if let g = Store.shared.gapMem[chKey], Date().timeIntervalSince(g.at) < 3 * 3600 { t = max(t, min(g.s + 1.5, 30)) }
+        t = max(t, min(mode.base + (Store.shared.latExtra[chKey] ?? 0), 30))
+        return t
+    }
+    private func gapRemember(_ s: Double) {
+        guard s >= 1.5 else { return }
+        var g = Store.shared.gapMem[chKey]
+        if let old = g, Date().timeIntervalSince(old.at) < 3 * 3600 { g = GapMem(s: max(old.s, min(s, 30)), at: Date()) } else { g = GapMem(s: min(s, 30), at: Date()) }
+        Store.shared.gapMem[chKey] = g
+        if Store.shared.gapMem.count > 300 {
+            Store.shared.gapMem.sorted { $0.value.at < $1.value.at }.prefix(100).forEach { Store.shared.gapMem.removeValue(forKey: $0.key) }
+        }
+    }
+
+    override init() {
+        super.init()
+        LocalServer.shared.reportProvider = { [weak self] in self?.report() ?? "" }
+    }
+
+    func attach(_ view: UIView) { vlc.drawable = view }
+
+    // MARK: TV na żywo
+    func playLive(_ ch: Channel, in list: [Channel]) {
+        guard let api = api else { return }
+        stopAll(keepKind: true)
+        kind = .live; channel = ch; self.list = list; title = ch.name
+        alts = allChannels.filter { $0.id != ch.id && altKey($0.name) == altKey(ch.name) && !altKey(ch.name).isEmpty }
+        if altTried.isEmpty || !altTried.contains(ch.id) { altTried = [ch.id] }
+        Store.shared.lastChannel[Store.shared.currentId ?? "-"] = ch.id
+        stalls = []; sessionAt = Date(); minuteAt = Date(); stallStart = nil; stalled = false
+        vlcOpened = false; firstDataAt = nil; directFallback = false; rateNow = 1
+        gen = Hub.shared.reset()
+        let src = LiveSource(url: api.liveURL(ch.id), name: ch.name, gen: gen)
+        src.onFatal = { [weak self] why in self?.sourceFailed(why) }
+        source = src
+        src.start()
+        dlog("odtwarzacz", "kanał „\(ch.name)” – tryb: \(mode.rawValue), zapas docelowy \(target.s1) s")
+        if mode == .stable { openVLC(back: -1) }
+        startTimer()
+        loadEpg()
+    }
+
+    private func openVLC(back: Double) {
+        let m = VLCMedia(url: LocalServer.shared.liveURL(back: back, gen: gen))
+        m.addOption(":network-caching=1500")
+        m.addOption(":clock-jitter=0")
+        if Store.shared.settings.deinterlace {
+            m.addOption(":deinterlace=-1")
+            m.addOption(":deinterlace-mode=yadif2x")
+        } else {
+            m.addOption(":deinterlace=0")
+        }
+        vlc.media = m
+        vlc.play()
+        vlcOpened = true
+        lastT = -1; lastMove = Date()
+    }
+
+    func zap(_ d: Int) {
+        guard kind == .live, let ch = channel, !list.isEmpty, let i = list.firstIndex(of: ch) else { return }
+        let n = list[(i + d + list.count) % list.count]
+        altTried = []
+        playLive(n, in: list)
+    }
+
+    func switchAlt(auto: Bool = false) {
+        guard kind == .live, let ch = channel else { return }
+        let cand = alts.filter { !altTried.contains($0.id) }
+        guard let n = cand.first ?? alts.first else { flash("Brak zapasowych źródeł tego kanału"); return }
+        altTried.insert(n.id); lastAltSwitch = Date()
+        dlog("odtwarzacz", (auto ? "automatycznie: " : "") + "zapasowe źródło „\(n.name)” zamiast „\(ch.name)”")
+        flash((auto ? "Kanał się zacinał – " : "") + "przełączam na zapasowe źródło")
+        let l = list
+        playLive(n, in: l)
+    }
+
+    private func sourceFailed(_ why: String) {
+        guard kind == .live else { return }
+        if Store.shared.settings.autoAlt, alts.contains(where: { !altTried.contains($0.id) }) { switchAlt(auto: true); return }
+        if !directFallback, let api = api, let ch = channel {
+            // ostatnia próba: odtwarzanie bezpośrednio przez VLC (np. serwer wymaga HLS)
+            directFallback = true
+            dlog("odtwarzacz", "źródło nie odpowiada (\(why)) – próbuję odtworzyć bezpośrednio (HLS)")
+            source?.stop(); source = nil
+            let u = URL(string: api.liveURL(ch.id).absoluteString.replacingOccurrences(of: ".ts", with: ".m3u8"))!
+            let m = VLCMedia(url: u)
+            m.addOption(":network-caching=\(Int(target * 1000))")
+            vlc.media = m; vlc.play(); vlcOpened = true
+            return
+        }
+        flash("Kanał nie odpowiada: \(why)", 8)
+    }
+
+    // MARK: filmy i seriale
+    func playVOD(url: URL, title: String, key: String) {
+        stopAll(keepKind: true)
+        kind = .vod; channel = nil; self.title = title; vodKey = key
+        vodResume = Store.shared.resume[key] ?? 0
+        let m = VLCMedia(url: url)
+        m.addOption(":network-caching=3000")
+        vlc.media = m
+        vlc.play()
+        vlcOpened = true; lastT = -1; lastMove = Date(); stalls = []; sessionAt = Date()
+        dlog("odtwarzacz", "film/odcinek „\(title)”" + (vodResume > 30 ? " – wznawiam od \(Int(vodResume)) s" : ""))
+        startTimer()
+    }
+
+    func togglePause() {
+        if vlc.isPlaying { vlc.pause(); paused = true } else { vlc.play(); paused = false }
+    }
+    func seek(_ by: Double) {
+        guard kind == .vod else { return }
+        let t = max(0, Double(vlc.time.intValue) / 1000 + by)
+        vlc.time = VLCTime(int: Int32(t * 1000))
+        flash(by > 0 ? "+\(Int(by)) s" : "\(Int(by)) s", 1.2)
+    }
+
+    // MARK: ścieżki
+    var audioTracks: [(Int32, String)] { tracks(vlc.audioTrackIndexes, vlc.audioTrackNames) }
+    var subTracks: [(Int32, String)] { tracks(vlc.videoSubTitlesIndexes, vlc.videoSubTitlesNames) }
+    private func tracks(_ idx: [Any]?, _ names: [Any]?) -> [(Int32, String)] {
+        let i = (idx ?? []).compactMap { ($0 as? NSNumber)?.int32Value }
+        let n = (names ?? []).map { "\($0)" }
+        return zip(i, n).map { ($0, $1) }
+    }
+    func setAudio(_ i: Int32) { vlc.currentAudioTrackIndex = i }
+    func setSub(_ i: Int32) { vlc.currentVideoSubTitleIndex = i }
+
+    func stop() { stopAll(keepKind: false) }
+
+    private func stopAll(keepKind: Bool) {
+        saveSession()
+        timer?.invalidate(); timer = nil
+        epgTask?.cancel()
+        if vlcOpened { vlc.stop() }
+        vlcOpened = false
+        source?.stop(); source = nil
+        if !keepKind { kind = .none; channel = nil; _ = Hub.shared.reset() }
+        Store.shared.saveRuntime()
+    }
+
+    private func saveSession() {
+        if kind == .live, channel != nil {
+            Store.shared.qAdd(chKey, minutes: Date().timeIntervalSince(minuteAt) / 60)
+            let total = stalls.reduce(0) { $0 + $1.dur }
+            dlog("odtwarzacz", "koniec oglądania „\(title)”: \(Int(Date().timeIntervalSince(sessionAt))) s, zacięcia: \(stalls.count) (\(total.s1) s)")
+        }
+        if kind == .vod, let k = vodKey {
+            let t = Double(vlc.time.intValue) / 1000, len = duration
+            Store.shared.resume[k] = (len > 0 && t > len - 120) ? 0 : t
+        }
+    }
+
+    // MARK: pętla nadzoru (co 0,25 s)
+    private func startTimer() {
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.tick() }
+    }
+
+    private func flash(_ s: String, _ secs: Double = 4) {
+        notice = s; noticeUntil = Date().addingTimeInterval(secs)
+    }
+
+    private func tick() {
+        let now = Date()
+        if !notice.isEmpty && now > noticeUntil { notice = "" }
+        if kind == .live {
+            // tryby z mniejszym opóźnieniem: VLC startuje dopiero gdy serwer wysłał początkowy zapas – bierzemy z niego tylko „target”
+            if !vlcOpened, Hub.shared.hasData {
+                if firstDataAt == nil { firstDataAt = now }
+                if now.timeIntervalSince(firstDataAt!) > 1.2 {
+                    let have = Hub.shared.bufferedSeconds
+                    dlog("odtwarzacz", "start: serwer przysłał \(have.s1) s zapasu, zostawiam \(min(have, target).s1) s")
+                    openVLC(back: target)
+                }
+            }
+            if now.timeIntervalSince(minuteAt) >= 60 { Store.shared.qAdd(chKey, minutes: now.timeIntervalSince(minuteAt) / 60); minuteAt = now }
+        }
+        guard vlcOpened else { return }
+        let st = vlc.state
+        let t = vlc.time.intValue
+        let sz = vlc.videoSize
+        if sz != videoSize { videoSize = sz }
+        if kind == .vod {
+            position = Double(t) / 1000
+            if let l = vlc.media?.length.intValue, l > 0 { duration = Double(l) / 1000 }
+            if vodResume > 30, duration > 0, t > 0 { vlc.time = VLCTime(int: Int32(vodResume * 1000)); vodResume = 0 }
+            if st == .ended { saveSession(); stop() }
+            return
+        }
+        // --- zacięcia: czas obrazu nie idzie do przodu, a nie jest pauza ---
+        if t != lastT && t > 0 {
+            lastT = t; lastMove = now
+            if let s = stallStart { endStall(now.timeIntervalSince(s) + 0.5) }
+        } else if !paused && st != .paused && lastT > 0 && stallStart == nil && now.timeIntervalSince(lastMove) > 0.7 {
+            stallStart = lastMove; stalled = true
+        }
+        if st == .error || st == .ended, !directFallback {
+            dlog("odtwarzacz", "VLC: \(st == .error ? "błąd" : "koniec strumienia") – ponowne otwarcie")
+            openVLC(back: min(target, Hub.shared.bufferedSeconds))
+        }
+        // --- zapas: dobieranie (wolniej) i nadrabianie (szybciej) ---
+        let c = Hub.shared.cushion + 1.5
+        cushionNow = c
+        var want: Float = 1
+        if stallStart == nil && !directFallback {
+            if c < target - 0.7 { want = c < 2.5 ? 0.93 : 0.95 }
+            else if mode != .stable && c > target + 5 { want = 1.05 }
+            else if rateNow < 1 && c < target - 0.2 { want = rateNow }
+            else if rateNow > 1 && c > target + 1 { want = rateNow }
+        }
+        if want != rateNow { rateNow = want; vlc.rate = want }
+    }
+
+    private func endStall(_ dur: Double) {
+        guard let s = stallStart else { return }
+        stallStart = nil; stalled = false
+        let gap = source?.recentGap(within: dur + 6) ?? 0
+        let prov = gap >= 1.2
+        let why = prov ? "dostawca (przerwa w dostawie danych \(gap.s1) s)" : "odtwarzacz lub sieć (dane od dostawcy płynęły)"
+        stalls.append((s, dur, prov, why))
+        Store.shared.qAdd(chKey, stall: true, provider: prov)
+        dlog("odtwarzacz", "zacięcie \(dur.s1) s – przyczyna: \(why); zapas był \(cushionNow.s1) s")
+        if prov {
+            gapRemember(gap)
+            let extra = (Store.shared.latExtra[chKey] ?? 0)
+            Store.shared.latExtra[chKey] = min(28, max(extra, gap + 1.5 - mode.base))
+            dlog("odtwarzacz", "zapas docelowy na tym kanale: \(target.s1) s (pamiętany przez 3 h)")
+        }
+        // automatyczne zapasowe źródło: 3 zacięcia z winy dostawcy w 3 minuty
+        let recent = stalls.filter { $0.prov && Date().timeIntervalSince($0.at) < 180 }
+        if Store.shared.settings.autoAlt, recent.count >= 3, !alts.isEmpty, Date().timeIntervalSince(lastAltSwitch) > 120,
+           alts.contains(where: { !altTried.contains($0.id) }) {
+            switchAlt(auto: true)
+        }
+    }
+
+    // MARK: EPG
+    private func loadEpg() {
+        epgTask?.cancel()
+        guard let ch = channel, let api = api else { return }
+        epgTask = Task { [weak self] in
+            while !Task.isCancelled {
+                let e = await api.shortEpg(ch.id, limit: 4)
+                await MainActor.run { if self?.channel?.id == ch.id { self?.epg = e } }
+                try? await Task.sleep(nanoseconds: 300 * 1_000_000_000)
+            }
+        }
+    }
+
+    // MARK: raport (strona w sieci domowej)
+    func report() -> String {
+        var r = "WUJA TV dla Apple TV \(appVersion) (budowanie \(appBuild))\n"
+        r += "Utworzono: \(Date())\n"
+        let s = Store.shared.settings
+        r += "Ustawienia: opóźnienie=\(s.latency.rawValue), przeplot=\(s.deinterlace), zapasowe źródła=\(s.autoAlt)\n"
+        if kind == .live, let ch = channel {
+            r += "Kanał: \(ch.name) (id \(ch.id)), zapas docelowy \(target.s1) s, zapas teraz \(cushionNow.s1) s, tempo \(rateNow)\n"
+            r += "Obraz: \(Int(videoSize.width))x\(Int(videoSize.height)), przepływność ok. \(Int(Hub.shared.rate * 8 / 1000)) kb/s\n"
+            r += "Zacięcia w tej sesji: \(stalls.count)\n"
+            for x in stalls { r += "  \(x.at): \(x.dur.s1) s – \(x.why)\n" }
+        }
+        r += "\n--- dziennik ---\n" + Log.shared.text()
+        return r
+    }
+}
+
+/// Widok z obrazem VLC.
+struct VLCView: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIView {
+        let v = UIView()
+        v.backgroundColor = .black
+        PlayerModel.shared.attach(v)
+        return v
+    }
+    func updateUIView(_ uiView: UIView, context: Context) {}
+}
