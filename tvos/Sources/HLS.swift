@@ -154,6 +154,8 @@ final class HLS {
     /// gdyby lista zawierała to wszystko, odtwarzacz Apple zaczynał ~18 s za nadawaniem i musiał potem przeskakiwać
     /// (przy tym potrafił zostać z czarnym obrazem). Dlatego od pierwszej listy podajemy tylko końcówkę: zapas docelowy + 1 odcinek.
     private var floorSeq: Int?
+    private var lastCloseAt = Date.distantPast
+    var settled: Bool { lock.lock(); defer { lock.unlock() }; return Date().timeIntervalSince(lastCloseAt) > 0.3 }
     /// tryb „head”: ile sekund ma mieć lista na starcie (odtwarzacz zaczyna od jej początku, więc to jest opóźnienie)
     private var headNeed: Double { max(3.0, Double(targetDur) * 1.5 + 0.5) }
 
@@ -184,7 +186,7 @@ final class HLS {
         guard cur.count > 188 * 3 else { return }
         let d = max(0.2, min(dur, 15))
         segs.append(Seg(seq: nextSeq, data: cur, dur: d, disc: pendingDisc))
-        nextSeq += 1; bytes += cur.count; pendingDisc = false
+        nextSeq += 1; bytes += cur.count; pendingDisc = false; lastCloseAt = Date()
         targetDur = max(targetDur, Int(d.rounded(.up)))
         while (bytes > 90 << 20 || segs.count > 60), segs.count > 4 {
             let r = segs.removeFirst(); bytes -= r.data.count

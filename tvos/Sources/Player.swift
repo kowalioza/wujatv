@@ -89,15 +89,20 @@ final class PlayerModel: NSObject, ObservableObject {
 
     // MARK: zapas
     private var mode: LatencyMode { Store.shared.settings.latency }
+    private var provKey: String { srcProfile?.id ?? Store.shared.currentId ?? "-" }
     private var chKey: String { channel.map { "\(Store.shared.currentId ?? "-"):\($0.id)" } ?? "-" }
 
     /// Zapas docelowy (s): zapas trybu + pamięć przerw dostawcy na tym kanale (3 h) + wyuczony dodatek.
     var target: Double {
         // Zapas dodawany po przerwach u dostawcy ma górną granicę zależną od trybu – w „Minimalnym” najwyżej 8 s
         // (wcześniej potrafił urosnąć do 30 s, co kłóciło się z niskim opóźnieniem i psuło start w odtwarzaczu Apple).
-        let cap: Double = mode == .low ? 8 : mode == .balanced ? 12 : 30
+        let cap: Double = mode == .low ? 14 : mode == .balanced ? 18 : 30
         var t = mode.base
         if let g = Store.shared.gapMem[chKey], Date().timeIntervalSince(g.at) < 3 * 3600 { t = max(t, min(g.s + 1.5, cap)) }
+        else if let pg = (UserDefaults.standard.dictionary(forKey: "provGap") as? [String: Double])?[provKey], pg >= 1.5 {
+            // kanał bez własnej historii: zaczynamy z zapasem typowym dla tego dostawcy (część serwerów nadaje porcjami co kilka–kilkanaście sekund)
+            t = max(t, min(pg + 1.5, cap))
+        }
         t = max(t, min(mode.base + (Store.shared.latExtra[chKey] ?? 0), cap))
         return t
     }
@@ -677,6 +682,14 @@ final class PlayerModel: NSObject, ObservableObject {
 
     private func saveSession() {
         if kind == .live, channel != nil {
+            // typowa przerwa w dostawie u tego dostawcy (średnia krocząca z sesji dłuższych niż 20 s)
+            if let src = source, Date().timeIntervalSince(sessionAt) > 20 {
+                var d = UserDefaults.standard.dictionary(forKey: "provGap") as? [String: Double] ?? [:]
+                let g = min(src.maxGapSession, 15)
+                d[provKey] = (d[provKey] ?? g) * 0.6 + g * 0.4
+                UserDefaults.standard.set(d, forKey: "provGap")
+                dlog("odtwarzacz", "dostawca: największa przerwa w tej sesji \(g.s1) s, typowa dla konta \((d[provKey] ?? 0).s1) s")
+            }
             Store.shared.qAdd(chKey, minutes: Date().timeIntervalSince(minuteAt) / 60)
             let total = stalls.reduce(0) { $0 + $1.dur }
             dlog("odtwarzacz", "koniec oglądania „\(title)”: \(Int(Date().timeIntervalSince(sessionAt))) s, zacięcia: \(stalls.count) (\(total.s1) s)")

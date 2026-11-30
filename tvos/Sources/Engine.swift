@@ -152,6 +152,15 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
     private var matched = 0, pre = 0, misses = 0
     private var pending = Data()
     private var skippedPk = 0
+    // Ochrona przed powtórką po ponownym połączeniu: część serwerów wysyła wtedy jeszcze raz ostatnie kilkadziesiąt sekund
+    // w innym „opakowaniu” (inne bajty, ten sam obraz) – porównanie pakietów tego nie wykrywa, więc pilnujemy czasu obrazu.
+    private var maxPts: Int64 = -1
+    private var gatePts: Int64 = -1
+    private var gateArmed = false
+    private var gateDropping = false
+    private var gateDropped = 0
+    private let hostKey: String
+    var maxGapSession: Double { q.sync { gaps.map { $0.len }.max() ?? 0 } }
 
     var onFatal: ((String) -> Void)?
     /// serwer kilka razy z rzędu wysłał porcję danych i od razu zamknął połączenie
@@ -169,6 +178,7 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
         var k = url.absoluteString
         if let i = k.firstIndex(of: "?") { k = String(k[..<i]) }
         qkey = k
+        hostKey = "host:" + (url.host ?? "")
         super.init()
         let c = URLSessionConfiguration.ephemeral
         c.timeoutIntervalForRequest = 3600
@@ -207,6 +217,7 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
         r.timeoutInterval = 20
         task = session.dataTask(with: r)
         gotThisAttempt = 0; attemptNew = 0; attemptAt = Date(); reconnecting = false
+        if attempt > 0 { gateArmed = maxPts >= 0; gatePts = maxPts; gateDropping = false; gateDropped = 0 }
         if attempt > 0 { skipping = true; matched = 0; pre = 0; misses = 0; pending.removeAll(); synced = false; carry.removeAll(); skippedPk = 0 }
         attempt += 1
         task?.resume()
@@ -238,7 +249,7 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
         }
         let sil = now.timeIntervalSince(lastByte)
         // szybkie ponowne połączenie: serwer zamilkł w trakcie poprawnego odbioru
-        if sil >= 2.5, probeAt == nil, let g = goodAt, now.timeIntervalSince(g) > 20, now.timeIntervalSince(lastQuick) > 20, QuickStats.shared.allowed(qkey) {
+        if sil >= 2.5, probeAt == nil, let g = goodAt, now.timeIntervalSince(g) > 20, now.timeIntervalSince(lastQuick) > 20, QuickStats.shared.allowed(qkey), QuickStats.shared.allowed(hostKey) {
             lastQuick = now; probeAt = now; probeNew = 0
             probeNeed = max(200_000, Int(Hub.shared.rate))   // ok. 1 s obrazu
             dlog("źródło", "serwer milczy od \(sil.s1) s – szybkie ponowne połączenie")
@@ -247,6 +258,7 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
         }
         if let p = probeAt, now.timeIntervalSince(p) > 3 {
             let msg = QuickStats.shared.result(qkey, ok: false)
+            _ = QuickStats.shared.result(hostKey, ok: false)   // dwa razy z rzędu bez skutku u tego dostawcy – wyłączone dla całego konta na 30 min
             dlog("źródło", "szybkie ponowne połączenie: \(probeNew / 1000) KB nowego obrazu w 3 s – nie pomogło (\(msg))")
             probeAt = nil
         }
@@ -371,6 +383,37 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
                         continue
                     }
                 }
+                // czas obrazu z nagłówka PES (pakiet zaczynający klatkę obrazu)
+                if p[1] & 0x40 != 0 {
+                    let afc = Int(p[3] >> 4) & 3
+                    var off = 4
+                    if afc & 2 != 0 { off = 5 + Int(p[4]) }
+                    if afc & 1 != 0, off + 14 < 188, p[off] == 0, p[off + 1] == 0, p[off + 2] == 1, p[off + 3] & 0xF0 == 0xE0, p[off + 7] & 0x80 != 0 {
+                        let pts = (Int64(p[off + 9] >> 1) & 7) << 30 | Int64(p[off + 10]) << 22 | Int64(p[off + 11] >> 1) << 15 | Int64(p[off + 12]) << 7 | Int64(p[off + 13] >> 1)
+                        if gateArmed {
+                            var d = pts - gatePts
+                            if d > Int64(1) << 32 { d -= Int64(1) << 33 } else if d < -(Int64(1) << 32) { d += Int64(1) << 33 }
+                            let sec = Double(d) / 90000
+                            if !gateDropping {
+                                if sec <= -1.0 && sec > -240 { gateDropping = true }                 // serwer zaczął od starszego obrazu
+                                else { gateArmed = false; if sec < -240 || sec > 60 { HLS.shared.discontinuity(gen: gen) } }
+                            }
+                            if gateDropping {
+                                let rai = afc & 2 != 0 && p[4] > 0 && p[5] & 0x40 != 0
+                                if sec > 0 && (rai || sec > 2) {
+                                    gateArmed = false; gateDropping = false
+                                    dlog("źródło", "po ponownym połączeniu serwer powtórzył starszy obraz – pominięto \((Double(gateDropped * 188) / max(Hub.shared.rate, 1)).s1) s powtórki")
+                                }
+                            }
+                        }
+                        if !gateDropping {
+                            var d = pts - maxPts
+                            if d > Int64(1) << 32 { d -= Int64(1) << 33 } else if d < -(Int64(1) << 32) { d += Int64(1) << 33 }
+                            if maxPts < 0 || d > 0 || d < -Int64(90000 * 30) { maxPts = pts }
+                        }
+                    }
+                }
+                if gateDropping { gateDropped += 1; continue }
                 remember(h)
                 out.append(contentsOf: p)
             }
@@ -384,6 +427,7 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
             if probeNew >= probeNeed {
                 let dt = Date().timeIntervalSince(p)
                 let ok = dt <= 1.5
+                _ = QuickStats.shared.result(hostKey, ok: ok)
                 dlog("źródło", "szybkie ponowne połączenie: nowy obraz po \(dt.s1) s od rozłączenia – \(ok ? "pomogło" : "nie pomogło") (\(QuickStats.shared.result(qkey, ok: ok)))")
                 probeAt = nil
             }
@@ -581,7 +625,8 @@ final class LocalServer {
                 // pierwsza odpowiedź czeka, aż będą co najmniej 2 odcinki (do 12 s)
                 for t in 0..<120 {
                     let n = HLS.shared.count
-                    if ((n >= 2 && (HLS.shared.startReady || t > 50)) || (n >= 1 && t > 60)), let pl = HLS.shared.playlist(gen: gen) {
+                    // „settled”: pierwsza porcja od serwera (kilkanaście sekund naraz) została już pocięta – lista od razu kończy się przy nadawaniu
+                    if ((n >= 2 && ((HLS.shared.startReady && HLS.shared.settled) || t > 50)) || (n >= 1 && t > 60)), let pl = HLS.shared.playlist(gen: gen) {
                         respond(c, 200, "application/vnd.apple.mpegurl", Data(pl.utf8)); return
                     }
                     usleep(100_000)
