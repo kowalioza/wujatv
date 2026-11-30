@@ -1,9 +1,10 @@
 {
- "version": "2.9.2",
- "url": "https://github.com/kowalioza/wujatv/releases/download/tv-2.9.2/WujaTV.ipa",
- "sha256": "d55736d5539c7100d1d2161539b0ec4e4c33e52755dd0f9d7c0f3e79a9cdfaf2",
- "size": 21062216,
+ "version": "3.0.0",
+ "url": "https://github.com/kowalioza/wujatv/releases/download/tv-3.0.0/WujaTV.ipa",
+ "sha256": "3a502ba0372c1bdcb096c2b7c14347b32c81326cdae58a6baeb22244fa8802e1",
+ "size": 19844802,
  "notes": [
-  "Szybszy start kanałów przy większym zapasie docelowym: odtwarzacz Apple nie czeka już kilku sekund, gdy serwer przysłał na początek mniej niż zapas docelowy; VLC rusza, gdy tylko pierwsza porcja zostanie odebrana."
+  "Nowa nazwa i szata: BynioTV – nowe logo (ikona, ekran górnej półki, logo w aplikacji), złoty akcent zamiast czerwieni, nowa nazwa w aplikacji, ustawieniach z przeglądarki i raporcie. Układ ekranów bez zmian.",
+  "Jednolite loga kanałów dla wszystkich kont: logo dobierane po nazwie kanału ze wspólnego zbioru logotypów pod ciemne tło; gdy kanału nie ma w zbiorze – logo od dostawcy po obróbce (obcięte marginesy, zachowane proporcje, dopasowany kolor kafelka). Loga są zapisywane na urządzeniu po pierwszym użyciu."
  ]
 }

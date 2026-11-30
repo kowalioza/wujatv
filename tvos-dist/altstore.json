@@ -1,27 +1,27 @@
 {
- "name": "WUJA TV",
+ "name": "BynioTV",
  "identifier": "pl.wujatv.source",
  "apps": [
   {
-   "name": "WUJA TV",
+   "name": "BynioTV",
    "bundleIdentifier": "pl.wujatv.tv",
-   "developerName": "WUJA TV",
+   "developerName": "BynioTV",
    "localizedDescription": "Odtwarzacz IPTV (Xtream Codes) dla Apple TV.",
    "iconURL": "https://raw.githubusercontent.com/kowalioza/wujatv/main/tvos-dist/icon.png",
    "versions": [
     {
-     "version": "2.9.2",
+     "version": "3.0.0",
      "date": "2026-11-30",
-     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-2.9.2/WujaTV.ipa",
-     "size": 21062216,
-     "localizedDescription": "Szybszy start kanałów przy większym zapasie docelowym: odtwarzacz Apple nie czeka już kilku sekund, gdy serwer przysłał na początek mniej niż zapas docelowy; VLC rusza, gdy tylko pierwsza porcja zostanie odebrana.",
+     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.0.0/WujaTV.ipa",
+     "size": 19844802,
+     "localizedDescription": "Nowa nazwa i szata: BynioTV – nowe logo (ikona, ekran górnej półki, logo w aplikacji), złoty akcent zamiast czerwieni, nowa nazwa w aplikacji, ustawieniach z przeglądarki i raporcie. Układ ekranów bez zmian.\nJednolite loga kanałów dla wszystkich kont: logo dobierane po nazwie kanału ze wspólnego zbioru logotypów pod ciemne tło; gdy kanału nie ma w zbiorze – logo od dostawcy po obróbce (obcięte marginesy, zachowane proporcje, dopasowany kolor kafelka). Loga są zapisywane na urządzeniu po pierwszym użyciu.",
      "minOSVersion": "17.0"
     }
    ],
-   "version": "2.9.2",
+   "version": "3.0.0",
    "versionDate": "2026-11-30",
-   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-2.9.2/WujaTV.ipa",
-   "size": 21062216
+   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.0.0/WujaTV.ipa",
+   "size": 19844802
   }
  ]
 }
