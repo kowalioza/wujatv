@@ -443,6 +443,7 @@ final class LocalServer {
         let first = head.split(separator: "\r\n").first.map(String.init) ?? ""
         let parts = first.split(separator: " ")
         guard parts.count >= 2 else { c.cancel(); return }
+        if String(parts[1]).hasPrefix("/live/") && !isLocal(c) { dlog("serwer", "odmowa /live dla \(c.endpoint)") }
         let target = String(parts[1])
         let comps = URLComponents(string: "http://x" + target)
         let path = comps?.path ?? "/"
@@ -450,7 +451,9 @@ final class LocalServer {
             guard isLocal(c) else { send(c, 403, "text/plain", Data("tylko lokalnie".utf8)); return }
             let gen = Int(path.dropFirst(6).split(separator: ".").first ?? "") ?? -1
             let back = Double(comps?.queryItems?.first { $0.name == "back" }?.value ?? "-1") ?? -1
-            stream(c, gen: gen, from: Hub.shared.offset(backSeconds: back))
+            let from = Hub.shared.offset(backSeconds: back)
+            dlog("serwer", "odtwarzacz pobiera kanał z bufora (od \(from / 1000) KB, w buforze \(Hub.shared.bufferedSeconds.s1) s)")
+            stream(c, gen: gen, from: from)
             return
         }
         switch path {

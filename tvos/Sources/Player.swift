@@ -82,12 +82,26 @@ final class PlayerModel: NSObject, ObservableObject {
         }
     }
 
+    /// Stały widok obrazu – VLC ma go od początku, zanim cokolwiek zostanie odtworzone.
+    let videoView: UIView = {
+        let v = UIView(frame: CGRect(x: 0, y: 0, width: 1920, height: 1080))
+        v.backgroundColor = .black
+        v.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        return v
+    }()
+    private var directTried = false
+
     override init() {
         super.init()
+        vlc.drawable = videoView
         LocalServer.shared.reportProvider = { [weak self] in self?.report() ?? "" }
     }
 
-    func attach(_ view: UIView) { vlc.drawable = view }
+    func attach(_ container: UIView) {
+        videoView.removeFromSuperview()
+        videoView.frame = container.bounds
+        container.addSubview(videoView)
+    }
 
     // MARK: TV na żywo
     func playLive(_ ch: Channel, in list: [Channel]) {
@@ -100,7 +114,7 @@ final class PlayerModel: NSObject, ObservableObject {
         Store.shared.touchChannel(ch.id)
         stalls = []; sessionAt = Date(); minuteAt = Date(); stallStart = nil; setStalled(false)
         videoSize = .zero; stats.videoSize = .zero
-        vlcOpened = false; firstDataAt = nil; directFallback = false; rateNow = 1
+        vlcOpened = false; firstDataAt = nil; directFallback = false; directTried = false; rateNow = 1
         gen = Hub.shared.reset()
         let src = LiveSource(url: api.liveURL(ch.id), name: ch.name, gen: gen)
         src.onFatal = { [weak self] why in self?.sourceFailed(why) }
@@ -113,7 +127,9 @@ final class PlayerModel: NSObject, ObservableObject {
     }
 
     private func openVLC(back: Double) {
-        let m = VLCMedia(url: LocalServer.shared.liveURL(back: back, gen: gen))
+        let u = LocalServer.shared.liveURL(back: back, gen: gen)
+        dlog("vlc", "otwieram \(u.absoluteString)")
+        let m = VLCMedia(url: u)
         m.addOption(":network-caching=1500")
         m.addOption(":clock-jitter=0")
         if Store.shared.settings.deinterlace {
@@ -144,6 +160,20 @@ final class PlayerModel: NSObject, ObservableObject {
         flash((auto ? "Kanał się zacinał – " : "") + "przełączam na zapasowe źródło")
         let l = list
         playLive(n, in: l)
+    }
+
+    /// Awaryjnie: VLC łączy się z serwerem dostawcy sam (bez naszego bufora). Jedno połączenie – nasze źródło jest zamykane.
+    private func directPlay(_ why: String) {
+        guard let api = api, let ch = channel else { return }
+        dlog("odtwarzacz", "\(why) – odtwarzam bezpośrednio z serwera dostawcy")
+        directFallback = true
+        source?.stop(); source = nil
+        let m = VLCMedia(url: api.liveURL(ch.id))
+        m.addOption(":network-caching=\(Int(max(3000, target * 1000)))")
+        m.addOption(":http-user-agent=\(playerUserAgent)")
+        m.addOption(":http-reconnect")
+        if Store.shared.settings.deinterlace { m.addOption(":deinterlace=-1"); m.addOption(":deinterlace-mode=yadif2x") }
+        vlc.media = m; vlc.play(); vlcOpened = true; openedAt = Date(); pictureLogged = false
     }
 
     private func sourceFailed(_ why: String) {
@@ -263,8 +293,13 @@ final class PlayerModel: NSObject, ObservableObject {
         if !pictureLogged && sz.width > 0 {
             pictureLogged = true
             dlog("vlc", "obraz \(Int(sz.width))x\(Int(sz.height)) po \(now.timeIntervalSince(openedAt).s1) s")
-        } else if !pictureLogged && now.timeIntervalSince(openedAt) > 12 && now.timeIntervalSince(openedAt) < 12.3 {
+        } else if !pictureLogged && now.timeIntervalSince(openedAt) > 12 && now.timeIntervalSince(openedAt) < 12.26 {
             dlog("vlc", "brak obrazu po 12 s (stan: \(stateName(st)), dane w buforze: \(Hub.shared.bufferedSeconds.s1) s)")
+        }
+        if kind == .live && !pictureLogged && !directTried && now.timeIntervalSince(openedAt) > 7 && st != .playing && st != .buffering && Hub.shared.bufferedSeconds > 3 {
+            directTried = true
+            directPlay("VLC nie odtwarza z bufora (stan: \(stateName(st)))")
+            return
         }
         if kind == .vod {
             let pos = Double(t) / 1000
@@ -373,5 +408,9 @@ struct VLCView: UIViewRepresentable {
         PlayerModel.shared.attach(v)
         return v
     }
-    func updateUIView(_ uiView: UIView, context: Context) {}
+    func updateUIView(_ uiView: UIView, context: Context) {
+        let vv = PlayerModel.shared.videoView
+        if vv.superview !== uiView { PlayerModel.shared.attach(uiView) }
+        vv.frame = uiView.bounds
+    }
 }
