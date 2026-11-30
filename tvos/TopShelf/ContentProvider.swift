@@ -17,8 +17,15 @@ final class ContentProvider: TVTopShelfContentProvider {
         DispatchQueue.global(qos: .userInitiated).async {
             let fresh = Self.fetch()
             if let f = fresh { UserDefaults.standard.set(f, forKey: "polka") }
-            guard let d = fresh ?? UserDefaults.standard.data(forKey: "polka"), let s = try? JSONDecoder().decode(Shelf.self, from: d), s.wuja else {
-                completionHandler(nil); return
+            guard let d = fresh ?? UserDefaults.standard.data(forKey: "polka"), let s = try? JSONDecoder().decode(Shelf.self, from: d), s.wuja,
+                  !(s.vod.isEmpty && s.live.isEmpty) else {
+                // Brak danych (aplikacja jeszcze nic nie przekazała): pozycja zastępcza – widać, że półka działa.
+                let i = TVTopShelfSectionedItem(identifier: "start")
+                i.title = "Otwórz WUJA TV – tu pojawią się ostatnio oglądane"
+                i.imageShape = .hdtv
+                if let u = URL(string: "wujatv://start") { i.playAction = TVTopShelfAction(url: u); i.displayAction = TVTopShelfAction(url: u) }
+                let c = TVTopShelfItemCollection(items: [i]); c.title = "WUJA TV"
+                completionHandler(TVTopShelfSectionedContent(sections: [c])); return
             }
             let images = Self.cacheImages((s.vod.compactMap { $0.image } + s.live.compactMap { $0.image }))
             var sections: [TVTopShelfItemCollection<TVTopShelfSectionedItem>] = []

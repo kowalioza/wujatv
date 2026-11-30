@@ -1,4 +1,5 @@
-Wersja 2.7.0.
+Wersja 2.7.1.
 
-- Wydarzenia: terminarze lig (NBA, NHL, NFL, Euroliga, Liga Mistrzów, Liga Europy, Premier League, La Liga, Serie A, Bundesliga, Ligue 1) – widać całą kolejkę, także mecze bez polskiej transmisji, z wynikiem w trakcie spotkania.
-- Do meczów dopasowywane są także kanały anglojęzyczne: kanały nazwane drużynami oraz stacje podane w terminarzu (np. ESPN, TNT, NBA TV); polska transmisja tego samego meczu trafia na tę samą kartę.
+- Raport: dziennik zapisywany na urządzeniu – po ponownym uruchomieniu aplikacji raport zawiera też koniec poprzedniego uruchomienia.
+- Raport: informacja, czy obraz kanału jest z przeplotem, oraz przykłady dopasowania kanałów do meczów w Wydarzeniach.
+- Górna półka: gdy nie ma jeszcze ostatnio oglądanych, pokazuje pozycję „Otwórz WUJA TV” (sprawdzenie, czy półka w ogóle działa).

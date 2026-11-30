@@ -22,6 +22,8 @@ struct WujaTVApp: App {
                     var id = UIBackgroundTaskIdentifier.invalid
                     id = UIApplication.shared.beginBackgroundTask(withName: "polka") { UIApplication.shared.endBackgroundTask(id); id = .invalid }
                     TVTopShelfContentProvider.topShelfContentDidChange()
+                    dlog("aplikacja", "wyjście na ekran główny")
+                    Log.shared.flush()
                     DispatchQueue.main.asyncAfter(deadline: .now() + 20) { if id != .invalid { UIApplication.shared.endBackgroundTask(id); id = .invalid } }
                 }
                 .preferredColorScheme(.dark)

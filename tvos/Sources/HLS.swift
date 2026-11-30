@@ -32,15 +32,51 @@ final class HLS {
     private var pendingDisc = false
     private(set) var info = ""
     private var avOK: Bool?
+    /// obraz z przeplotem (z nagłówka SPS H.264); nil = jeszcze nie wiadomo
+    private(set) var interlaced: Bool?
+    private var spsLogged = false
     /// Czy systemowy odtwarzacz Apple obsłuży ten kanał (nil = jeszcze nie wiadomo). Decyduje tabela strumieni (PMT):
     /// obraz H.264/HEVC i dźwięk AAC, AC-3, E-AC-3 lub MPEG; reszta (np. AC-3 w wersji DVB, obraz MPEG-2) idzie przez VLC.
+    /// Czy SPS H.264 opisuje obraz z przeplotem (frame_mbs_only_flag = 0). nil – nie da się odczytać (np. listy skalowania).
+    static func spsInterlaced(_ raw: [UInt8]) -> Bool? {
+        var d: [UInt8] = []; d.reserveCapacity(raw.count)
+        var zeros = 0
+        for b in raw {
+            if zeros >= 2 && b == 3 { zeros = 0; continue }
+            d.append(b); zeros = b == 0 ? zeros + 1 : 0
+        }
+        var bit = 0
+        func u(_ n: Int) -> Int? {
+            var v = 0
+            for _ in 0..<n { guard bit / 8 < d.count else { return nil }; v = v << 1 | Int((d[bit / 8] >> (7 - UInt8(bit % 8))) & 1); bit += 1 }
+            return v
+        }
+        func ue() -> Int? { var z = 0; while true { guard let b = u(1) else { return nil }; if b == 1 { break }; z += 1; if z > 31 { return nil } }; guard let r = u(z) else { return nil }; return (1 << z) - 1 + r }
+        func se() -> Int? { guard let v = ue() else { return nil }; return v % 2 == 1 ? (v + 1) / 2 : -(v / 2) }
+        guard let profile = u(8), u(16) != nil, ue() != nil else { return nil }
+        if [100, 110, 122, 244, 44, 83, 86, 118, 128, 138, 139, 134, 135].contains(profile) {
+            guard let cf = ue() else { return nil }
+            if cf == 3 { guard u(1) != nil else { return nil } }
+            guard ue() != nil, ue() != nil, u(1) != nil, let scaling = u(1) else { return nil }
+            if scaling == 1 { return nil }
+        }
+        guard ue() != nil, let poc = ue() else { return nil }
+        if poc == 0 { guard ue() != nil else { return nil } }
+        else if poc == 1 {
+            guard u(1) != nil, se() != nil, se() != nil, let n = ue(), n < 256 else { return nil }
+            for _ in 0..<n { guard se() != nil else { return nil } }
+        }
+        guard ue() != nil, u(1) != nil, ue() != nil, ue() != nil, let frameOnly = u(1) else { return nil }
+        return frameOnly == 0
+    }
+
     var avCompatible: Bool? { lock.lock(); defer { lock.unlock() }; return avOK }
     var codecName: String { lock.lock(); defer { lock.unlock() }; return videoType == 0x24 ? "HEVC" : videoType == 0x1B ? "H.264" : videoType == 0x02 || videoType == 0x01 ? "MPEG-2" : "" }
     var describe: String { lock.lock(); defer { lock.unlock() }; return info }
 
     func reset(gen g: Int) {
         lock.lock(); defer { lock.unlock() }
-        segs.removeAll(); bytes = 0; gen = g; nextSeq = 0; discRemoved = 0; targetDur = 2
+        interlaced = nil; spsLogged = false; segs.removeAll(); bytes = 0; gen = g; nextSeq = 0; discRemoved = 0; targetDur = 2
         cur.removeAll(); pat = nil; pmt = nil; pmtPid = -1; videoPid = -1; videoType = 0; pmtSeen = false
         started = false; segStart = -1; firstAt = nil; pendingDisc = false; info = ""; avOK = nil
     }
@@ -188,7 +224,14 @@ final class HLS {
                         while k + 4 < 188 {
                             if p[k] == 0 && p[k + 1] == 0 && p[k + 2] == 1 {
                                 let b = p[k + 3]
-                                if videoType == 0x1B { let t = b & 0x1F; if t == 5 || t == 7 { key = true; break } }
+                                if videoType == 0x1B {
+                                    let t = b & 0x1F
+                                    if t == 7, !spsLogged, let il = HLS.spsInterlaced(Array(p[(k + 4)...])) {
+                                        spsLogged = true; interlaced = il
+                                        dlog("obraz", il ? "obraz z przeplotem (np. 1080i) – odtwarzacz musi go rozplatać" : "obraz bez przeplotu (progresywny)")
+                                    }
+                                    if t == 5 || t == 7 { key = true; break }
+                                }
                                 else if videoType == 0x24 { let t = (b >> 1) & 0x3F; if (16...21).contains(t) || (32...34).contains(t) { key = true; break } }
                                 else if b == 0xB3 { key = true; break }
                                 k += 3

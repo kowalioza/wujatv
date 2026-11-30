@@ -783,6 +783,7 @@ final class PlayerModel: NSObject, ObservableObject {
             for x in stalls { r += "  \(x.at): \(x.dur.s1) s – \(x.why)\n" }
         }
         r += "\n--- dziennik ---\n" + Log.shared.text()
+        if !Log.shared.previous.isEmpty { r += "\n\n--- poprzednie uruchomienie aplikacji (koniec dziennika) ---\n" + Log.shared.previous }
         return r
     }
 }

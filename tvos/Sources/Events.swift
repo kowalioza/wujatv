@@ -241,6 +241,10 @@ final class EventsModel: ObservableObject {
                 merged[f.id] = LiveEvent(id: f.id, title: f.title, start: f.start, end: f.end, channels: chans, badge: badge, stations: stations, detail: f.detail)
                 order.append(f.id)
             }
+            for f in live.prefix(4) {
+                let n = (merged[f.id]?.channels ?? []).prefix(3).map { $0.name }
+                dlog("wydarzenia", "przykład: \(f.league) „\(f.title)” → \(n.isEmpty ? "brak kanału" : n.joined(separator: " | "))")
+            }
             dlog("wydarzenia", "terminarze lig: meczów \(live.count), połączone z polską transmisją \(joined), z kanałem nazwanym drużynami \(byName), ze stacją z terminarza \(byNet)")
         }
         events = order.compactMap { merged[$0] }.sorted { a, b in
