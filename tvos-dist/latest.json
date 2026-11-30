@@ -1,11 +1,10 @@
 {
- "version": "2.3.1",
- "url": "https://github.com/kowalioza/wujatv/releases/download/tv-2.3.1/WujaTV.ipa",
- "sha256": "43d3d6696580b00c0414dc11caf44c55fd16e5887de82a5d8d8f505aed3e7e08",
- "size": 20847985,
+ "version": "2.3.2",
+ "url": "https://github.com/kowalioza/wujatv/releases/download/tv-2.3.2/WujaTV.ipa",
+ "sha256": "05a7bd6d79b336189648cf28cbc51b0582726428baea12319b3900ab3dbd46c4",
+ "size": 20849304,
  "notes": [
-  "Opisy filmów i seriali: zamiast znaczników typu [person=140][/person] pojawia się nazwisko lub tytuł, pozostałe znaczniki są usuwane.",
-  "Poprawiony adres ustawień z przeglądarki pokazywany w aplikacji (port bez odstępu w środku).",
-  "Oceny IMDb i Filmweb ze znaczkiem serwisu na okładkach, przycisk „Sprawdź logowanie do OpenSubtitles” w ustawieniach z przeglądarki (z 2.3.0)."
+  "Oceny IMDb: klucz OMDb jest oczyszczany (można wkleić cały odnośnik z e-maila), wyszukiwanie po tytule oryginalnym, przycisk „Sprawdź klucz OMDb” w ustawieniach z przeglądarki.",
+  "Filmy oglądane przed wpisaniem poprawnego klucza dostaną ocenę IMDb bez czekania 14 dni."
  ]
 }
