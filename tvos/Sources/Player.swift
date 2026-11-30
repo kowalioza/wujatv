@@ -464,6 +464,17 @@ final class PlayerModel: NSObject, ObservableObject {
         }
     }
 
+    /// okno z obrazem w przewodniku (nil = cały ekran)
+    @Published var miniRect: CGRect?
+
+    /// Powrót do poprzednio oglądanego kanału.
+    func prevChannel() {
+        let ids = Store.shared.recentCh[Store.shared.currentId ?? "-"] ?? []
+        guard let id = ids.dropFirst().first, let ch = MainActor.assumeIsolated({ Library.shared.chById[id] }) else { flash("Brak poprzedniego kanału"); return }
+        altTried = []
+        playLive(ch, in: list.contains(ch) ? list : MainActor.assumeIsolated { Library.shared.chByCat[ch.catId] ?? [ch] })
+    }
+
     func zap(_ d: Int) {
         guard kind == .live, let ch = channel, !list.isEmpty, let i = list.firstIndex(of: ch) else { return }
         let n = list[(i + d + list.count) % list.count]

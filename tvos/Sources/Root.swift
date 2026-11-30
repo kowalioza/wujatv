@@ -77,16 +77,20 @@ struct RootView: View {
                 }
                 // Jeden obraz odtwarzacza: w podglądzie Live TV albo na całym ekranie
                 if player.kind != .none {
-                    let r = full ? CGRect(origin: .zero, size: geo.size) : previewRect
+                    let r = full ? (player.miniRect ?? CGRect(origin: .zero, size: geo.size)) : previewRect
                     VLCView()
                         .frame(width: max(r.width, 1), height: max(r.height, 1))
-                        .clipShape(RoundedRectangle(cornerRadius: full ? 0 : 20, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: full && player.miniRect == nil ? 0 : 20, style: .continuous))
                         .offset(x: r.minX, y: r.minY)
                         .opacity(full || (nav.section == .live && r.width > 10) ? 1 : 0)
                         .allowsHitTesting(false)
                         .animation(.easeInOut(duration: 0.25), value: full)
+                        .animation(.easeInOut(duration: 0.2), value: player.miniRect)
                 }
-                if full { FullscreenOverlay().frame(width: geo.size.width, height: geo.size.height) }
+                if full {
+                    if player.kind == .live { LiveOverlay().frame(width: geo.size.width, height: geo.size.height) }
+                    else { FullscreenOverlay().frame(width: geo.size.width, height: geo.size.height) }
+                }
                 ReminderBanner(inPlayer: full).frame(width: geo.size.width, height: geo.size.height)
             }
             .coordinateSpace(name: "root")

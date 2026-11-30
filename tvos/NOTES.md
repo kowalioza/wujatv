@@ -1,5 +1,8 @@
-Wersja 3.0.2.
+Wersja 3.1.0.
 
-- Loga kanałów: gdy kanału nie ma w zbiorze, aplikacja bierze logo stacji-matki i dopisuje resztę nazwy (np. logo Polsat Sport z podpisem „PREMIUM 6 PPV”) zamiast zniekształconego obrazka od dostawcy.
-- Loga od dostawcy: białe i jednolite tła są usuwane, ciemne jednobarwne loga rysowane na biało – wszystko na tym samym ciemnym kafelku.
-- Lepsze dopasowanie nazw: „TVP 1” = tvp1, „TVN 24” = tvn24, „Sky Sport News” = Sky Sports News.
+- Nowy odtwarzacz Live TV w stylu dekodera. Pilot działa od razu, bez wchodzenia w menu: ▲▼ – kanał w górę / w dół, OK – lista kanałów, ◀ – przewodnik, ▶ – opcje kanału, Wstecz – zamyka panel, a bez panelu wraca do aplikacji.
+- Pasek kanału przy każdej zmianie: logo stacji w całym polu po lewej, nazwa, audycja TERAZ z postępem, POTEM, rozdzielczość, źródła zapasowe, zegar i opóźnienie. Znika sam po kilku sekundach.
+- Lista kanałów (OK): panel z lewej, obraz gra dalej; ◀▶ zmienia kategorię, przy kanale bieżąca audycja z postępem.
+- Przewodnik (◀): siatka kanały × godziny z czerwoną linią „teraz”, obraz kanału w okienku, ◀▶ przesuwa godziny.
+- Opcje kanału (▶): źródło, dźwięk, napisy, ulubione, opóźnienie, poprzedni kanał, program kanału.
+- Filmy i seriale: odtwarzacz bez zmian.
