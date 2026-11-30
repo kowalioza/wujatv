@@ -64,7 +64,12 @@ final class HLS {
     func playlist(gen g: Int) -> String? {
         lock.lock(); defer { lock.unlock() }
         guard g == gen, let first = segs.first else { return nil }
-        var s = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:\(targetDur)\n#EXT-X-MEDIA-SEQUENCE:\(first.seq)\n#EXT-X-DISCONTINUITY-SEQUENCE:\(discRemoved)\n#EXT-X-START:TIME-OFFSET=-\(String(format: "%.1f", max(startOffset, 1.5))),PRECISE=NO\n"
+        // Znacznik startu tylko wtedy, gdy na pewno mieści się w liście – inaczej odtwarzacz Apple odrzuca kanał
+        // („START-TIME is too close to live”); wtedy pozycję ustawia jednorazowy przeskok po starcie.
+        let total = segs.reduce(0) { $0 + $1.dur }
+        let off = max(startOffset, 1.5)
+        let startTag = (off >= Double(targetDur) * 2 && total >= off + Double(targetDur)) ? "#EXT-X-START:TIME-OFFSET=-\(String(format: "%.1f", off)),PRECISE=NO\n" : ""
+        var s = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:\(targetDur)\n#EXT-X-MEDIA-SEQUENCE:\(first.seq)\n#EXT-X-DISCONTINUITY-SEQUENCE:\(discRemoved)\n" + startTag
         for x in segs {
             if x.disc { s += "#EXT-X-DISCONTINUITY\n" }
             s += String(format: "#EXTINF:%.3f,\n", x.dur) + "\(x.seq).ts\n"

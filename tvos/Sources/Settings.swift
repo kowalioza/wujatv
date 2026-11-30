@@ -1,5 +1,6 @@
 import SwiftUI
 
+/// Ustawienia: po lewej lista działów, po prawej opcje wybranego działu (ten sam układ co Live TV – pewna nawigacja pilotem).
 struct SettingsView: View {
     @EnvironmentObject var store: Store
     @ObservedObject var upd = Updater.shared
@@ -7,77 +8,65 @@ struct SettingsView: View {
     @State private var edit: Profile?
     @State private var adding = false
     @State private var resetAsk = false
+    @State private var tab: Tab = .accounts
+    @FocusState private var menuFocus: Tab?
+
+    enum Tab: String, CaseIterable, Identifiable {
+        case accounts, playback, subs, updates, web, lists
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .accounts: return "Konta"
+            case .playback: return "Odtwarzanie"
+            case .subs: return "Napisy, opisy i program TV"
+            case .updates: return "Aktualizacje"
+            case .web: return "Ustawienia z przeglądarki"
+            case .lists: return "Listy"
+            }
+        }
+        var icon: String {
+            switch self {
+            case .accounts: return "person.crop.circle"
+            case .playback: return "play.rectangle"
+            case .subs: return "captions.bubble"
+            case .updates: return "arrow.down.circle"
+            case .web: return "laptopcomputer.and.iphone"
+            case .lists: return "list.bullet"
+            }
+        }
+    }
 
     var body: some View {
-        ScrollView {
-            HStack(alignment: .top, spacing: 40) {
-                VStack(alignment: .leading, spacing: 30) {
-                    card("Konta") {
-                        ForEach(store.profiles) { p in
-                            Button {
-                                if store.currentId != p.id { PlayerModel.shared.stop(); lib.reset(); store.currentId = p.id }
-                            } label: {
-                                HStack { Text(p.name).font(.system(size: 24, weight: .semibold)); Spacer(); if p.id == store.currentId { Image(systemName: "checkmark.circle.fill") } }
-                            }
-                            .buttonStyle(CardStyle(selected: p.id == store.currentId, radius: 12, fireWhenSelected: false))
-                            .contextMenu {
-                                Button("Edytuj") { edit = p }
-                                Button("Usuń", role: .destructive) {
-                                    store.profiles.removeAll { $0.id == p.id }
-                                    if store.currentId == p.id { lib.reset(); store.currentId = store.profiles.first?.id }
-                                }
-                            }
-                        }
-                        Text("Przytrzymaj OK na koncie, aby je edytować lub usunąć.").font(.system(size: 19)).foregroundStyle(.tertiary)
-                        HStack(spacing: 18) {
-                            Button("＋ Dodaj konto") { adding = true }.buttonStyle(PillStyle())
-                            Button("↻ Odśwież listy") { Task { await lib.load(force: true) } }.buttonStyle(PillStyle())
-                        }
-                        if !lib.accountInfo.isEmpty { Text(lib.accountInfo).foregroundStyle(.secondary) }
+        HStack(alignment: .top, spacing: 40) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Ustawienia").font(.system(size: 40, weight: .heavy)).padding(.bottom, 10)
+                ForEach(Tab.allCases) { t in
+                    Button { tab = t } label: {
+                        HStack(spacing: 16) { Image(systemName: t.icon).frame(width: 40); Text(t.title).font(.system(size: 26, weight: .semibold)); Spacer() }
                     }
-                    card("Odtwarzanie") {
-                        Text("Opóźnienie / zapas na żywo").font(.system(size: 22, weight: .semibold))
-                        ForEach(LatencyMode.allCases) { m in
-                            Button { store.settings.latency = m } label: { Text(m.title).font(.system(size: 22)) }
-                                .buttonStyle(CardStyle(selected: store.settings.latency == m, radius: 12, padV: 10, fireWhenSelected: false))
-                        }
-                        Text("Odtwarzacz kanałów na żywo").font(.system(size: 22, weight: .semibold))
-                        ForEach([("auto", "Automatyczny – Apple, a VLC dla nietypowych formatów (zalecane)"), ("apple", "Zawsze systemowy Apple"), ("vlc", "Zawsze VLC")], id: \.0) { e in
-                            Button { store.settings.engine = e.0 } label: { Text(e.1).font(.system(size: 22)) }
-                                .buttonStyle(CardStyle(selected: (store.settings.engine ?? "auto") == e.0, radius: 12, padV: 10, fireWhenSelected: false))
-                        }
-                        toggle("Usuwanie przeplotu w VLC (1080i/576i)", $store.settings.deinterlace)
-                        toggle("Automatyczne zapasowe źródło, gdy kanał się zacina", $store.settings.autoAlt)
-                        toggle("Polskie napisy automatycznie, gdy dźwięk nie jest po polsku", $store.settings.autoSubs)
-                        toggle("Zewnętrzny program TV, gdy dostawca go nie podaje", $store.settings.extEpg)
-                        Text(store.settings.osKey.isEmpty ? "Napisy z internetu: brak klucza OpenSubtitles – wpisz go w ustawieniach z przeglądarki." : "Napisy z internetu: OpenSubtitles skonfigurowane.").font(.system(size: 19)).foregroundStyle(.tertiary)
-                    }
+                    .buttonStyle(CardStyle(selected: tab == t, radius: 14, padV: 16, fireWhenSelected: false))
+                    .focused($menuFocus, equals: t)
                 }
-                .frame(maxWidth: 820)
-                VStack(alignment: .leading, spacing: 30) {
-                    card("Aktualizacje") {
-                        Text("Zainstalowana wersja: \(appVersion) (budowanie \(appBuild))").font(.system(size: 22))
-                        Text(upd.status).foregroundStyle(upd.newer ? W.accentRubyLight : W.textSecondary).font(.system(size: 22))
-                        Button("Sprawdź teraz") { Task { await upd.check() } }.buttonStyle(PillStyle())
-                        Text("Automatyczne aktualizacje: w ATVLoadly przy aplikacji WUJA TV ustaw źródło").font(.system(size: 20)).foregroundStyle(.secondary)
-                        Text("github.com/kowalioza/wujatv").font(.system(size: 24, weight: .bold))
-                        Text("Każda poprawka pojawi się tam jako nowe wydanie, a ATVLoadly wgra ją bez ręcznego pobierania plików.").font(.system(size: 19)).foregroundStyle(.tertiary)
-                    }
-                    card("Ustawienia z przeglądarki i raport") {
-                        Text("Na komputerze lub telefonie w tej samej sieci otwórz:").font(.system(size: 21))
-                        Text("http://\(localIPAddress() ?? "adres-apple-tv"):\(LocalServer.shared.port)").font(.system(size: 30, weight: .heavy))
-                        Text("Kod: \(LocalServer.shared.code)").font(.system(size: 30, weight: .heavy))
-                        Text("Dodasz tam konta (wygodne wpisywanie adresu i hasła), zmienisz ustawienia, zrobisz i wgrasz kopię zapasową, pobierzesz raport. Kod zmienia się po każdym uruchomieniu aplikacji.").font(.system(size: 19)).foregroundStyle(.tertiary)
-                    }
-                    card("Edycja list") {
-                        Text("Ukrywanie, zmiana nazw i kolejność: przycisk „Edytuj listy” w Live TV, Filmach i Serialach.").font(.system(size: 20)).foregroundStyle(.secondary)
-                        Button("Przywróć domyślne listy tego konta") { resetAsk = true }.buttonStyle(PillStyle())
-                    }
-                }
-                .frame(maxWidth: 820)
+                Spacer()
+                Text("WUJA TV \(appVersion) (budowanie \(appBuild))").font(.system(size: 19)).foregroundStyle(W.textTertiary)
             }
-            .padding(.horizontal, W.marginH).padding(.bottom, W.marginV)
+            .frame(width: 520)
+            .focusSection()
+            .onChange(of: menuFocus) { f in if let f = f { tab = f } }
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text(tab.title).font(.system(size: 34, weight: .heavy))
+                    pane
+                }
+                .padding(34)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Color.white.opacity(0.05)))
+                .padding(.bottom, W.marginV)
+            }
+            .focusSection()
         }
+        .padding(.horizontal, W.marginH)
         .sheet(item: $edit) { p in ProfileForm(editing: p).environmentObject(store) }
         .sheet(isPresented: $adding) { ProfileForm(editing: nil).environmentObject(store) }
         .alert("Przywrócić domyślne listy?", isPresented: $resetAsk) {
@@ -89,20 +78,74 @@ struct SettingsView: View {
         } message: { Text("Ukryte pozycje wrócą, nazwy i kolejność będą jak u dostawcy. Ulubione zostają.") }
     }
 
-    private func card<C: View>(_ title: String, @ViewBuilder _ c: () -> C) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(title).font(.system(size: 32, weight: .heavy))
-            c()
+    @ViewBuilder private var pane: some View {
+        switch tab {
+        case .accounts:
+            ForEach(store.profiles) { p in
+                HStack(spacing: 14) {
+                    Button {
+                        if store.currentId != p.id { PlayerModel.shared.stop(); lib.reset(); store.currentId = p.id }
+                    } label: {
+                        HStack { Text(p.name).font(.system(size: 24, weight: .semibold)); Spacer(); if p.id == store.currentId { Image(systemName: "checkmark.circle.fill") } }
+                    }
+                    .buttonStyle(CardStyle(selected: p.id == store.currentId, radius: 12, fireWhenSelected: false))
+                    Button("Edytuj") { edit = p }.buttonStyle(PillStyle())
+                    Button("Usuń") {
+                        store.profiles.removeAll { $0.id == p.id }
+                        if store.currentId == p.id { lib.reset(); store.currentId = store.profiles.first?.id }
+                    }.buttonStyle(PillStyle())
+                }
+            }
+            HStack(spacing: 18) {
+                Button("＋ Dodaj konto") { adding = true }.buttonStyle(PillStyle())
+                Button("↻ Odśwież listy") { Task { await lib.load(force: true) } }.buttonStyle(PillStyle())
+            }
+            if !lib.accountInfo.isEmpty { note(lib.accountInfo) }
+        case .playback:
+            head("Opóźnienie / zapas na żywo")
+            ForEach(LatencyMode.allCases) { m in
+                Button { store.settings.latency = m } label: { row(m.title, store.settings.latency == m) }
+                    .buttonStyle(CardStyle(selected: store.settings.latency == m, radius: 12, padV: 10, fireWhenSelected: false))
+            }
+            head("Odtwarzacz kanałów na żywo")
+            ForEach([("auto", "Automatyczny – Apple, a VLC dla nietypowych formatów (zalecane)"), ("apple", "Zawsze systemowy Apple"), ("vlc", "Zawsze VLC")], id: \.0) { e in
+                Button { store.settings.engine = e.0 } label: { row(e.1, (store.settings.engine ?? "auto") == e.0) }
+                    .buttonStyle(CardStyle(selected: (store.settings.engine ?? "auto") == e.0, radius: 12, padV: 10, fireWhenSelected: false))
+            }
+            toggle("Usuwanie przeplotu w VLC (1080i/576i)", $store.settings.deinterlace)
+            toggle("Automatyczne zapasowe źródło, gdy kanał się zacina", $store.settings.autoAlt)
+        case .subs:
+            toggle("Polskie napisy automatycznie, gdy dźwięk nie jest po polsku", $store.settings.autoSubs)
+            toggle("Zewnętrzny program TV, gdy dostawca go nie podaje", $store.settings.extEpg)
+            note(store.settings.osKey.isEmpty ? "Napisy z internetu: brak klucza OpenSubtitles – wpisz go w ustawieniach z przeglądarki." : "Napisy z internetu: klucz OpenSubtitles wpisany." + (store.settings.osUser.isEmpty ? " Bez konta dzienny limit pobrań jest mały." : ""))
+            note(store.settings.omdbKey.isEmpty ? "Ocena IMDb: brak klucza OMDb – wpisz go w ustawieniach z przeglądarki. Ocena Filmweb i polskie opisy działają bez klucza." : "Ocena IMDb: klucz OMDb wpisany.")
+            note("Klucze i konta do tych serwisów wpisuje się wygodnie z komputera lub telefonu – dział „Ustawienia z przeglądarki”.")
+        case .updates:
+            note("Zainstalowana wersja: \(appVersion) (budowanie \(appBuild))")
+            Text(upd.status).foregroundStyle(upd.newer ? W.accentRubyLight : W.textSecondary).font(.system(size: 22))
+            Button("Sprawdź teraz") { Task { await upd.check() } }.buttonStyle(PillStyle())
+            note("Automatyczne aktualizacje: w ATVLoadly przy aplikacji WUJA TV ustaw źródło")
+            Text("github.com/kowalioza/wujatv").font(.system(size: 24, weight: .bold))
+        case .web:
+            note("Na komputerze lub telefonie w tej samej sieci otwórz:")
+            Text("http://\(localIPAddress() ?? "adres-apple-tv"):\(LocalServer.shared.port)").font(.system(size: 34, weight: .heavy))
+            Text("Kod: \(LocalServer.shared.code)").font(.system(size: 34, weight: .heavy))
+            note("Dodasz tam konta, wpiszesz klucze do napisów i ocen, zmienisz ustawienia, uporządkujesz kategorie, zrobisz i wgrasz kopię zapasową, pobierzesz raport. Kod zmienia się po każdym uruchomieniu aplikacji.")
+        case .lists:
+            note("Ukrywanie, zmiana nazw i kolejność: przycisk „Edytuj listy” w Live TV, Filmach i Serialach.")
+            Button("Przywróć domyślne listy tego konta") { resetAsk = true }.buttonStyle(PillStyle())
         }
-        .padding(30)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .wujaGlass(cornerRadius: 24)
-        .focusSection()
+    }
+
+    private func head(_ t: String) -> some View { Text(t).font(.system(size: 22, weight: .semibold)).padding(.top, 8) }
+    private func note(_ t: String) -> some View { Text(t).font(.system(size: 21)).foregroundStyle(W.textSecondary) }
+    private func row(_ t: String, _ on: Bool) -> some View {
+        HStack { Text(t).font(.system(size: 22)); Spacer(); if on { Image(systemName: "checkmark") } }
     }
 
     private func toggle(_ t: String, _ b: Binding<Bool>) -> some View {
         Button { b.wrappedValue.toggle() } label: {
-            HStack { Text(t).font(.system(size: 22)); Spacer(); Text(b.wrappedValue ? "WŁ." : "WYŁ.").font(.system(size: 20, weight: .heavy)).foregroundStyle(b.wrappedValue ? W.ok : W.textTertiary) }
+            HStack { Text(t).font(.system(size: 22)); Spacer(); Text(b.wrappedValue ? "WŁ." : "WYŁ.").font(.system(size: 20, weight: .heavy)) }
         }
         .buttonStyle(CardStyle(radius: 12, padV: 12))
     }

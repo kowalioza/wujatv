@@ -72,14 +72,27 @@ final class XmltvParser: NSObject, XMLParserDelegate {
     private var chId: String?
     private var pCh: String?, pStart: Date?, pEnd: Date?, pTitle: String?
     private let from = Date(), to = Date().addingTimeInterval(24 * 3600)
-    private let df: DateFormatter = { let d = DateFormatter(); d.locale = Locale(identifier: "en_US_POSIX"); d.dateFormat = "yyyyMMddHHmmss Z"; return d }()
+    /// Szybki odczyt czasu XMLTV („20261130183000 +0100”) – bez DateFormatter, który przy setkach tysięcy audycji zajmował większość czasu.
+    private func date(_ s: String) -> Date? {
+        let u = Array(s.utf8)
+        guard u.count >= 14 else { return nil }
+        func n(_ i: Int, _ c: Int) -> Int? { var v = 0; for k in i..<(i + c) { let x = Int(u[k]) - 48; if x < 0 || x > 9 { return nil }; v = v * 10 + x }; return v }
+        guard let y = n(0, 4), let mo = n(4, 2), let d = n(6, 2), let h = n(8, 2), let mi = n(10, 2), let se = n(12, 2), mo >= 1, mo <= 12 else { return nil }
+        let yy = mo <= 2 ? y - 1 : y
+        let era = yy / 400, yoe = yy - era * 400
+        let doy = (153 * (mo + (mo > 2 ? -3 : 9)) + 2) / 5 + d - 1
+        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+        var t = Double((era * 146097 + doe - 719468) * 86400 + h * 3600 + mi * 60 + se)
+        if u.count >= 20, let oh = n(16, 2), let om = n(18, 2) { t -= (u[15] == 45 ? -1.0 : 1.0) * Double(oh * 3600 + om * 60) }
+        return Date(timeIntervalSince1970: t)
+    }
 
     func parser(_ parser: XMLParser, didStartElement e: String, namespaceURI: String?, qualifiedName: String?, attributes a: [String: String] = [:]) {
         el = e; text = ""
         if e == "channel" { chId = a["id"] }
         else if e == "programme" {
             pCh = a["channel"]; pTitle = nil
-            pStart = a["start"].flatMap { df.date(from: $0) }; pEnd = a["stop"].flatMap { df.date(from: $0) }
+            pStart = a["start"].flatMap { date($0) }; pEnd = a["stop"].flatMap { date($0) }
         }
     }
     func parser(_ parser: XMLParser, foundCharacters s: String) { if el == "display-name" || (el == "title" && pTitle == nil) { text += s } }

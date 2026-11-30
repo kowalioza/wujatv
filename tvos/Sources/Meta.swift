@@ -23,6 +23,16 @@ struct ExtMeta {
     var filmwebVotes: Int?
     var imdb: String?
     var title: String?
+    var original: String?
+
+    /// Oceny do pokazania: (serwis, ocena). Ocena od dostawcy listy tylko wtedy, gdy nie ma żadnej innej.
+    func chips(provider: String?) -> [(String, String)] {
+        var out: [(String, String)] = []
+        if let i = imdb { out.append(("IMDb", i.replacingOccurrences(of: ".", with: ","))) }
+        if let f = filmweb, f > 0 { out.append(("Filmweb", String(format: "%.1f", f).replacingOccurrences(of: ".", with: ","))) }
+        if out.isEmpty, let r = provider, let v = Double(r), v > 0 { out.append(("Dostawca", String(format: "%.1f", v).replacingOccurrences(of: ".", with: ","))) }
+        return out
+    }
 }
 
 /// Polski opis i ocena z Filmwebu (publiczne adresy używane przez stronę filmweb.pl – bez klucza; to nie jest
@@ -56,7 +66,7 @@ actor MetaService {
                 guard let id = h["id"] as? Int else { continue }
                 if let y = year {
                     if let info = await json("https://www.filmweb.pl/api/v1/title/\(id)/info") as? [String: Any], let fy = info["year"] as? Int, abs(fy - y) <= 1 {
-                        pick = id; m.title = info["title"] as? String; break
+                        pick = id; m.title = info["title"] as? String; m.original = info["originalTitle"] as? String; break
                     }
                 } else { pick = id; break }
             }
@@ -80,15 +90,25 @@ actor MetaService {
     }
 }
 
-// MARK: - Napisy z OpenSubtitles (wymaga własnego klucza API i konta – wpisywane w ustawieniach z przeglądarki)
+// MARK: - Napisy z OpenSubtitles (wymaga własnego klucza API; konto zwiększa dzienny limit pobrań)
 
-struct SubResult { let path: URL; let release: String; let hashMatch: Bool }
+struct SubResult { let cues: [Cue]; let release: String; let how: String; let sure: Bool }
 
 actor SubsService {
     static let shared = SubsService()
     private var token: String?
     private var tokenFor = ""
+    private var loginFailed = ""          // dane, dla których logowanie się nie powiodło – nie ponawiamy (limit prób po stronie serwisu)
+    private var hashes: [URL: String] = [:]
+    private var hashTried: Set<URL> = []
+    private var tried: [String: Set<Int>] = [:]
     private let base = "https://api.opensubtitles.com/api/v1"
+
+    private var dir: URL {
+        let d = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("napisy", isDirectory: true)
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        return d
+    }
 
     private func req(_ path: String, key: String, method: String = "GET", body: [String: Any]? = nil, auth: Bool = false) async -> [String: Any]? {
         guard let u = URL(string: base + path) else { return nil }
@@ -107,49 +127,145 @@ actor SubsService {
         return o
     }
 
-    /// Skrót pliku wg OpenSubtitles: rozmiar + suma 64 KB z początku i końca (dokładne dopasowanie = napisy zsynchronizowane).
-    private func movieHash(_ url: URL) async -> (String, Int64)? {
+    /// Skrót pliku wg OpenSubtitles: rozmiar + suma 64 KB z początku i końca. Liczony PRZED startem filmu,
+    /// osobnym połączeniem zamykanym od razu – żeby nie zajmować limitu połączeń u dostawcy w trakcie odtwarzania.
+    func prepareHash(_ url: URL) async {
+        if hashes[url] != nil || hashTried.contains(url) { return }
+        hashTried.insert(url)
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = 4; cfg.timeoutIntervalForResource = 6
+        let ses = URLSession(configuration: cfg)
+        defer { ses.invalidateAndCancel() }
         func part(_ range: String) async -> (Data, Int64)? {
-            var r = URLRequest(url: url); r.setValue(range, forHTTPHeaderField: "Range"); r.setValue(playerUserAgent, forHTTPHeaderField: "User-Agent"); r.timeoutInterval = 12
-            guard let (d, resp) = try? await URLSession.shared.data(for: r), let h = resp as? HTTPURLResponse, h.statusCode == 206 else { return nil }
+            var r = URLRequest(url: url)
+            r.setValue(range, forHTTPHeaderField: "Range"); r.setValue(playerUserAgent, forHTTPHeaderField: "User-Agent"); r.setValue("close", forHTTPHeaderField: "Connection")
+            guard let (d, resp) = try? await ses.data(for: r), let h = resp as? HTTPURLResponse, h.statusCode == 206 else { return nil }
             let total = (h.value(forHTTPHeaderField: "Content-Range")?.split(separator: "/").last).flatMap { Int64($0) } ?? 0
             return (d, total)
         }
         guard let (a, size) = await part("bytes=0-65535"), size > 131072, a.count == 65536,
-              let (b, _) = await part("bytes=\(size - 65536)-\(size - 1)"), b.count == 65536 else { return nil }
-        var h = UInt64(size)
+              let (b, _) = await part("bytes=\(size - 65536)-\(size - 1)"), b.count == 65536 else {
+            dlog("napisy", "nie udało się policzyć skrótu pliku (serwer nie podał fragmentów) – dobór napisów po tytule"); return
+        }
+        var h = UInt64(bitPattern: size)
         for d in [a, b] { d.withUnsafeBytes { p in for i in 0..<8192 { h = h &+ UInt64(littleEndian: p.loadUnaligned(fromByteOffset: i * 8, as: UInt64.self)) } } }
-        return (String(format: "%016llx", h), size)
+        hashes[url] = String(format: "%016llx", h)
+        dlog("napisy", "skrót pliku policzony (rozmiar \(size / 1_048_576) MB)")
     }
 
-    func fetch(name: String, url: URL, season: Int? = nil, episode: Int? = nil, key: String, user: String, pass: String, lang: String = "pl") async -> SubResult? {
+    private struct Cand { let fid: Int; let release: String; let hash: Bool; let dl: Int; let ai: Bool; let titles: [String]; let lang: String }
+
+    private func cands(_ o: [String: Any]?) -> [Cand] {
+        guard let data = o?["data"] as? [[String: Any]] else { return [] }
+        return data.compactMap { x in
+            let a = x["attributes"] as? [String: Any] ?? [:]
+            guard let fid = (a["files"] as? [[String: Any]])?.first?["file_id"] as? Int else { return nil }
+            let fd = a["feature_details"] as? [String: Any] ?? [:]
+            return Cand(fid: fid, release: a["release"] as? String ?? "", hash: a["moviehash_match"] as? Bool ?? false, dl: a["download_count"] as? Int ?? 0,
+                        ai: (a["ai_translated"] as? Bool ?? false) || (a["machine_translated"] as? Bool ?? false),
+                        titles: ["title", "movie_name", "parent_title"].compactMap { fd[$0] as? String }, lang: a["language"] as? String ?? "")
+        }
+    }
+
+    private func norm(_ s: String) -> String { fold(s).lowercased().filter { $0.isLetter || $0.isNumber } }
+
+    /// Czy kandydat dotyczy tego samego tytułu (serwis wyszukuje „podobne”, więc bez tej kontroli trafiały się napisy do innego filmu).
+    private func titleOK(_ c: Cand, _ wanted: [String]) -> Bool {
+        if c.titles.isEmpty { return true }   // serwis nie podał tytułu – nie mamy jak sprawdzić
+        let cs = c.titles.map(norm)
+        for w in wanted.map(norm) where !w.isEmpty {
+            for t in cs { if t == w || (w.count >= 5 && t.contains(w)) || (t.count >= 5 && w.contains(t)) { return true } }
+        }
+        return false
+    }
+
+    private func download(_ fid: Int, key: String, user: String, pass: String) async -> Data? {
+        let cred = user + "\n" + pass
+        if !user.isEmpty, token == nil || tokenFor != cred, loginFailed != cred {
+            if let l = await req("/login", key: key, method: "POST", body: ["username": user, "password": pass]), let t = l["token"] as? String {
+                token = t; tokenFor = cred
+            } else {
+                loginFailed = cred; token = nil
+                dlog("napisy", "logowanie do OpenSubtitles nieudane – pobieram bez konta (mniejszy dzienny limit). W ustawieniach wpisz NAZWĘ UŻYTKOWNIKA z opensubtitles.com (nie adres e-mail) i hasło.")
+            }
+        }
+        guard let dl = await req("/download", key: key, method: "POST", body: ["file_id": fid, "sub_format": "srt"], auth: token != nil), let link = dl["link"] as? String, let lu = URL(string: link),
+              let (srt, _) = try? await URLSession.shared.data(from: lu), srt.count > 50 else { return nil }
+        dlog("napisy", "pobrano plik napisów (pozostało pobrań dziś: \(dl["remaining"] ?? "?"))")
+        return srt
+    }
+
+    /// `next` = użytkownik prosi o inne napisy niż dotychczas dobrane.
+    func fetch(cacheKey: String, name: String, alt: [String], url: URL, season: Int?, episode: Int?, duration: Double,
+               key: String, user: String, pass: String, next: Bool, force: Bool) async -> SubResult? {
+        let file = dir.appendingPathComponent(cacheKey + ".srt"), note = dir.appendingPathComponent(cacheKey + ".txt")
+        if !next, let d = try? Data(contentsOf: file) {
+            let c = Srt.parse(d)
+            if c.count > 5 {
+                let n = (try? String(contentsOf: note, encoding: .utf8))?.split(separator: "\n", maxSplits: 1).map(String.init) ?? []
+                dlog("napisy", "napisy z pamięci urządzenia (dobrane wcześniej)")
+                return SubResult(cues: c, release: n.count > 1 ? n[1] : "", how: n.first ?? "dobrane wcześniej", sure: true)
+            }
+        }
         guard !key.isEmpty else { return nil }
         let (title, year) = cleanTitle(name)
-        var q = "/subtitles?languages=\(lang)&query=" + (title.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")
-        if let y = year, season == nil { q += "&year=\(y)" }
+        let wanted = [title] + alt
+        let hash = hashes[url]
+        var q = "/subtitles?languages=pl"
+        if let h = hash { q += "&moviehash=\(h)" }
+        q += "&query=" + (title.lowercased().addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")
         if let s = season { q += "&season_number=\(s)" }
         if let e = episode { q += "&episode_number=\(e)" }
-        let hash = await movieHash(url)
-        if let h = hash { q += "&moviehash=\(h.0)" }
-        guard let o = await req(q, key: key), let data = o["data"] as? [[String: Any]], !data.isEmpty else { dlog("napisy", "brak polskich napisów dla „\(title)”"); return nil }
-        func attr(_ x: [String: Any]) -> [String: Any] { x["attributes"] as? [String: Any] ?? [:] }
-        let sorted = data.sorted { a, b in
-            let (x, y) = (attr(a), attr(b))
-            let (hx, hy) = (x["moviehash_match"] as? Bool ?? false, y["moviehash_match"] as? Bool ?? false)
-            if hx != hy { return hx }
-            return (x["download_count"] as? Int ?? 0) > (y["download_count"] as? Int ?? 0)
+        if let y = year, season == nil { q += "&year=\(y)" }
+        let all = cands(await req(q, key: key))
+        let skip = tried[cacheKey] ?? []
+        var list = all.filter { !skip.contains($0.fid) && ($0.hash || titleOK($0, wanted)) }
+        var unsure = false
+        if list.isEmpty, force {   // ręczne żądanie: bierzemy najlepsze trafienie, ale oznaczamy jako niepewne
+            list = all.filter { !skip.contains($0.fid) }; unsure = true
         }
-        guard let best = sorted.first, let fid = (attr(best)["files"] as? [[String: Any]])?.first?["file_id"] as? Int else { return nil }
-        if !user.isEmpty, token == nil || tokenFor != user {
-            if let l = await req("/login", key: key, method: "POST", body: ["username": user, "password": pass]) { token = l["token"] as? String; tokenFor = user }
+        list.sort { a, b in
+            if a.hash != b.hash { return a.hash }
+            if a.ai != b.ai { return !a.ai }
+            return a.dl > b.dl
         }
-        guard let dl = await req("/download", key: key, method: "POST", body: ["file_id": fid, "sub_format": "srt"], auth: true), let link = dl["link"] as? String, let lu = URL(string: link),
-              let (srt, _) = try? await URLSession.shared.data(from: lu), srt.count > 50 else { return nil }
-        let path = FileManager.default.temporaryDirectory.appendingPathComponent("napisy-\(fid).srt")
-        try? srt.write(to: path)
-        let hm = attr(best)["moviehash_match"] as? Bool ?? false
-        let rel = attr(best)["release"] as? String ?? ""
-        dlog("napisy", "pobrano polskie napisy „\(rel)” (\(hm ? "dokładne dopasowanie do pliku" : "dopasowanie po tytule"); pozostało pobrań dziś: \(dl["remaining"] ?? "?"))")
-        return SubResult(path: path, release: rel, hashMatch: hm)
+        guard let best = list.first else {
+            dlog("napisy", "brak pewnych polskich napisów dla „\(title)” (trafień w serwisie: \(all.count)\(all.first.map { ", pierwsze dotyczy: \($0.titles.first ?? "?")" } ?? ""))")
+            return nil
+        }
+        tried[cacheKey, default: []].insert(best.fid)
+        guard let raw = await download(best.fid, key: key, user: user, pass: pass) else { return nil }
+        var cues = Srt.parse(raw)
+        guard cues.count > 5 else { dlog("napisy", "pobrany plik napisów jest pusty lub w nieznanym formacie"); return nil }
+        var how = "", sure = false
+        if best.hash {
+            how = "dokładnie do tego pliku"; sure = true
+        } else {
+            // automatyczne dopasowanie: wzorcem są napisy w innym języku pasujące dokładnie do tego pliku
+            var fix: SubSync.Fix?
+            if let h = hash {
+                let refs = cands(await req("/subtitles?languages=en&moviehash=\(h)", key: key)).filter { $0.hash }.sorted { $0.dl > $1.dl }
+                if let r = refs.first, let rd = await download(r.fid, key: key, user: user, pass: pass) {
+                    let rc = Srt.parse(rd)
+                    fix = SubSync.align(ref: rc, target: cues)
+                    if let f = fix {
+                        dlog("napisy", String(format: "dopasowanie do wzorca (napisy EN zgodne z plikiem): przesunięcie %+.1f s, tempo ×%.4f, zgodność %.0f%%, pewność ×%.2f – %@", f.offset, f.scale, f.overlap * 100, f.ratio, f.confident ? "zastosowano" : "za słaba, pominięto"))
+                    }
+                } else { dlog("napisy", "brak wzorca do automatycznego dopasowania (serwis nie zna napisów pasujących dokładnie do tego pliku)") }
+            }
+            if let f = fix, f.confident {
+                cues = SubSync.apply(cues, scale: f.scale, offset: f.offset)
+                how = String(format: "dopasowane automatycznie (%+.1f s)", f.offset); sure = true
+            } else {
+                let r = SubSync.fitToDuration(cues, duration: duration)
+                cues = r.cues
+                how = unsure ? "niepewne – inny tytuł w serwisie" : (r.scale != 1 ? "po tytule, poprawione tempo" : "po tytule")
+                if r.scale != 1 { dlog("napisy", String(format: "napisy dłuższe niż film – poprawiono tempo ×%.4f", r.scale)) }
+            }
+        }
+        try? Srt.write(cues).write(to: file)
+        try? (how + "\n" + best.release).write(to: note, atomically: true, encoding: .utf8)
+        dlog("napisy", "polskie napisy „\(best.release)” – \(how); kwestii: \(cues.count)")
+        return SubResult(cues: cues, release: best.release, how: how, sure: sure)
     }
 }

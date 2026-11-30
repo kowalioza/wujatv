@@ -390,57 +390,118 @@ final class PlayerModel: NSObject, ObservableObject {
     private var subsChecked = false
     @Published var subsInfo = ""
 
-    /// Polskie napisy: najpierw ścieżka wbudowana w plik, potem OpenSubtitles. `force` – także gdy dźwięk jest po polsku.
-    func polishSubs(force: Bool) {
-        guard kind == .vod, let url = vodURL else { return }
+    private var vodTitle = ""
+    private var vodGen = 0
+    private var vodRetries = 0
+    private var vodLastPos: Double = 0
+    private var subShift: Double = 0
+    private var subTimer: Timer?
+    private var subClockT: Int32 = -1
+    private var subClockAt = Date()
+    private let subs = SubsDisplay.shared
+
+    /// Polskie napisy: najpierw ścieżka wbudowana w plik, potem OpenSubtitles z automatycznym dopasowaniem.
+    /// `force` – także gdy dźwięk jest po polsku; `next` – inne napisy niż dobrane dotąd.
+    func polishSubs(force: Bool, next: Bool = false) {
+        guard kind == .vod, let url = vodURL, let key = vodKey else { return }
         let aud = audioTracks.first { $0.0 == vlc.currentAudioTrackIndex }?.1.lowercased() ?? ""
         let nameL = vodName.lowercased()
         let polishAudio = aud.contains("pol") || aud.contains("[pl") || nameL.contains("lektor") || nameL.contains("dubbing")
         dlog("napisy", "dźwięk: „\(aud)” – \(polishAudio ? "polski" : "nie rozpoznano polskiego"); wbudowane napisy: \(subTracks.map { $0.1 }.joined(separator: ", "))")
         if polishAudio && !force { return }
-        if let t = subTracks.first(where: { let n = $0.1.lowercased(); return $0.0 >= 0 && (n.contains("pol") || n.contains("[pl")) }) {
+        if !next, let t = subTracks.first(where: { let n = $0.1.lowercased(); return $0.0 >= 0 && (n.contains("pol") || n.contains("[pl")) }) {
+            subs.clear()
             vlc.currentVideoSubTitleIndex = t.0
             subsInfo = "wbudowane: \(t.1)"; flash("Napisy polskie (wbudowane)")
             return
         }
         let s = Store.shared.settings
-        guard !s.osKey.isEmpty else {
-            if force { flash("Brak klucza OpenSubtitles – wpisz go w ustawieniach z przeglądarki", 6) }
-            return
-        }
-        let name = vodName, se = vodSE
+        let name = vodName, se = vodSE, dur = duration, g = vodGen
         Task { [weak self] in
-            let r = await SubsService.shared.fetch(name: name, url: url, season: se?.0, episode: se?.1, key: s.osKey, user: s.osUser, pass: s.osPass)
+            let m = await MetaService.shared.get(name: name, series: se != nil, omdbKey: nil)
+            let r = await SubsService.shared.fetch(cacheKey: key, name: name, alt: [m.title, m.original].compactMap { $0 }, url: url, season: se?.0, episode: se?.1,
+                                                   duration: dur, key: s.osKey, user: s.osUser, pass: s.osPass, next: next, force: force)
             await MainActor.run { [weak self] in
-                guard let self = self, self.kind == .vod, self.vodURL == url else { return }
+                guard let self = self, self.kind == .vod, self.vodGen == g else { return }
                 if let r = r {
-                    _ = self.vlc.addPlaybackSlave(r.path, type: .subtitle, enforce: true)
-                    self.subsInfo = (r.hashMatch ? "dopasowane do pliku" : "dopasowane po tytule") + ": \(r.release)"
-                    self.flash("Napisy polskie " + (r.hashMatch ? "(zsynchronizowane z tym plikiem)" : "(dopasowane po tytule – w razie przesunięcia: Napisy → wcześniej/później)"), 6)
-                } else if force { self.flash("Nie znaleziono polskich napisów", 5) }
+                    self.vlc.currentVideoSubTitleIndex = -1
+                    self.subs.load(r.cues)
+                    self.startSubTimer()
+                    self.subsInfo = r.how + (r.release.isEmpty ? "" : ": \(r.release)")
+                    self.flash("Napisy polskie – " + r.how + (r.sure ? "" : ". W razie przesunięcia: Napisy → wcześniej/później albo „Inne napisy”."), r.sure ? 4 : 7)
+                } else if s.osKey.isEmpty {
+                    if force { self.flash("Brak klucza OpenSubtitles – wpisz go w ustawieniach z przeglądarki", 6) }
+                } else if force { self.flash("Nie znaleziono polskich napisów do tego tytułu", 5) }
             }
         }
     }
-    /// przesunięcie napisów w sekundach (dodatnie = później)
-    func shiftSubs(_ by: Double) {
-        vlc.currentVideoSubTitleDelay += Int(by * 1_000_000)
-        flash(String(format: "Napisy: %+.1f s", Double(vlc.currentVideoSubTitleDelay) / 1_000_000), 2)
+
+    private func startSubTimer() {
+        subTimer?.invalidate()
+        subClockT = -1
+        subTimer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+            guard let self = self, self.kind == .vod, self.subs.active else { return }
+            // VLC podaje czas skokami co ok. 0,3 s – między skokami dopowiadamy go zegarem
+            let t = self.vlc.time.intValue
+            let now = Date()
+            if t != self.subClockT { self.subClockT = t; self.subClockAt = now }
+            let extra = self.paused ? 0 : min(now.timeIntervalSince(self.subClockAt), 0.4)
+            self.subs.update(Double(t) / 1000 + extra - self.subShift)
+        }
     }
-    func subsOff() { vlc.currentVideoSubTitleIndex = -1; subsInfo = "" }
+
+    /// przesunięcie napisów w sekundach (dodatnie = później); zapamiętywane dla tego filmu/odcinka
+    func shiftSubs(_ by: Double) {
+        if subs.active {
+            subShift = ((subShift + by) * 10).rounded() / 10
+            if let k = vodKey {
+                var d = UserDefaults.standard.dictionary(forKey: "subShift") as? [String: Double] ?? [:]
+                if subShift == 0 { d[k] = nil } else { d[k] = subShift }
+                if d.count > 300 { d.removeAll(); if subShift != 0 { d[k] = subShift } }
+                UserDefaults.standard.set(d, forKey: "subShift")
+            }
+            flash(String(format: "Napisy: %+.1f s", subShift), 2)
+        } else {
+            vlc.currentVideoSubTitleDelay += Int(by * 1_000_000)
+            flash(String(format: "Napisy: %+.1f s", Double(vlc.currentVideoSubTitleDelay) / 1_000_000), 2)
+        }
+    }
+    func subsOff() { vlc.currentVideoSubTitleIndex = -1; subs.clear(); subsInfo = "" }
 
     func playVOD(url: URL, title: String, key: String, name: String? = nil, season: Int? = nil, episode: Int? = nil) {
         stopAll(keepKind: true)
-        vodURL = url; vodName = name ?? title; vodSE = season.flatMap { s in episode.map { (s, $0) } }; subsChecked = false; subsInfo = ""
+        vodGen += 1
+        vodURL = url; vodTitle = title; vodName = name ?? title; vodSE = season.flatMap { s in episode.map { (s, $0) } }; subsChecked = false; subsInfo = ""
+        subs.clear(); subShift = (UserDefaults.standard.dictionary(forKey: "subShift") as? [String: Double])?[key] ?? 0
         kind = .vod; channel = nil; self.title = title; vodKey = key; fullscreen = true; pictureLogged = false; openedAt = Date()
         useAV = false; avView.isHidden = true; videoView.isHidden = false; engineName = "VLC"
         vodResume = Store.shared.resume[key] ?? 0
+        vodRetries = 0; vodLastPos = 0; duration = 0
+        stalls = []; sessionAt = Date()
+        dlog("odtwarzacz", "film/odcinek „\(title)”" + (vodResume > 30 ? " – wznawiam od \(Int(vodResume)) s" : ""))
+        let s = Store.shared.settings
+        let g = vodGen
+        if s.autoSubs && !s.osKey.isEmpty {
+            // skrót pliku (do doboru napisów) liczymy przed startem – w trakcie filmu nie otwieramy drugiego połączenia do dostawcy
+            Task { [weak self] in
+                await SubsService.shared.prepareHash(url)
+                await MainActor.run { [weak self] in
+                    guard let self = self, self.kind == .vod, self.vodGen == g else { return }
+                    self.openVOD(url)
+                }
+            }
+        } else { openVOD(url) }
+    }
+
+    private func openVOD(_ url: URL) {
         let m = VLCMedia(url: url)
         m.addOption(":network-caching=3000")
+        m.addOption(":http-reconnect")
         vlc.media = m
         vlc.play()
-        vlcOpened = true; lastT = -1; lastMove = Date(); stalls = []; sessionAt = Date()
-        dlog("odtwarzacz", "film/odcinek „\(title)”" + (vodResume > 30 ? " – wznawiam od \(Int(vodResume)) s" : ""))
+        vlcOpened = true; lastT = -1; lastMove = Date(); openedAt = Date(); pictureLogged = false
         startTimer()
+        if subs.active { startSubTimer() }
     }
 
     func togglePause() {
@@ -473,6 +534,7 @@ final class PlayerModel: NSObject, ObservableObject {
     private func stopAll(keepKind: Bool) {
         saveSession()
         timer?.invalidate(); timer = nil
+        subTimer?.invalidate(); subTimer = nil
         epgTask?.cancel()
         if vlcOpened { vlc.stop() }
         vlcOpened = false
@@ -490,7 +552,7 @@ final class PlayerModel: NSObject, ObservableObject {
             dlog("odtwarzacz", "koniec oglądania „\(title)”: \(Int(Date().timeIntervalSince(sessionAt))) s, zacięcia: \(stalls.count) (\(total.s1) s)")
         }
         if kind == .vod, let k = vodKey {
-            let t = Double(vlc.time.intValue) / 1000, len = duration
+            let t = max(Double(vlc.time.intValue) / 1000, vodLastPos), len = duration
             Store.shared.resume[k] = (len > 0 && t > len - 120) ? 0 : t
             if len > 0 { Store.shared.lengths[k] = len }
         }
@@ -567,8 +629,26 @@ final class PlayerModel: NSObject, ObservableObject {
                 subsChecked = true
                 if Store.shared.settings.autoSubs { polishSubs(force: false) }
             }
-            if vodResume > 30, duration > 0, t > 0 { vlc.time = VLCTime(int: Int32(vodResume * 1000)); vodResume = 0 }
-            if st == .ended { saveSession(); stop() }
+            if vodResume > 5, duration > 0, t > 0 { vlc.time = VLCTime(int: Int32(vodResume * 1000)); vodResume = 0 }
+            if pos > 1 { vodLastPos = pos }
+            // koniec filmu tylko wtedy, gdy naprawdę jesteśmy przy końcu; inaczej to zerwane połączenie – wznawiamy od tego samego miejsca
+            if now.timeIntervalSince(openedAt) > 1.5, st == .ended || st == .error || (st == .stopped && now.timeIntervalSince(openedAt) > 4) {
+                let nearEnd = duration > 0 && vodLastPos > duration - 90
+                if st == .ended && (nearEnd || (duration == 0 && vodLastPos > 0 && vodRetries >= 3)) { saveSession(); stop(); return }
+                if vodRetries < 3, let u = vodURL {
+                    vodRetries += 1
+                    dlog("odtwarzacz", "film przerwany (\(stateName(st))) w \(Int(vodLastPos)) s z \(Int(duration)) s – ponowne otwarcie (próba \(vodRetries))")
+                    flash("Połączenie z filmem zostało przerwane – wznawiam…", 4)
+                    vodResume = max(0, vodLastPos - 3)
+                    vlc.stop()
+                    openVOD(u)
+                } else {
+                    dlog("odtwarzacz", "film przerwany (\(stateName(st))) – nie udało się wznowić")
+                    saveSession(); stop()
+                }
+                return
+            }
+            if st == .playing, pictureLogged, now.timeIntervalSince(openedAt) > 60 { vodRetries = 0 }
             return
         }
         // --- zacięcia: czas obrazu nie idzie do przodu, a nie jest pauza ---

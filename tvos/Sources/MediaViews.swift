@@ -288,9 +288,7 @@ struct RatingsRow: View {
     let provider: String?
     var body: some View {
         HStack(spacing: 14) {
-            if let f = ext.filmweb, f > 0 { Badge("Filmweb " + String(format: "%.1f", f).replacingOccurrences(of: ".", with: ",")) }
-            if let i = ext.imdb { Badge("IMDb " + i) }
-            if ext.filmweb == nil && ext.imdb == nil, let r = provider, let v = Double(r), v > 0 { Badge("★ " + String(format: "%.1f", v)) }
+            ForEach(ext.chips(provider: provider), id: \.0) { c in RatingChip(source: c.0, value: c.1) }
         }
     }
 }
@@ -310,7 +308,7 @@ struct MovieDetail: View {
             if let b = info.backdrop { CachedImage(url: b, maxPixel: 1920, fill: true).opacity(0.4).ignoresSafeArea() }
             LinearGradient(colors: [W.canvasTop.opacity(0.2), W.canvasTop], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
             HStack(alignment: .bottom, spacing: 56) {
-                Poster(title: m.name, icon: m.icon, rating: m.rating, width: 300)
+                Poster(title: m.name, icon: m.icon, rating: m.rating, width: 300, chips: ext.chips(provider: m.rating))
                 VStack(alignment: .leading, spacing: 18) {
                     RubyLabel(info.genre.isEmpty ? "Film" : "Film · " + info.genre)
                     Text(m.name).font(.system(size: 58, weight: .heavy)).lineLimit(2)
@@ -364,7 +362,7 @@ struct SeriesDetail: View {
             Backdrop()
             HStack(alignment: .top, spacing: 56) {
                 VStack(alignment: .leading, spacing: 24) {
-                    Poster(title: s.name, icon: s.icon, rating: s.rating, width: 300)
+                    Poster(title: s.name, icon: s.icon, rating: s.rating, width: 300, chips: ext.chips(provider: s.rating))
                     Button { store.toggleFav("series", String(s.id)) } label: {
                         Label("Moja lista", systemImage: store.isFav("series", String(s.id)) ? "checkmark" : "plus")
                     }.buttonStyle(PillStyle())

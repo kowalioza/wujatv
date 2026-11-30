@@ -29,7 +29,7 @@ small{color:#8a8e99}
 <h2>Napisy i oceny</h2><div class="card">
 <label><input type="checkbox" id="autoSubs" style="width:auto"> Polskie napisy automatycznie, gdy dźwięk filmu nie jest po polsku</label>
 <small>Napisy pobiera serwis OpenSubtitles.com. Załóż tam darmowe konto, a w profilu (API Consumers) utwórz klucz API. Bez klucza aplikacja używa tylko napisów wbudowanych w plik.</small>
-<div class="row"><div><label>OpenSubtitles – klucz API</label><input id="osKey"></div><div><label>OpenSubtitles – login</label><input id="osUser"></div></div>
+<div class="row"><div><label>OpenSubtitles – klucz API</label><input id="osKey"></div><div><label>OpenSubtitles – nazwa użytkownika (nie e-mail)</label><input id="osUser"></div></div>
 <div class="row"><div><label>OpenSubtitles – hasło</label><input id="osPass" type="password"></div><div><label>OMDb – klucz API (oceny IMDb, darmowy z omdbapi.com)</label><input id="omdbKey"></div></div>
 <small>Polskie opisy i oceny Filmweb nie wymagają klucza.</small></div>
 <button onclick="save()">Zapisz na Apple TV</button>

@@ -113,9 +113,6 @@ struct TopBar: View {
                 (Text("WUJA ").foregroundColor(W.textPrimary) + Text("TV").foregroundColor(W.accentRuby)).font(.system(size: 32, weight: .heavy))
                 if lib.loading { ProgressView().padding(.leading, 10) }
                 Spacer()
-                Button { nav.section = .settings } label: { Image(systemName: "person.crop.circle") }
-                    .buttonStyle(CircleStyle(size: 72))
-                    .focused(focus, equals: .settings)
             }
             HStack(spacing: 4) {
                 ForEach([NavSection.home, .live, .vod, .series, .favs], id: \.self) { s in
@@ -126,6 +123,10 @@ struct TopBar: View {
                 Button { nav.section = .search } label: { Image(systemName: "magnifyingglass") }
                     .buttonStyle(TabStyle(active: nav.section == .search))
                     .focused(focus, equals: .search)
+                // Ustawienia są zwykłą zakładką w tej samej kapsule – dojście pilotem jak do każdej innej
+                Button { nav.section = .settings } label: { Image(systemName: "gearshape.fill") }
+                    .buttonStyle(TabStyle(active: nav.section == .settings))
+                    .focused(focus, equals: .settings)
             }
             .padding(8)
             .wujaGlassCapsule()

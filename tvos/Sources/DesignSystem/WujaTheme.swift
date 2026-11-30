@@ -261,6 +261,8 @@ struct Poster: View {
     var fav = false
     var progress: Double = 0
     var width: CGFloat = 240
+    /// oceny z nazwą serwisu (ekran szczegółów); gdy puste – sama gwiazdka z oceną od dostawcy
+    var chips: [(String, String)] = []
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             ZStack(alignment: .bottom) {
@@ -275,13 +277,44 @@ struct Poster: View {
             .overlay(alignment: .topTrailing) {
                 HStack(spacing: 6) {
                     if fav { Image(systemName: "heart.fill").font(.system(size: 18)).foregroundStyle(W.accentRuby) }
-                    if let r = rating, let v = Double(r), v > 0 { Badge("★ " + String(format: "%.1f", v)) }
+                    if chips.isEmpty, let r = rating, let v = Double(r), v > 0 { Badge("★ " + String(format: "%.1f", v)) }
                 }.padding(10)
+            }
+            .overlay(alignment: .bottomLeading) {
+                if !chips.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) { ForEach(chips, id: \.0) { c in RatingChip(source: c.0, value: c.1, compact: true) } }.padding(10)
+                }
             }
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(W.glassSpecularBorder, lineWidth: 1))
             Text(title).font(.system(size: 22, weight: .medium)).lineLimit(1).frame(width: width, alignment: .leading).foregroundStyle(W.textSecondary)
         }
+    }
+}
+
+/// Ocena ze znaczkiem serwisu, z którego pochodzi (znaczek = nazwa serwisu na jego kolorze; nie jest to oryginalny logotyp).
+struct RatingChip: View {
+    let source: String
+    let value: String
+    var compact = false
+    private var tint: Color {
+        switch source {
+        case "IMDb": return Color(hex: "#E6B91E")
+        case "Filmweb": return Color(hex: "#F2C200")
+        default: return Color.white.opacity(0.85)
+        }
+    }
+    var body: some View {
+        HStack(spacing: 0) {
+            Text(source).font(.system(size: compact ? 15 : 18, weight: .heavy)).foregroundStyle(Color.black)
+                .padding(.horizontal, compact ? 7 : 9).padding(.vertical, compact ? 4 : 6)
+                .background(tint)
+            Text("★ " + value).font(.system(size: compact ? 17 : 20, weight: .semibold)).monospacedDigit().foregroundStyle(W.textPrimary)
+                .padding(.horizontal, compact ? 8 : 10).padding(.vertical, compact ? 4 : 6)
+                .background(Color.black.opacity(0.6))
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
     }
 }
 

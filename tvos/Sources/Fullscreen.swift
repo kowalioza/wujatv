@@ -27,6 +27,7 @@ struct FullscreenOverlay: View {
                     else { if d == .left { p.seek(-10) } else if d == .right { p.seek(30) }; show(zap: false) }
                 }
 
+            if p.kind == .vod { SubtitleLayer(raised: osd) }
             if st.stalled { ProgressView().scaleEffect(1.6) }
             if !p.notice.isEmpty {
                 Text(p.notice).font(.system(size: 24, weight: .medium)).multilineTextAlignment(.center)
@@ -66,7 +67,8 @@ struct FullscreenOverlay: View {
         }
         .confirmationDialog("Napisy", isPresented: $subs) {
             if p.kind == .vod {
-                Button("Pobierz polskie napisy") { p.polishSubs(force: true) }
+                Button("Polskie napisy (dobierz automatycznie)") { p.polishSubs(force: true) }
+                Button("Inne napisy (gdy te nie pasują)") { p.polishSubs(force: true, next: true) }
                 Button("Napisy wcześniej o 0,5 s") { p.shiftSubs(-0.5) }
                 Button("Napisy później o 0,5 s") { p.shiftSubs(0.5) }
                 Button("Wyłącz napisy") { p.subsOff() }
@@ -242,5 +244,26 @@ struct FullscreenOverlay: View {
 
     private func ts(_ s: Double) -> String {
         let t = Int(max(0, s)); return t >= 3600 ? String(format: "%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60) : String(format: "%d:%02d", t / 60, t % 60)
+    }
+}
+
+/// Napisy rysowane przez aplikację (pobrane z internetu i dopasowane do filmu).
+struct SubtitleLayer: View {
+    @ObservedObject var d = SubsDisplay.shared
+    let raised: Bool
+    var body: some View {
+        if !d.line.isEmpty {
+            Text(d.line)
+                .font(.system(size: 46, weight: .semibold))
+                .multilineTextAlignment(.center)
+                .foregroundStyle(.white)
+                .shadow(color: .black, radius: 1, x: 0, y: 0)
+                .shadow(color: .black, radius: 3, x: 0, y: 2)
+                .shadow(color: .black.opacity(0.9), radius: 8, x: 0, y: 0)
+                .padding(.horizontal, 160)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .padding(.bottom, raised ? 360 : 70)
+                .allowsHitTesting(false)
+        }
     }
 }
