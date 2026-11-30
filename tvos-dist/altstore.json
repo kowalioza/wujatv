@@ -10,18 +10,18 @@
    "iconURL": "https://raw.githubusercontent.com/kowalioza/wujatv/main/tvos-dist/icon.png",
    "versions": [
     {
-     "version": "2.0.0",
+     "version": "2.0.1",
      "date": "2026-11-30",
-     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-2.0.0/WujaTV.ipa",
-     "size": 18165274,
-     "localizedDescription": "Nowy motyw: stonowane kolory, szklane powierzchnie, jasny uniesiony focus, nowe logo i ikona.\nGórny pasek kapsułowy zamiast bocznego menu; zakładka „Szukaj” (kanały, filmy i seriale naraz).\nStart z dużym banerem i półkami; „Kontynuuj oglądanie” z prawdziwym paskiem postępu.\nLive TV: kategorie, lista kanałów z programem i godzinami, podgląd ze szklaną kartą programu.\nPełny ekran: szklane kapsuły (kanał, rozdzielczość, FPS, kodek, godzina), dolny dock z akcjami, poziomy Quick Zapper; panel znika po 4 s.",
+     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-2.0.1/WujaTV.ipa",
+     "size": 18180176,
+     "localizedDescription": "Aplikacja jest budowana nowszym Xcode, więc szklane powierzchnie używają natywnego efektu Liquid Glass systemu tvOS 26+.\nWygląd i funkcje jak w 2.0.0.",
      "minOSVersion": "17.0"
     }
    ],
-   "version": "2.0.0",
+   "version": "2.0.1",
    "versionDate": "2026-11-30",
-   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-2.0.0/WujaTV.ipa",
-   "size": 18165274
+   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-2.0.1/WujaTV.ipa",
+   "size": 18180176
   }
  ]
 }
