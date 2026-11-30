@@ -1,10 +1,10 @@
 {
- "version": "2.0.1",
- "url": "https://github.com/kowalioza/wujatv/releases/download/tv-2.0.1/WujaTV.ipa",
- "sha256": "18c3c2432bca095ad86050f13a6bb8b9549d7846ef7377e81dc9c6c375f439df",
- "size": 18180176,
+ "version": "2.0.2",
+ "url": "https://github.com/kowalioza/wujatv/releases/download/tv-2.0.2/WujaTV.ipa",
+ "sha256": "24fe3445c6617211085c407a78a1ef161a9207b4c4e0911009329b3deeffe2b8",
+ "size": 18179858,
  "notes": [
-  "Aplikacja jest budowana nowszym Xcode, więc szklane powierzchnie używają natywnego efektu Liquid Glass systemu tvOS 26+.",
-  "Wygląd i funkcje jak w 2.0.0."
+  "Filmy i Seriale: siatka plakatów mieści się w szerokości ekranu.",
+  "Ustawienia: da się po nich poruszać pilotem (szkło nie przechwytuje już focusa)."
  ]
 }
