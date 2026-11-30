@@ -1,13 +1,12 @@
 {
- "version": "2.5.0",
- "url": "https://github.com/kowalioza/wujatv/releases/download/tv-2.5.0/WujaTV.ipa",
- "sha256": "59d11dd92b5499177d7b657aca26b0b99dc02cae2ebc8017476fd9407889c8cf",
- "size": 20994886,
+ "version": "2.6.0",
+ "url": "https://github.com/kowalioza/wujatv/releases/download/tv-2.6.0/WujaTV.ipa",
+ "sha256": "ca086fa317aa531c4aa1b502acacb2178f9854ee3cf82155aca4beb3faef27d9",
+ "size": 21030414,
  "notes": [
-  "Nowa zakładka „Wydarzenia”: transmisje sportowe i wydarzenia na żywo z programu TV – Trwa teraz (z paskiem postępu), Za chwilę / Dzisiaj, Jutro.",
-  "Te same wydarzenia z kilku wariantów kanału (HD / FHD / 4K / zapasowe) są jedną kartą; OK włącza najlepsze źródło, przytrzymanie OK pozwala wybrać inne.",
-  "„Przypomnij” dla nadchodzących wydarzeń: baner w rogu minutę przed startem i szybkie przełączenie na kanał.",
-  "Ustawienia z przeglądarki: słowa kluczowe, kategorie i filtr powtórek Centrum wydarzeń (zapisywane w kopii zapasowej).",
-  "Kanały na żywo: poprawka startu w odtwarzaczu Apple (z 2.4.1)."
+  "Wydarzenia: nowe źródło – rozkład transmisji sportowych na żywo (konkretne mecze i zawody: piłka nożna, koszykówka, siatkówka i inne) zamiast ogólnego programu TV; do każdego wydarzenia aplikacja dopasowuje kanały z listy po nazwie stacji.",
+  "Wydarzenia w kilku stacjach lub wariantach kanału są jedną kartą; połowy meczu są łączone; magazyny i powtórki można pomijać.",
+  "Górna półka: poprawiony opis rozszerzenia i odpowiedź aplikacji zaraz po wyjściu na ekran główny.",
+  "Kanały na żywo: odległość startu dopasowana do długości odcinków kanału (koniec błędu „too close to live”)."
  ]
 }

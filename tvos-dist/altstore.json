@@ -10,18 +10,18 @@
    "iconURL": "https://raw.githubusercontent.com/kowalioza/wujatv/main/tvos-dist/icon.png",
    "versions": [
     {
-     "version": "2.5.0",
+     "version": "2.6.0",
      "date": "2026-11-30",
-     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-2.5.0/WujaTV.ipa",
-     "size": 20994886,
-     "localizedDescription": "Nowa zakładka „Wydarzenia”: transmisje sportowe i wydarzenia na żywo z programu TV – Trwa teraz (z paskiem postępu), Za chwilę / Dzisiaj, Jutro.\nTe same wydarzenia z kilku wariantów kanału (HD / FHD / 4K / zapasowe) są jedną kartą; OK włącza najlepsze źródło, przytrzymanie OK pozwala wybrać inne.\n„Przypomnij” dla nadchodzących wydarzeń: baner w rogu minutę przed startem i szybkie przełączenie na kanał.\nUstawienia z przeglądarki: słowa kluczowe, kategorie i filtr powtórek Centrum wydarzeń (zapisywane w kopii zapasowej).\nKanały na żywo: poprawka startu w odtwarzaczu Apple (z 2.4.1).",
+     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-2.6.0/WujaTV.ipa",
+     "size": 21030414,
+     "localizedDescription": "Wydarzenia: nowe źródło – rozkład transmisji sportowych na żywo (konkretne mecze i zawody: piłka nożna, koszykówka, siatkówka i inne) zamiast ogólnego programu TV; do każdego wydarzenia aplikacja dopasowuje kanały z listy po nazwie stacji.\nWydarzenia w kilku stacjach lub wariantach kanału są jedną kartą; połowy meczu są łączone; magazyny i powtórki można pomijać.\nGórna półka: poprawiony opis rozszerzenia i odpowiedź aplikacji zaraz po wyjściu na ekran główny.\nKanały na żywo: odległość startu dopasowana do długości odcinków kanału (koniec błędu „too close to live”).",
      "minOSVersion": "17.0"
     }
    ],
-   "version": "2.5.0",
+   "version": "2.6.0",
    "versionDate": "2026-11-30",
-   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-2.5.0/WujaTV.ipa",
-   "size": 20994886
+   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-2.6.0/WujaTV.ipa",
+   "size": 21030414
   }
  ]
 }
