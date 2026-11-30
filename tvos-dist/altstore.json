@@ -10,18 +10,18 @@
    "iconURL": "https://raw.githubusercontent.com/kowalioza/wujatv/main/tvos-dist/icon.png",
    "versions": [
     {
-     "version": "2.8.1",
+     "version": "2.8.2",
      "date": "2026-11-30",
-     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-2.8.1/WujaTV.ipa",
-     "size": 21036278,
-     "localizedDescription": "Kanały bez pełnych klatek kluczowych (np. Canal+ Sport 6 HD – zmierzone na próbce strumienia): odtwarzacz Apple startuje na nich liniowo od początku krótkiej listy, bez przeskoków i zmian tempa; gdy to nie ruszy w 5 s, aplikacja sama próbuje sposobu ze starszych wersji i zapamiętuje, który działa.\nStart kanałów H.264 nie czeka już dodatkowych 1,5 s na rozpoznanie obrazu.\nZapas dodawany po przerwach u dostawcy ma limit (tryb Minimalny: 8 s zamiast 30 s).\nŹródło, które nie przysyła danych przez 8 s, jest naprawdę zamieniane na zapasowe (poprzednio warunek nie działał).",
+     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-2.8.2/WujaTV.ipa",
+     "size": 21038365,
+     "localizedDescription": "Wykrywanie kanałów nadawanych przez dostawcę z uszkodzonym dźwiękiem (czas dźwięku przesunięty o kilkanaście minut względem obrazu – zmierzone na Canal+ Sport 6 HD): aplikacja od razu przełącza na zapasowe źródło, a gdy go nie ma, pokazuje obraz i komunikat zamiast czekać kilkanaście sekund.\nPoprawki z 2.8.1: start bez dodatkowego czekania, limit zapasu, zamiana źródła bez danych.",
      "minOSVersion": "17.0"
     }
    ],
-   "version": "2.8.1",
+   "version": "2.8.2",
    "versionDate": "2026-11-30",
-   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-2.8.1/WujaTV.ipa",
-   "size": 21036278
+   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-2.8.2/WujaTV.ipa",
+   "size": 21038365
   }
  ]
 }
