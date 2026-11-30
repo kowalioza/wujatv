@@ -124,6 +124,10 @@ final class PlayerModel: NSObject, ObservableObject {
     private var avWait: Date?
     private var avStatus = ""
     private var vlcOnly: Set<Int> = []
+    private var freezeCh: Int?
+    private var freezeCount = 0
+    private var picCount = 0
+    private var picAt = Date()
     @Published var engineName = ""
 
     override init() {
@@ -665,6 +669,26 @@ final class PlayerModel: NSObject, ObservableObject {
             if directFallback, let api = api, let ch = channel {
                 vlc.media = VLCMedia(url: api.liveURL(ch.id)); vlc.play(); openedAt = now
             } else { openVLC(back: min(max(target, 2), Hub.shared.bufferedSeconds)); pictureLogged = true }
+        }
+        // --- zamrożony obraz przy grającym dźwięku: czas idzie, a VLC nie wyświetla nowych klatek ---
+        if kind == .live, st == .playing, !paused, pictureLogged {
+            if freezeCh != channel?.id { freezeCh = channel?.id; freezeCount = 0; picCount = 0; picAt = now }
+            let shown = Int(vlc.media?.statistics.displayedPictures ?? 0)
+            if shown != picCount { picCount = shown; picAt = now }
+            else if picCount > 0, now.timeIntervalSince(picAt) > 4, now.timeIntervalSince(openedAt) > 8, now.timeIntervalSince(lastMove) < 1 {
+                freezeCount += 1; picAt = now; picCount = 0
+                let pref = Store.shared.settings.engine ?? "auto"
+                if freezeCount >= 2, pref != "vlc", HLS.shared.avCompatible == true, !directFallback, let id = channel?.id {
+                    dlog("odtwarzacz", "VLC: obraz znów zamrożony przy grającym dźwięku – przełączam ten kanał na odtwarzacz Apple")
+                    vlcOnly.remove(id); vlc.stop(); vlcOpened = false; useAV = true; openAV()
+                    return
+                } else if freezeCount <= 4 {
+                    dlog("odtwarzacz", "VLC: obraz zamrożony przy grającym dźwięku (klatki stoją od 4 s) – ponowne otwarcie obrazu")
+                    if directFallback, let api = api, let ch = channel { vlc.media = VLCMedia(url: api.liveURL(ch.id)); vlc.play(); openedAt = now }
+                    else { openVLC(back: min(max(target, 2), Hub.shared.bufferedSeconds)) }
+                    return
+                }
+            }
         }
         // --- zapas: dobieranie (wolniej) i nadrabianie (szybciej) ---
         let c = Hub.shared.cushion + 1.5

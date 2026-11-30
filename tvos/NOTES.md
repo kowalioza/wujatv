@@ -1,5 +1,6 @@
-Wersja 2.2.1.
+Wersja 2.2.2.
 
-- Ustawienia wyglądu napisów: wielkość, tło, kolor i położenie – na telewizorze (Ustawienia → Napisy) i w przeglądarce, z podglądem.
-- Filmy oznaczone przez dostawcę jako „PL” są traktowane jak z polskim dźwiękiem (napisy nie włączają się bez potrzeby).
-- Z wersji 2.2.0: Ustawienia jako zakładka z kołem zębatym, własne napisy z automatycznym dopasowaniem, samoczynne wznawianie przerwanego filmu, znaczki serwisów przy ocenach.
+- Ikona na ekranie głównym Apple TV: znak i napis WUJA TV wyśrodkowane.
+- Kanały na żywo: gdy w VLC obraz zamiera, a dźwięk gra, aplikacja sama otwiera obraz ponownie, a przy powtórce przełącza kanał na odtwarzacz Apple.
+- Ustawienia wyglądu napisów: wielkość, tło, kolor i położenie – na telewizorze i w przeglądarce.
+- Ustawienia jako zakładka z kołem zębatym, własne napisy z automatycznym dopasowaniem, samoczynne wznawianie przerwanego filmu, znaczki serwisów przy ocenach.
