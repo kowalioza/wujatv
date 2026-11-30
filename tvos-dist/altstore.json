@@ -10,18 +10,18 @@
    "iconURL": "https://raw.githubusercontent.com/kowalioza/wujatv/main/tvos-dist/icon.png",
    "versions": [
     {
-     "version": "1.2.1",
+     "version": "1.3.0",
      "date": "2026-11-30",
-     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-1.2.1/WujaTV.ipa",
-     "size": 25829525,
-     "localizedDescription": "Gdy dostawca wysyła porcję danych i od razu zamyka połączenie, aplikacja nie ponawia już połączeń w kółko: sprawdza limit połączeń konta (komunikat, gdy konto gra na innym urządzeniu) i odtwarza kanał z listy HLS dostawcy.\nKanały 4K (HEVC) od razu idą przez VLC, bez sekundy straty na próbę.\nOdtwarzacz Apple nie zaczyna już dwie minuty za nadawaniem, gdy serwer przyśle duży zapas.\nDokładniejszy raport (odpowiedź serwera, zgubione klatki, limit połączeń konta).",
+     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-1.3.0/WujaTV.ipa",
+     "size": 25842733,
+     "localizedDescription": "Naprawiona główna przyczyna kanałów ruszających po kilkunastu–30 sekundach: wewnętrzny serwer aplikacji po chwilowej utracie sieci przestawał obsługiwać odtwarzacz. Napisany od nowa.\nMniejsze opóźnienie: krótsze odcinki, start od razu przy nadawaniu, domyślny tryb „Minimalne”.\nUstawienia z przeglądarki: konta, ustawienia odtwarzania, kopia zapasowa i raport pod adresem z Ustawień (z kodem z telewizora).\nPlansza zastępcza dostawcy (kanał wyłączony u dostawcy) jest rozpoznawana i opisana komunikatem.\nVLC sam wznawia odtwarzanie, gdy je przerwie.\nSzybsze listy: na ekranie najwyżej 1500 pozycji naraz (reszta przez kategorie i wyszukiwanie).",
      "minOSVersion": "17.0"
     }
    ],
-   "version": "1.2.1",
+   "version": "1.3.0",
    "versionDate": "2026-11-30",
-   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-1.2.1/WujaTV.ipa",
-   "size": 25829525
+   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-1.3.0/WujaTV.ipa",
+   "size": 25842733
   }
  ]
 }
