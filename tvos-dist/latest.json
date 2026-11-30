@@ -1,10 +1,10 @@
 {
- "version": "2.4.0",
- "url": "https://github.com/kowalioza/wujatv/releases/download/tv-2.4.0/WujaTV.ipa",
- "sha256": "17221c253317c5b343aa3f2c9e013e671bed7a371695efce909e04a65448f699",
- "size": 20899767,
+ "version": "2.4.1",
+ "url": "https://github.com/kowalioza/wujatv/releases/download/tv-2.4.1/WujaTV.ipa",
+ "sha256": "9759e801bed379081208b7229effef2172f834bb47e3b324ec2bd40b855a454f",
+ "size": 20899888,
  "notes": [
-  "Dynamiczna górna półka na ekranie głównym Apple TV: „Oglądaj dalej” (filmy i odcinki z postępem) oraz ostatnio oglądane kanały – wybranie pozycji od razu ją odtwarza.",
-  "Oceny IMDb na okładkach w listach: usunięta pamięć starych, pustych wyników; wyszukiwanie po tytule oryginalnym także dla pozycji bez roku w nazwie."
+  "Kanały na żywo: cofnięta zmiana z 2.2.0, przez którą część kanałów (m.in. TVP Sport HD) była odrzucana przez odtwarzacz Apple i przechodziła na VLC.",
+  "Diagnostyka górnej półki w raporcie (czy rozszerzenie jest zainstalowane i czy system o nią pyta)."
  ]
 }
