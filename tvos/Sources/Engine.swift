@@ -554,7 +554,8 @@ final class LocalServer {
             let sem = DispatchSemaphore(value: 0)
             let box = TextBox()
             Task.detached {
-                box.text = await SubsService.shared.testLogin(key: o["key"] ?? "", user: o["user"] ?? "", pass: o["pass"] ?? "")
+                if let k = o["omdb"] { box.text = await MetaService.shared.testOmdb(k) }
+                else { box.text = await SubsService.shared.testLogin(key: o["key"] ?? "", user: o["user"] ?? "", pass: o["pass"] ?? "") }
                 sem.signal()
             }
             _ = sem.wait(timeout: .now() + 20)

@@ -52,6 +52,50 @@ actor MetaService {
         return try? JSONSerialization.jsonObject(with: d)
     }
 
+    private var omdbError: String?
+    private var lastOmdbKey = ""
+    private func keyChanged(_ k: String?) {
+        let n = MetaService.omdbClean(k ?? "")
+        if n != lastOmdbKey { lastOmdbKey = n; omdbError = nil; cache.removeAll() }
+    }
+
+    /// Klucz OMDb to 8 znaków (litery a–f i cyfry). Gdy ktoś wklei cały odnośnik z e-maila, wyciągamy z niego sam klucz.
+    static func omdbClean(_ raw: String) -> String {
+        var k = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let r = k.range(of: "apikey=", options: .caseInsensitive) { k = String(k[r.upperBound...]) }
+        if let r = k.range(of: "&") { k = String(k[..<r.lowerBound]) }
+        return k.filter { $0.isLetter || $0.isNumber }
+    }
+
+    /// Jedno zapytanie do OMDb. `error` = serwis odrzucił klucz albo limit; brak filmu to nie błąd.
+    private func omdb(_ k: String, _ title: String, _ year: Int?, _ series: Bool) async -> (rating: String?, error: String?) {
+        let q = title.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? title
+        var u = "https://www.omdbapi.com/?apikey=\(k)&t=\(q)&type=\(series ? "series" : "movie")"
+        if let y = year { u += "&y=\(y)" }
+        guard let url = URL(string: u), let (d, resp) = try? await session.data(from: url) else { return (nil, "brak połączenia z omdbapi.com") }
+        let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] ?? [:]
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        if code == 200, (o["Response"] as? String) == "True" {
+            let r = o["imdbRating"] as? String
+            return ((r == nil || r == "N/A") ? nil : r, nil)
+        }
+        let e = o["Error"] as? String ?? "HTTP \(code)"
+        if e.lowercased().contains("not found") { return (nil, nil) }
+        return (nil, e)
+    }
+
+    /// Sprawdzenie klucza z ustawień w przeglądarce.
+    func testOmdb(_ raw: String) async -> String {
+        let k = MetaService.omdbClean(raw)
+        if k.isEmpty { return "Brak klucza OMDb." }
+        let r = await omdb(k, "The Godfather", 1972, false)
+        if let e = r.error {
+            return "OMDb odmówił: \(e). Klucz po oczyszczeniu ma \(k.count) zn. (powinien mieć 8). Jeśli to „Invalid API key”, kliknij najpierw odnośnik aktywacyjny z e-maila od OMDb."
+        }
+        cache.removeAll(); omdbError = nil
+        return "Klucz działa (ocena testowa IMDb: \(r.rating ?? "?"))."
+    }
+
     // ograniczenie liczby równoczesnych zapytań (oceny na okładkach wczytują się przy przewijaniu)
     private var running = 0
     private var waiters: [CheckedContinuation<Void, Never>] = []
@@ -61,7 +105,8 @@ actor MetaService {
     /// Same oceny (do okładek na listach): z pamięci urządzenia albo z serwisów, najwyżej 4 zapytania naraz.
     func ratings(name: String, series: Bool, omdbKey: String?) async -> RatingCache.R? {
         let key = (series ? "s:" : "m:") + name
-        let want = !(omdbKey ?? "").isEmpty
+        keyChanged(omdbKey)
+        let want = !(omdbKey ?? "").isEmpty && omdbError == nil   // przy odrzuconym kluczu nie pytamy w kółko
         if let c = RatingCache.shared.get(key, wantImdb: want) { return c }
         await acquire()
         if Task.isCancelled { release(); return nil }
@@ -72,6 +117,7 @@ actor MetaService {
     }
 
     func get(name: String, series: Bool, omdbKey: String?) async -> ExtMeta {
+        keyChanged(omdbKey)
         let key = (series ? "s:" : "m:") + name
         if let c = cache[key] { return c }
         let m = await lookup(name: name, series: series, omdbKey: omdbKey, full: true)
@@ -129,12 +175,23 @@ actor MetaService {
                 }
             }
         }
-        if let k = omdbKey, !k.isEmpty {
-            var u = "https://www.omdbapi.com/?apikey=\(k)&t=\(q)&type=\(series ? "series" : "movie")"
-            if let y = year { u += "&y=\(y)" }
-            if let o = await json(u) as? [String: Any], let r = o["imdbRating"] as? String, r != "N/A" { m.imdb = r }
+        var omdbAnswered = false
+        let k = MetaService.omdbClean(omdbKey ?? "")
+        if !k.isEmpty, omdbError == nil {
+            // tytuł oryginalny (z Filmwebu) trafia w IMDb częściej niż nazwa od dostawcy
+            var names: [String] = []
+            for t in [m.original, title, m.title].compactMap({ $0 }) where !names.contains(t) { names.append(t) }
+            search: for t in names {
+                let years: [Int?] = year != nil ? [year, nil] : [nil]
+                for y in years {
+                    let r = await omdb(k, t, y, series)
+                    if r.error != nil { if omdbError != r.error { omdbError = r.error; dlog("opisy", "OMDb (oceny IMDb): \(r.error ?? "")") }; break search }
+                    omdbAnswered = true
+                    if let v = r.rating { m.imdb = v; break search }
+                }
+            }
         }
-        RatingCache.shared.put(key, RatingCache.R(fw: m.filmweb, imdb: m.imdb, at: Date().timeIntervalSince1970, hadKey: !(omdbKey ?? "").isEmpty))
+        RatingCache.shared.put(key, RatingCache.R(fw: m.filmweb, imdb: m.imdb, at: Date().timeIntervalSince1970, hadKey: omdbAnswered))
         if full { dlog("opisy", "„\(title)”\(year.map { " (\($0))" } ?? ""): Filmweb \(m.filmweb.map { String(format: "%.1f", $0) } ?? "brak"), IMDb \(m.imdb ?? "brak"), polski opis: \(m.plot != nil)") }
         return m
     }
