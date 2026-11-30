@@ -1,12 +1,9 @@
 {
- "version": "2.9.1",
- "url": "https://github.com/kowalioza/wujatv/releases/download/tv-2.9.1/WujaTV.ipa",
- "sha256": "70804e7d8171632eb397c08bc6c0eac4596cf89f60f2896c56b7ba8aa528c990",
- "size": 21062344,
+ "version": "2.9.2",
+ "url": "https://github.com/kowalioza/wujatv/releases/download/tv-2.9.2/WujaTV.ipa",
+ "sha256": "d55736d5539c7100d1d2161539b0ec4e4c33e52755dd0f9d7c0f3e79a9cdfaf2",
+ "size": 21062216,
  "notes": [
-  "Dostawcy nadający porcjami (przerwy 5–12 s między porcjami, jak na drugim koncie): aplikacja uczy się typowej przerwy dla konta i od razu startuje kanał z pasującym zapasem zamiast zacinać się przy 2 s.",
-  "Po ponownym połączeniu serwer potrafił wysłać jeszcze raz ostatnie kilkadziesiąt sekund – taka powtórka jest teraz wycinana (pilnowanie czasu obrazu), więc obraz nie cofa się i nie buforuje.",
-  "„Szybkie ponowne połączenie” wyłącza się dla całego konta, gdy u danego dostawcy nie pomaga.",
-  "Odtwarzacz Apple: lista startowa czeka, aż pierwsza porcja od serwera zostanie pocięta – koniec startu kilkanaście sekund za nadawaniem i przeskoku po 2 s."
+  "Szybszy start kanałów przy większym zapasie docelowym: odtwarzacz Apple nie czeka już kilku sekund, gdy serwer przysłał na początek mniej niż zapas docelowy; VLC rusza, gdy tylko pierwsza porcja zostanie odebrana."
  ]
 }
