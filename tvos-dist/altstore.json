@@ -10,18 +10,18 @@
    "iconURL": "https://raw.githubusercontent.com/kowalioza/wujatv/main/tvos-dist/icon.png",
    "versions": [
     {
-     "version": "2.7.0",
+     "version": "2.7.2",
      "date": "2026-11-30",
-     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-2.7.0/WujaTV.ipa",
-     "size": 21057766,
-     "localizedDescription": "Wydarzenia: terminarze lig (NBA, NHL, NFL, Euroliga, Liga Mistrzów, Liga Europy, Premier League, La Liga, Serie A, Bundesliga, Ligue 1) – widać całą kolejkę, także mecze bez polskiej transmisji, z wynikiem w trakcie spotkania.\nDo meczów dopasowywane są także kanały anglojęzyczne: kanały nazwane drużynami oraz stacje podane w terminarzu (np. ESPN, TNT, NBA TV); polska transmisja tego samego meczu trafia na tę samą kartę.",
+     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-2.7.2/WujaTV.ipa",
+     "size": 21064715,
+     "localizedDescription": "Kanały z obrazem z przeplotem (np. Canal+ Sport w 1080i) idą przez VLC z usuwaniem przeplotu – w odtwarzaczu Apple dawały sam dźwięk na czarnym ekranie albo obraz z „grzebieniem”.\nSzybszy i pewniejszy start w odtwarzaczu Apple: bez kilkunastosekundowego opóźnienia i przeskoku po starcie.\nŹródło, które nie przysyła danych przez 8 s, jest automatycznie zamieniane na zapasowe (albo pojawia się komunikat).\nDziennik zapisywany na urządzeniu, diagnostyka górnej półki i wydarzeń (z 2.7.1).",
      "minOSVersion": "17.0"
     }
    ],
-   "version": "2.7.0",
+   "version": "2.7.2",
    "versionDate": "2026-11-30",
-   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-2.7.0/WujaTV.ipa",
-   "size": 21057766
+   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-2.7.2/WujaTV.ipa",
+   "size": 21064715
   }
  ]
 }
