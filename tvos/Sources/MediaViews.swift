@@ -81,14 +81,14 @@ struct HomeView: View {
                 if !lib.newMovies.isEmpty {
                     Shelf(title: "Nowości – filmy") {
                         ForEach(lib.newMovies) { m in
-                            Button { movieOpen = m } label: { Poster(title: m.name, icon: m.icon, rating: m.rating, fav: store.isFav("vod", String(m.id))) }.buttonStyle(LiftStyle())
+                            Button { movieOpen = m } label: { Poster(title: m.name, icon: m.icon, rating: m.rating, kind: "m", fav: store.isFav("vod", String(m.id))) }.buttonStyle(LiftStyle())
                         }
                     }
                 }
                 if !lib.newSeries.isEmpty {
                     Shelf(title: "Nowości – seriale") {
                         ForEach(lib.newSeries) { s in
-                            Button { seriesOpen = s } label: { Poster(title: s.name, icon: s.icon, rating: s.rating, fav: store.isFav("series", String(s.id))) }.buttonStyle(LiftStyle())
+                            Button { seriesOpen = s } label: { Poster(title: s.name, icon: s.icon, rating: s.rating, kind: "s", fav: store.isFav("series", String(s.id))) }.buttonStyle(LiftStyle())
                         }
                     }
                 }
@@ -191,7 +191,7 @@ struct VodView: View {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 240, maximum: 280), spacing: 40)], spacing: 44) {
                         ForEach(shown) { m in
                             Button { open = m } label: {
-                                Poster(title: m.name, icon: m.icon, rating: m.rating, fav: store.isFav("vod", String(m.id)),
+                                Poster(title: m.name, icon: m.icon, rating: m.rating, kind: "m", fav: store.isFav("vod", String(m.id)),
                                        progress: progress("m\(m.id)"))
                             }
                             .buttonStyle(LiftStyle())
@@ -247,7 +247,7 @@ struct SeriesView: View {
                 ScrollView {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 240, maximum: 280), spacing: 40)], spacing: 44) {
                         ForEach(shown) { s in
-                            Button { open = s } label: { Poster(title: s.name, icon: s.icon, rating: s.rating, fav: store.isFav("series", String(s.id))) }
+                            Button { open = s } label: { Poster(title: s.name, icon: s.icon, rating: s.rating, kind: "s", fav: store.isFav("series", String(s.id))) }
                                 .buttonStyle(LiftStyle())
                                 .contextMenu { Button(store.isFav("series", String(s.id)) ? "Usuń z ulubionych" : "♥ Dodaj do ulubionych") { store.toggleFav("series", String(s.id)) } }
                         }
@@ -308,7 +308,7 @@ struct MovieDetail: View {
             if let b = info.backdrop { CachedImage(url: b, maxPixel: 1920, fill: true).opacity(0.4).ignoresSafeArea() }
             LinearGradient(colors: [W.canvasTop.opacity(0.2), W.canvasTop], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
             HStack(alignment: .bottom, spacing: 56) {
-                Poster(title: m.name, icon: m.icon, rating: m.rating, width: 300, chips: ext.chips(provider: m.rating))
+                Poster(title: m.name, icon: m.icon, rating: m.rating, kind: "m", width: 300, chips: ext.chips(provider: m.rating))
                 VStack(alignment: .leading, spacing: 18) {
                     RubyLabel(info.genre.isEmpty ? "Film" : "Film · " + info.genre)
                     Text(m.name).font(.system(size: 58, weight: .heavy)).lineLimit(2)
@@ -362,7 +362,7 @@ struct SeriesDetail: View {
             Backdrop()
             HStack(alignment: .top, spacing: 56) {
                 VStack(alignment: .leading, spacing: 24) {
-                    Poster(title: s.name, icon: s.icon, rating: s.rating, width: 300, chips: ext.chips(provider: s.rating))
+                    Poster(title: s.name, icon: s.icon, rating: s.rating, kind: "s", width: 300, chips: ext.chips(provider: s.rating))
                     Button { store.toggleFav("series", String(s.id)) } label: {
                         Label("Moja lista", systemImage: store.isFav("series", String(s.id)) ? "checkmark" : "plus")
                     }.buttonStyle(PillStyle())
@@ -459,12 +459,12 @@ struct FavsView: View {
                 }
                 if !movies.isEmpty {
                     Shelf(title: "Filmy") {
-                        ForEach(movies) { m in Button { movieOpen = m } label: { Poster(title: m.name, icon: m.icon, rating: m.rating, progress: store.progress("m\(m.id)")) }.buttonStyle(LiftStyle()) }
+                        ForEach(movies) { m in Button { movieOpen = m } label: { Poster(title: m.name, icon: m.icon, rating: m.rating, kind: "m", progress: store.progress("m\(m.id)")) }.buttonStyle(LiftStyle()) }
                     }
                 }
                 if !series.isEmpty {
                     Shelf(title: "Seriale") {
-                        ForEach(series) { s in Button { seriesOpen = s } label: { Poster(title: s.name, icon: s.icon, rating: s.rating) }.buttonStyle(LiftStyle()) }
+                        ForEach(series) { s in Button { seriesOpen = s } label: { Poster(title: s.name, icon: s.icon, rating: s.rating, kind: "s") }.buttonStyle(LiftStyle()) }
                     }
                 }
             }
@@ -503,8 +503,8 @@ struct SearchView: View {
                         }
                     }
                 }
-                if !movies.isEmpty { Shelf(title: "Filmy") { ForEach(movies) { m in Button { movieOpen = m } label: { Poster(title: m.name, icon: m.icon, rating: m.rating) }.buttonStyle(LiftStyle()) } } }
-                if !series.isEmpty { Shelf(title: "Seriale") { ForEach(series) { s in Button { seriesOpen = s } label: { Poster(title: s.name, icon: s.icon, rating: s.rating) }.buttonStyle(LiftStyle()) } } }
+                if !movies.isEmpty { Shelf(title: "Filmy") { ForEach(movies) { m in Button { movieOpen = m } label: { Poster(title: m.name, icon: m.icon, rating: m.rating, kind: "m") }.buttonStyle(LiftStyle()) } } }
+                if !series.isEmpty { Shelf(title: "Seriale") { ForEach(series) { s in Button { seriesOpen = s } label: { Poster(title: s.name, icon: s.icon, rating: s.rating, kind: "s") }.buttonStyle(LiftStyle()) } } }
             }
             .padding(.bottom, W.marginV)
         }

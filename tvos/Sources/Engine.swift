@@ -541,6 +541,24 @@ final class LocalServer {
             guard q("k") == code else { respond(c, 403, "text/plain; charset=utf-8", Data("Nieprawidłowy kod".utf8)); return }
             let d: Data = DispatchQueue.main.sync { MainActor.assumeIsolated { Library.shared.catsJSON() } }
             respond(c, 200, "application/json; charset=utf-8", d)
+        case "/api/ostest":
+            guard q("k") == code else { respond(c, 403, "text/plain; charset=utf-8", Data("Nieprawidłowy kod".utf8)); return }
+            var body = Data(acc[he.upperBound...])
+            let want = lines.first { $0.lowercased().hasPrefix("content-length:") }.flatMap { Int($0.split(separator: ":")[1].trimmingCharacters(in: .whitespaces)) } ?? 0
+            while body.count < want && want < 1 << 20 {
+                let n = recv(c, &buf, buf.count, 0)
+                if n <= 0 { break }
+                body.append(buf, count: n)
+            }
+            let o = (try? JSONSerialization.jsonObject(with: body)) as? [String: String] ?? [:]
+            let sem = DispatchSemaphore(value: 0)
+            let box = TextBox()
+            Task.detached {
+                box.text = await SubsService.shared.testLogin(key: o["key"] ?? "", user: o["user"] ?? "", pass: o["pass"] ?? "")
+                sem.signal()
+            }
+            _ = sem.wait(timeout: .now() + 20)
+            respond(c, 200, "text/plain; charset=utf-8", Data((box.text.isEmpty ? "Brak odpowiedzi serwisu w 20 s." : box.text).utf8))
         case "/api/config":
             guard q("k") == code else { respond(c, 403, "text/plain; charset=utf-8", Data("Nieprawidłowy kod – sprawdź go w Ustawieniach na telewizorze.".utf8)); return }
             if method == "POST" {
@@ -582,3 +600,5 @@ func localIPAddress() -> String? {
     }
     return addr
 }
+
+final class TextBox: @unchecked Sendable { var text = "" }

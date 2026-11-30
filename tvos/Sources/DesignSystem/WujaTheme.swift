@@ -263,6 +263,13 @@ struct Poster: View {
     var width: CGFloat = 240
     /// oceny z nazwą serwisu (ekran szczegółów); gdy puste – sama gwiazdka z oceną od dostawcy
     var chips: [(String, String)] = []
+    /// "m" = film, "s" = serial: okładka sama wczytuje oceny IMDb / Filmweb (z pamięci albo z serwisów)
+    var kind: String? = nil
+    @State private var loaded: [(String, String)] = []
+    init(title: String, icon: String?, rating: String? = nil, kind: String? = nil, fav: Bool = false, progress: Double = 0, width: CGFloat = 240, chips: [(String, String)] = []) {
+        self.title = title; self.icon = icon; self.rating = rating; self.kind = kind; self.fav = fav; self.progress = progress; self.width = width; self.chips = chips
+    }
+    private var shown: [(String, String)] { chips.isEmpty ? loaded : chips }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             ZStack(alignment: .bottom) {
@@ -277,13 +284,22 @@ struct Poster: View {
             .overlay(alignment: .topTrailing) {
                 HStack(spacing: 6) {
                     if fav { Image(systemName: "heart.fill").font(.system(size: 18)).foregroundStyle(W.accentRuby) }
-                    if chips.isEmpty, let r = rating, let v = Double(r), v > 0 { Badge("★ " + String(format: "%.1f", v)) }
+                    if shown.isEmpty, let r = rating, let v = Double(r), v > 0 { Badge("★ " + String(format: "%.1f", v)) }
                 }.padding(10)
             }
             .overlay(alignment: .bottomLeading) {
-                if !chips.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) { ForEach(chips, id: \.0) { c in RatingChip(source: c.0, value: c.1, compact: true) } }.padding(10)
+                if !shown.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) { ForEach(shown, id: \.0) { c in RatingChip(source: c.0, value: c.1, compact: true) } }.padding(10)
                 }
+            }
+            .task(id: title) {
+                guard let k = kind, chips.isEmpty else { return }
+                let omdb = Store.shared.settings.omdbKey
+                if let c = RatingCache.shared.get((k == "s" ? "s:" : "m:") + title, wantImdb: !omdb.isEmpty) { loaded = c.chips; return }
+                loaded = []
+                try? await Task.sleep(nanoseconds: 450_000_000)   // przy szybkim przewijaniu nie pytamy o okładki, które tylko mignęły
+                if Task.isCancelled { return }
+                if let r = await MetaService.shared.ratings(name: title, series: k == "s", omdbKey: omdb), !Task.isCancelled { loaded = r.chips }
             }
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(W.glassSpecularBorder, lineWidth: 1))

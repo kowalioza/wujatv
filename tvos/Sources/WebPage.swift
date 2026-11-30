@@ -31,9 +31,10 @@ small{color:#8a8e99}
 <div class="row"><div><label>Napisy – wielkość</label><select id="subSize"><option value="0">małe</option><option value="1">średnie</option><option value="2">duże</option><option value="3">bardzo duże</option></select></div><div><label>Napisy – tło</label><select id="subBg"><option value="0">bez tła (obrys)</option><option value="1">półprzezroczyste</option><option value="2">czarne</option></select></div></div>
 <div class="row"><div><label>Napisy – kolor</label><select id="subColor"><option value="0">białe</option><option value="1">żółte</option></select></div><div><label>Napisy – położenie</label><select id="subPos"><option value="0">nisko</option><option value="1">wyżej</option></select></div></div>
 <small>Napisy pobiera serwis OpenSubtitles.com. Załóż tam darmowe konto, a w profilu (API Consumers) utwórz klucz API. Bez klucza aplikacja używa tylko napisów wbudowanych w plik.</small>
-<div class="row"><div><label>OpenSubtitles – klucz API</label><input id="osKey"></div><div><label>OpenSubtitles – nazwa użytkownika (nie e-mail)</label><input id="osUser"></div></div>
-<div class="row"><div><label>OpenSubtitles – hasło</label><input id="osPass" type="password"></div><div><label>OMDb – klucz API (oceny IMDb, darmowy z omdbapi.com)</label><input id="omdbKey"></div></div>
-<small>Polskie opisy i oceny Filmweb nie wymagają klucza.</small></div>
+<div class="row"><div><label>OpenSubtitles – klucz API</label><input id="osKey" autocomplete="off"></div><div><label>OpenSubtitles – nazwa użytkownika (nie e-mail)</label><input id="osUser" autocomplete="off" autocapitalize="none" spellcheck="false"></div></div>
+<div class="row"><div><label>OpenSubtitles – hasło</label><input id="osPass" type="password" autocomplete="new-password"></div><div><label>OMDb – klucz API (oceny IMDb, darmowy z omdbapi.com)</label><input id="omdbKey"></div></div>
+<button onclick="ostest()">Sprawdź logowanie do OpenSubtitles</button> <span id="osres" style="font-size:14px"></span><br>
+<small>Polskie opisy i oceny Filmweb nie wymagają klucza. Ocena IMDb wymaga klucza OMDb (darmowy: 1000 zapytań dziennie; oceny są zapamiętywane na 14 dni).</small></div>
 <button onclick="save()">Zapisz na Apple TV</button>
 <h2>Kategorie</h2><div class="card">
 <div><button class="g" id="t_live" onclick="tab('live')">Live TV</button><button class="g" id="t_vod" onclick="tab('vod')">Filmy</button><button class="g" id="t_series" onclick="tab('series')">Seriale</button></div>
@@ -75,8 +76,9 @@ function bulk(show){const e=ed(),ids=[...sel];e.hidden=e.hidden.filter(x=>!ids.i
 function toTop(){const o=ordered();setOrder(o.filter(c=>sel.has(c.id)).concat(o.filter(c=>!sel.has(c.id))));drawCats()}
 function resetCats(){if(confirm('Przywrócić domyślne kategorie w tej sekcji?')){delete cfg.edits[ek()];drawCats()}}
 async function load(){try{const r=await fetch('/api/config?k='+$('k').value);if(!r.ok){msg(await r.text());return}cfg=await r.json();cfg.edits=cfg.edits||{};cfg.pins=cfg.pins||{};try{cats=await(await fetch('/api/cats?k='+$('k').value)).json()}catch(e){}$('app').style.display='';draw();tab(sec);msg('Wczytano',1)}catch(e){msg('Brak połączenia z Apple TV')}}
+async function ostest(){$('osres').textContent='Sprawdzam…';try{const r=await fetch('/api/ostest?k='+$('k').value,{method:'POST',body:JSON.stringify({key:$('osKey').value.trim(),user:$('osUser').value.trim(),pass:$('osPass').value})});$('osres').textContent=await r.text()}catch(e){$('osres').textContent='Brak połączenia z Apple TV'}}
 async function send(o){const r=await fetch('/api/config?k='+$('k').value,{method:'POST',body:JSON.stringify(o)});msg(await r.text(),r.ok);return r.ok}
-function save(){cfg.settings.latency=$('latency').value;cfg.settings.engine=$('engine').value;cfg.settings.autoAlt=$('autoAlt').checked;cfg.settings.deinterlace=$('deinterlace').checked;['osKey','osUser','osPass','omdbKey'].forEach(k=>cfg.settings[k]=$(k).value.trim());cfg.settings.autoSubs=$('autoSubs').checked;['subSize','subBg','subColor','subPos'].forEach(k=>cfg.settings[k]=parseInt($(k).value)||0);cfg.settings.extEpg=$('extEpg').checked;send(cfg)}
+function save(){cfg.settings.latency=$('latency').value;cfg.settings.engine=$('engine').value;cfg.settings.autoAlt=$('autoAlt').checked;cfg.settings.deinterlace=$('deinterlace').checked;['osKey','osUser','omdbKey'].forEach(k=>cfg.settings[k]=$(k).value.trim());cfg.settings.osPass=$('osPass').value;cfg.settings.autoSubs=$('autoSubs').checked;['subSize','subBg','subColor','subPos'].forEach(k=>cfg.settings[k]=parseInt($(k).value)||0);cfg.settings.extEpg=$('extEpg').checked;send(cfg)}
 function exp(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(cfg,null,1)],{type:'application/json'}));a.download='wuja-tv-kopia.json';a.click()}
 async function imp(i){try{const o=JSON.parse(await i.files[0].text());if(await send(o)){cfg=o;draw()}}catch(e){msg('To nie jest plik kopii WUJA TV')}}
 </script></html>

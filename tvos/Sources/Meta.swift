@@ -52,9 +52,36 @@ actor MetaService {
         return try? JSONSerialization.jsonObject(with: d)
     }
 
+    // ograniczenie liczby równoczesnych zapytań (oceny na okładkach wczytują się przy przewijaniu)
+    private var running = 0
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+    private func acquire() async { if running < 4 { running += 1; return }; await withCheckedContinuation { waiters.append($0) } }
+    private func release() { if waiters.isEmpty { running -= 1 } else { waiters.removeFirst().resume() } }
+
+    /// Same oceny (do okładek na listach): z pamięci urządzenia albo z serwisów, najwyżej 4 zapytania naraz.
+    func ratings(name: String, series: Bool, omdbKey: String?) async -> RatingCache.R? {
+        let key = (series ? "s:" : "m:") + name
+        let want = !(omdbKey ?? "").isEmpty
+        if let c = RatingCache.shared.get(key, wantImdb: want) { return c }
+        await acquire()
+        if Task.isCancelled { release(); return nil }
+        if let c = RatingCache.shared.get(key, wantImdb: want) { release(); return c }
+        _ = await lookup(name: name, series: series, omdbKey: omdbKey, full: false)
+        release()
+        return RatingCache.shared.get(key, wantImdb: want)
+    }
+
     func get(name: String, series: Bool, omdbKey: String?) async -> ExtMeta {
         let key = (series ? "s:" : "m:") + name
         if let c = cache[key] { return c }
+        let m = await lookup(name: name, series: series, omdbKey: omdbKey, full: true)
+        cache[key] = m
+        if cache.count > 400 { cache.removeAll() }
+        return m
+    }
+
+    private func lookup(name: String, series: Bool, omdbKey: String?, full: Bool) async -> ExtMeta {
+        let key = (series ? "s:" : "m:") + name
         let (title, year) = cleanTitle(name)
         var m = ExtMeta()
         let q = title.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? title
@@ -72,10 +99,14 @@ actor MetaService {
             }
             if pick == nil, year != nil, cand.count == 1 { pick = cand.first?["id"] as? Int }
             if let id = pick {
-                async let r = json("https://www.filmweb.pl/api/v1/film/\(id)/rating")
-                async let d = json("https://www.filmweb.pl/api/v1/film/\(id)/description")
-                if let rr = await r as? [String: Any] { m.filmweb = rr["rate"] as? Double; m.filmwebVotes = rr["count"] as? Int }
-                if let dd = await d as? [String: Any], let s = dd["synopsis"] as? String, !s.isEmpty { m.plot = s }
+                if full {
+                    async let r = json("https://www.filmweb.pl/api/v1/film/\(id)/rating")
+                    async let d = json("https://www.filmweb.pl/api/v1/film/\(id)/description")
+                    if let rr = await r as? [String: Any] { m.filmweb = rr["rate"] as? Double; m.filmwebVotes = rr["count"] as? Int }
+                    if let dd = await d as? [String: Any], let s = dd["synopsis"] as? String, !s.isEmpty { m.plot = s }
+                } else if let rr = await json("https://www.filmweb.pl/api/v1/film/\(id)/rating") as? [String: Any] {
+                    m.filmweb = rr["rate"] as? Double; m.filmwebVotes = rr["count"] as? Int
+                }
             }
         }
         if let k = omdbKey, !k.isEmpty {
@@ -83,10 +114,50 @@ actor MetaService {
             if let y = year { u += "&y=\(y)" }
             if let o = await json(u) as? [String: Any], let r = o["imdbRating"] as? String, r != "N/A" { m.imdb = r }
         }
-        cache[key] = m
-        if cache.count > 400 { cache.removeAll() }
-        dlog("opisy", "„\(title)”\(year.map { " (\($0))" } ?? ""): Filmweb \(m.filmweb.map { String(format: "%.1f", $0) } ?? "brak"), IMDb \(m.imdb ?? "brak"), polski opis: \(m.plot != nil)")
+        RatingCache.shared.put(key, RatingCache.R(fw: m.filmweb, imdb: m.imdb, at: Date().timeIntervalSince1970, hadKey: !(omdbKey ?? "").isEmpty))
+        if full { dlog("opisy", "„\(title)”\(year.map { " (\($0))" } ?? ""): Filmweb \(m.filmweb.map { String(format: "%.1f", $0) } ?? "brak"), IMDb \(m.imdb ?? "brak"), polski opis: \(m.plot != nil)") }
         return m
+    }
+}
+
+/// Oceny zapamiętane na urządzeniu (14 dni; brak oceny – 2 dni), żeby okładki nie pytały serwisów za każdym razem.
+final class RatingCache {
+    static let shared = RatingCache()
+    struct R: Codable {
+        var fw: Double?; var imdb: String?; var at: Double; var hadKey: Bool?
+        var chips: [(String, String)] {
+            var out: [(String, String)] = []
+            if let i = imdb { out.append(("IMDb", i.replacingOccurrences(of: ".", with: ","))) }
+            if let f = fw, f > 0 { out.append(("Filmweb", String(format: "%.1f", f).replacingOccurrences(of: ".", with: ","))) }
+            return out
+        }
+    }
+    private var d: [String: R] = [:]
+    private let lock = NSLock()
+    private var saveQueued = false
+    private var file: URL { FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("oceny.json") }
+    init() { if let x = try? Data(contentsOf: file), let v = try? JSONDecoder().decode([String: R].self, from: x) { d = v } }
+
+    func get(_ k: String, wantImdb: Bool) -> R? {
+        lock.lock(); defer { lock.unlock() }
+        guard let r = d[k] else { return nil }
+        let age = Date().timeIntervalSince1970 - r.at
+        if age > 14 * 86400 || (r.fw == nil && r.imdb == nil && age > 2 * 86400) { return nil }
+        if wantImdb && r.imdb == nil && r.hadKey != true { return nil }   // klucz OMDb wpisano później – pytamy jeszcze raz
+        return r
+    }
+    func put(_ k: String, _ r: R) {
+        lock.lock()
+        if d.count > 6000 { d.removeAll() }
+        d[k] = r
+        let queue = !saveQueued; saveQueued = true
+        lock.unlock()
+        if queue {
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 8) { [self] in
+                lock.lock(); let copy = d; saveQueued = false; lock.unlock()
+                if let x = try? JSONEncoder().encode(copy) { try? x.write(to: file) }
+            }
+        }
     }
 }
 
@@ -193,6 +264,32 @@ actor SubsService {
               let (srt, _) = try? await URLSession.shared.data(from: lu), srt.count > 50 else { return nil }
         dlog("napisy", "pobrano plik napisów (pozostało pobrań dziś: \(dl["remaining"] ?? "?"))")
         return srt
+    }
+
+    /// Próba logowania z ustawień w przeglądarce: zwraca odpowiedź serwisu słowami (bez hasła).
+    func testLogin(key: String, user: String, pass: String) async -> String {
+        guard !key.isEmpty else { return "Brak klucza API OpenSubtitles." }
+        guard !user.isEmpty else { return "Brak nazwy użytkownika." }
+        guard let u = URL(string: base + "/login") else { return "błąd adresu" }
+        var r = URLRequest(url: u)
+        r.httpMethod = "POST"; r.timeoutInterval = 15
+        r.setValue(key, forHTTPHeaderField: "Api-Key")
+        r.setValue("WujaTV v\(appVersion)", forHTTPHeaderField: "User-Agent")
+        r.setValue("application/json", forHTTPHeaderField: "Accept")
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.httpBody = try? JSONSerialization.data(withJSONObject: ["username": user, "password": pass])
+        guard let (d, resp) = try? await URLSession.shared.data(for: r) else { return "Brak połączenia Apple TV z api.opensubtitles.com." }
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any]
+        let seen = "Aplikacja wysłała: nazwa użytkownika \(user.count) zn., hasło \(pass.count) zn., klucz API \(key.count) zn."
+        if code == 200, let t = o?["token"] as? String {
+            token = t; tokenFor = user + "\n" + pass; loginFailed = ""
+            let ui = o?["user"] as? [String: Any] ?? [:]
+            dlog("napisy", "logowanie do OpenSubtitles udane")
+            return "Zalogowano. Dzienny limit pobrań: \(ui["allowed_downloads"] ?? "?"), poziom konta: \(ui["level"] ?? "?")."
+        }
+        dlog("napisy", "test logowania do OpenSubtitles: HTTP \(code) \(o?["message"] ?? "")")
+        return "Serwis odmówił: HTTP \(code) – \(o?["message"] ?? String(data: d.prefix(200), encoding: .utf8) ?? "brak treści"). \(seen)"
     }
 
     /// `next` = użytkownik prosi o inne napisy niż dotychczas dobrane.

@@ -1,6 +1,5 @@
-Wersja 2.2.2.
+Wersja 2.3.0.
 
-- Ikona na ekranie głównym Apple TV: znak i napis WUJA TV wyśrodkowane.
-- Kanały na żywo: gdy w VLC obraz zamiera, a dźwięk gra, aplikacja sama otwiera obraz ponownie, a przy powtórce przełącza kanał na odtwarzacz Apple.
-- Ustawienia wyglądu napisów: wielkość, tło, kolor i położenie – na telewizorze i w przeglądarce.
-- Ustawienia jako zakładka z kołem zębatym, własne napisy z automatycznym dopasowaniem, samoczynne wznawianie przerwanego filmu, znaczki serwisów przy ocenach.
+- Oceny IMDb i Filmweb ze znaczkiem serwisu także na okładkach w listach filmów i seriali (wczytywane przy przeglądaniu i zapamiętywane na 14 dni).
+- Ustawienia z przeglądarki: przycisk „Sprawdź logowanie do OpenSubtitles” pokazujący odpowiedź serwisu; pola konta nie są już wypełniane przez przeglądarkę, hasło nie jest przycinane.
+- Ikona na ekranie głównym wyśrodkowana, nadzór zamrożonego obrazu w VLC, ustawienia wyglądu napisów (z 2.2.x).
