@@ -18,6 +18,12 @@ jobs:
       - name: Narzędzia
         run: |
           brew install xcodegen
+          # nowszy Xcode = natywny Liquid Glass (.glassEffect); gdy brak SDK tvOS – próba pobrania, a w razie niepowodzenia powrót do domyślnego
+          if [ -d /Applications/Xcode_26.3.app ]; then
+            sudo xcode-select -s /Applications/Xcode_26.3.app
+            xcodebuild -showsdks | grep -qi "appletvos" || xcodebuild -downloadPlatform tvOS > platform.log 2>&1 || true
+            xcodebuild -showsdks | grep -qi "appletvos" || sudo xcode-select -s /Applications/Xcode_16.4.app
+          fi
           ls /Applications | grep -i xcode | tr "\n" " " | tee status.txt; echo >> status.txt
           xcodebuild -version | tee -a status.txt
           xcodebuild -showsdks | grep -i tvos | tee -a status.txt
