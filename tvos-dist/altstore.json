@@ -10,18 +10,18 @@
    "iconURL": "https://raw.githubusercontent.com/kowalioza/wujatv/main/tvos-dist/icon.png",
    "versions": [
     {
-     "version": "2.0.2",
+     "version": "2.1.0",
      "date": "2026-11-30",
-     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-2.0.2/WujaTV.ipa",
-     "size": 18179858,
-     "localizedDescription": "Filmy i Seriale: siatka plakatów mieści się w szerokości ekranu.\nUstawienia: da się po nich poruszać pilotem (szkło nie przechwytuje już focusa).",
+     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-2.1.0/WujaTV.ipa",
+     "size": 18269060,
+     "localizedDescription": "Polskie opisy filmów i seriali oraz ocena Filmweb; ocena IMDb po wpisaniu klucza OMDb.\nPolskie napisy automatycznie, gdy dźwięk nie jest po polsku: najpierw wbudowane w plik, potem OpenSubtitles (klucz i konto w ustawieniach z przeglądarki); przesuwanie napisów o 0,5 s.\nProgram TV: gdy dostawca go nie podaje, aplikacja bierze go z tego samego kanału w innej jakości albo z zewnętrznego źródła (epg.ovh).\nEdycja list: zaznaczanie wielu pozycji, „zaznacz wszystkie / odznacz”, działania zbiorcze – na telewizorze i w przeglądarce.\nSzybszy start kanału (zapasowe źródła liczone z gotowego indeksu zamiast przeszukiwania całej listy).",
      "minOSVersion": "17.0"
     }
    ],
-   "version": "2.0.2",
+   "version": "2.1.0",
    "versionDate": "2026-11-30",
-   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-2.0.2/WujaTV.ipa",
-   "size": 18179858
+   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-2.1.0/WujaTV.ipa",
+   "size": 18269060
   }
  ]
 }
