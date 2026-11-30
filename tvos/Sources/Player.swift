@@ -43,7 +43,14 @@ final class PlayerModel: NSObject, ObservableObject {
     @Published var title = ""
     @Published var notice = ""
     @Published var epg: [EpgItem] = []
-    @Published var alts: [Channel] = []
+    /// Zapasowe źródło: ten sam kanał w innej jakości na tym koncie (profile == nil) albo na innym koncie.
+    struct Alt: Identifiable { let ch: Channel; let profile: Profile?; var id: String { "\(profile?.id ?? ""):\(ch.id)" } }
+    @Published var alts: [Alt] = []
+    /// gdy gra źródło z innego konta: to konto i jego kanał (kanał na liście zostaje bez zmian)
+    private var srcProfile: Profile?
+    private var srcCh: Channel?
+    private var liveApi: Xtream? { (srcProfile ?? Store.shared.profile).map { Xtream(p: $0) } }
+    private func liveURL() -> URL? { guard let a = liveApi, let c = srcCh ?? channel else { return nil }; return a.liveURL(c.id) }
     @Published var paused = false
     private let stats = PlayerStats.shared
     private var stalled = false
@@ -72,7 +79,7 @@ final class PlayerModel: NSObject, ObservableObject {
     private var noDataHandled = false
     private var audioBadHandled = false
     private var lastAltSwitch = Date.distantPast
-    private var altTried: Set<Int> = []
+    private var altTried: Set<String> = []
     private var rateNow: Float = 1
     private var vodKey: String?
     private var vodResume: Double = 0
@@ -151,14 +158,18 @@ final class PlayerModel: NSObject, ObservableObject {
     }
 
     // MARK: TV na żywo
-    func playLive(_ ch: Channel, in list: [Channel]) {
-        guard let api = api else { return }
+    func playLive(_ ch: Channel, in list: [Channel], source: Alt? = nil) {
+        guard api != nil else { return }
+        srcProfile = source?.profile; srcCh = source?.profile != nil ? source?.ch : nil
         stopAll(keepKind: true)
         LocalServer.shared.ensureAlive()   // odtwarzacz pobiera obraz z lokalnego serwera – najpierw pewność, że odpowiada
         avReopens = 0; avBlackAt = nil
         kind = .live; channel = ch; self.list = list; title = ch.name
-        alts = MainActor.assumeIsolated { Library.shared.siblings(of: ch) }
-        if altTried.isEmpty || !altTried.contains(ch.id) { altTried = [ch.id] }
+        alts = MainActor.assumeIsolated {
+            Library.shared.siblings(of: ch).map { Alt(ch: $0, profile: nil) } + Library.shared.foreignSiblings(of: ch).map { Alt(ch: $1, profile: $0) }
+        }
+        if altTried.isEmpty || !(altTried.contains(":\(ch.id)") || srcProfile != nil) { altTried = [":\(ch.id)"] }
+        if let s = source { altTried.insert(s.id) }
         Store.shared.lastChannel[Store.shared.currentId ?? "-"] = ch.id
         Store.shared.touchChannel(ch.id)
         stalls = []; sessionAt = Date(); minuteAt = Date(); stallStart = nil; setStalled(false); epg = []
@@ -167,7 +178,9 @@ final class PlayerModel: NSObject, ObservableObject {
         gen = Hub.shared.reset()
         HLS.shared.reset(gen: gen)
         engineDecided = false; useAV = false; avOpened = false; engineName = ""
-        let src = LiveSource(url: api.liveURL(ch.id), name: ch.name, gen: gen)
+        guard let url = liveURL() else { return }
+        if let p = srcProfile, let c = srcCh { title = "\(ch.name) · konto „\(p.name)”"; dlog("odtwarzacz", "źródło z konta „\(p.name)”: „\(c.name)”") }
+        let src = LiveSource(url: url, name: (srcCh ?? ch).name, gen: gen)
         src.onFatal = { [weak self] why in self?.sourceFailed(why) }
         src.onChunky = { [weak self] in self?.chunky(ch) }
         src.onFile = { [weak self] in
@@ -235,7 +248,7 @@ final class PlayerModel: NSObject, ObservableObject {
     /// Serwer wysyła porcję i zamyka połączenie. Najczęściej: konto jest w użyciu na innym urządzeniu (limit połączeń).
     /// Sprawdzamy to u dostawcy; jeśli limit nie jest przekroczony, kanał odtwarzamy z listy HLS dostawcy (.m3u8).
     private func chunky(_ ch: Channel) {
-        guard kind == .live, channel?.id == ch.id, let api = api else { return }
+        guard kind == .live, channel?.id == ch.id, let api = liveApi else { return }
         source?.stop(); source = nil
         let g = gen
         Task { [weak self] in
@@ -255,10 +268,10 @@ final class PlayerModel: NSObject, ObservableObject {
 
     private var avDirect = false
     private func openAVDirect(_ ch: Channel) {
-        guard let api = api else { return }
+        guard let lu = liveURL() else { return }
         dropAV()
         directFallback = true; avDirect = true
-        let u = URL(string: api.liveURL(ch.id).absoluteString.replacingOccurrences(of: ".ts", with: ".m3u8"))!
+        let u = URL(string: lu.absoluteString.replacingOccurrences(of: ".ts", with: ".m3u8"))!
         dlog("odtwarzacz", "odtwarzam listę HLS dostawcy (.m3u8) odtwarzaczem Apple")
         let asset = AVURLAsset(url: u, options: ["AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": playerUserAgent]])
         let item = AVPlayerItem(asset: asset)
@@ -458,20 +471,20 @@ final class PlayerModel: NSObject, ObservableObject {
         let cand = alts.filter { !altTried.contains($0.id) }
         guard let n = cand.first ?? alts.first else { flash("Brak zapasowych źródeł tego kanału"); return }
         altTried.insert(n.id); lastAltSwitch = Date()
-        dlog("odtwarzacz", (auto ? "automatycznie: " : "") + "zapasowe źródło „\(n.name)” zamiast „\(ch.name)”")
-        flash((auto ? "Kanał się zacinał – " : "") + "przełączam na zapasowe źródło")
+        dlog("odtwarzacz", (auto ? "automatycznie: " : "") + "zapasowe źródło „\(n.ch.name)”\(n.profile.map { " (konto „\($0.name)”)" } ?? "") zamiast „\((srcCh ?? ch).name)”")
+        flash((auto ? "Kanał się zacinał – " : "") + "przełączam na zapasowe źródło" + (n.profile.map { " z konta „\($0.name)”" } ?? ""))
         let l = list
-        playLive(n, in: l)
+        if n.profile == nil { playLive(n.ch, in: l) } else { playLive(ch, in: l, source: n) }
     }
 
     /// Awaryjnie: VLC łączy się z serwerem dostawcy sam (bez naszego bufora). Jedno połączenie – nasze źródło jest zamykane.
     private func directPlay(_ why: String) {
-        guard let api = api, let ch = channel else { return }
+        guard let lu = liveURL() else { return }
         dlog("odtwarzacz", "\(why) – odtwarzam bezpośrednio z serwera dostawcy")
         directFallback = true
         source?.stop(); source = nil
         dropAV()
-        let m = VLCMedia(url: api.liveURL(ch.id))
+        let m = VLCMedia(url: lu)
         m.addOption(":network-caching=\(Int(max(3000, target * 1000)))")
         m.addOption(":http-user-agent=\(playerUserAgent)")
         m.addOption(":http-reconnect")
@@ -482,13 +495,13 @@ final class PlayerModel: NSObject, ObservableObject {
     private func sourceFailed(_ why: String) {
         guard kind == .live else { return }
         if Store.shared.settings.autoAlt, alts.contains(where: { !altTried.contains($0.id) }) { switchAlt(auto: true); return }
-        if !directFallback, let api = api, let ch = channel {
+        if !directFallback, let lu = liveURL() {
             // ostatnia próba: odtwarzanie bezpośrednio przez VLC (np. serwer wymaga HLS)
             directFallback = true
             dlog("odtwarzacz", "źródło nie odpowiada (\(why)) – próbuję odtworzyć bezpośrednio (HLS)")
             source?.stop(); source = nil
             dropAV()
-            let u = URL(string: api.liveURL(ch.id).absoluteString.replacingOccurrences(of: ".ts", with: ".m3u8"))!
+            let u = URL(string: lu.absoluteString.replacingOccurrences(of: ".ts", with: ".m3u8"))!
             let m = VLCMedia(url: u)
             m.addOption(":network-caching=\(Int(target * 1000))")
             vlc.media = m; vlc.play(); vlcOpened = true
@@ -725,7 +738,11 @@ final class PlayerModel: NSObject, ObservableObject {
                     engineDecided = true
                     stats.codec = HLS.shared.codecName + (il == true ? " · przeplot" : "")
                     // Obraz z przeplotem zostaje w odtwarzaczu Apple (sprzętowe dekodowanie), ale bez zmian tempa – patrz tickAV.
-                    useAV = pref == "apple" || (pref != "vlc" && compat == true && !vlcOnly.contains(channel?.id ?? -1))
+                    // Strumień bez pełnych klatek kluczowych (IDR): odtwarzacz Apple gra na nim sam dźwięk na czarnym ekranie
+                    // (potwierdzone w raportach na kilku kanałach obu kont) – taki kanał idzie od razu przez VLC.
+                    let noIdr = HLS.shared.noIDR == true
+                    if noIdr && pref == "auto" { dlog("odtwarzacz", "strumień bez klatek IDR – używam VLC (odtwarzacz Apple nie pokazuje na nim obrazu)") }
+                    useAV = pref == "apple" || (pref != "vlc" && compat == true && !noIdr && !vlcOnly.contains((srcCh ?? channel)?.id ?? -1))
                     dlog("odtwarzacz", "\(HLS.shared.describe) – używam: \(useAV ? "odtwarzacz Apple" : "VLC") (ustawienie: \(pref))")
                     if useAV {
                         if HLS.shared.noIDR == true {
@@ -807,8 +824,8 @@ final class PlayerModel: NSObject, ObservableObject {
         if (st == .error || st == .ended || st == .stopped), pictureLogged, now.timeIntervalSince(vlcReopenAt) > 3, now.timeIntervalSince(openedAt) > 3 {
             vlcReopenAt = now
             dlog("odtwarzacz", "VLC przerwał odtwarzanie (\(stateName(st))) – ponowne otwarcie")
-            if directFallback, let api = api, let ch = channel {
-                vlc.media = VLCMedia(url: api.liveURL(ch.id)); vlc.play(); openedAt = now
+            if directFallback, let lu = liveURL() {
+                vlc.media = VLCMedia(url: lu); vlc.play(); openedAt = now
             } else { openVLC(back: min(max(target, 2), Hub.shared.bufferedSeconds)); pictureLogged = true }
         }
         // --- zamrożony obraz przy grającym dźwięku: czas idzie, a VLC nie wyświetla nowych klatek ---
@@ -819,13 +836,13 @@ final class PlayerModel: NSObject, ObservableObject {
             else if picCount > 0, now.timeIntervalSince(picAt) > 4, now.timeIntervalSince(openedAt) > 8, now.timeIntervalSince(lastMove) < 1 {
                 freezeCount += 1; picAt = now; picCount = 0
                 let pref = Store.shared.settings.engine ?? "auto"
-                if freezeCount >= 2, pref != "vlc", HLS.shared.avCompatible == true, !directFallback, let id = channel?.id {
+                if freezeCount >= 2, pref != "vlc", HLS.shared.avCompatible == true, HLS.shared.noIDR != true, !directFallback, let id = channel?.id {
                     dlog("odtwarzacz", "VLC: obraz znów zamrożony przy grającym dźwięku – przełączam ten kanał na odtwarzacz Apple")
                     vlcOnly.remove(id); vlc.stop(); vlcOpened = false; useAV = true; openAV()
                     return
                 } else if freezeCount <= 4 {
                     dlog("odtwarzacz", "VLC: obraz zamrożony przy grającym dźwięku (klatki stoją od 4 s) – ponowne otwarcie obrazu")
-                    if directFallback, let api = api, let ch = channel { vlc.media = VLCMedia(url: api.liveURL(ch.id)); vlc.play(); openedAt = now }
+                    if directFallback, let lu = liveURL() { vlc.media = VLCMedia(url: lu); vlc.play(); openedAt = now }
                     else { openVLC(back: min(max(target, 2), Hub.shared.bufferedSeconds)) }
                     return
                 }

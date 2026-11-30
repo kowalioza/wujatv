@@ -37,6 +37,35 @@ final class Library: ObservableObject {
         }
         return looseIndex[k.replacingOccurrences(of: " ", with: "")] ?? []
     }
+    /// Kanały pozostałych kont (klucz nazwy → kanały) – zapasowe źródła z innego konta.
+    private var foreign: [(profile: Profile, index: [String: [Channel]])] = []
+    private var foreignLoading = false
+    func foreignSiblings(of ch: Channel) -> [(Profile, Channel)] {
+        guard let k = altKeyOf[ch.id], !k.isEmpty else { return [] }
+        var out: [(Profile, Channel)] = []
+        for f in foreign {
+            let l = (f.index[k] ?? []).sorted { EventRules.quality($0.name) > EventRules.quality($1.name) }.prefix(3)
+            for c in l { out.append((f.profile, c)) }
+        }
+        return out
+    }
+    func loadForeign() async {
+        guard !foreignLoading else { return }
+        foreignLoading = true; defer { foreignLoading = false }
+        let cur = Store.shared.currentId
+        let others = Store.shared.profiles.filter { $0.id != cur }
+        foreign.removeAll { f in !others.contains(f.profile) }
+        for p in others where !foreign.contains(where: { $0.profile == p }) {
+            guard let list = try? await Xtream(p: p).liveStreams(), !list.isEmpty else { dlog("biblioteka", "konto „\(p.name)” (zapasowe źródła): nie udało się wczytać kanałów"); continue }
+            let idx = await Task.detached(priority: .utility) { () -> [String: [Channel]] in
+                var d: [String: [Channel]] = [:]
+                for c in list { let k = altKey(c.name); if !k.isEmpty { d[k, default: []].append(c) } }
+                return d
+            }.value
+            foreign.append((p, idx))
+            dlog("biblioteka", "konto „\(p.name)” jako zapasowe źródła: \(list.count) kanałów")
+        }
+    }
     func siblings(of ch: Channel) -> [Channel] {
         guard let k = altKeyOf[ch.id], !k.isEmpty else { return [] }
         return (altIndex[k] ?? []).filter { $0.id != ch.id }
@@ -79,6 +108,7 @@ final class Library: ObservableObject {
                 return (idx, keys)
             }.value
             altIndex = ai; altKeyOf = ak
+            Task { await self.loadForeign() }
             vodCats = (try? await vc) ?? []
             let m = (try? await mv) ?? []
             let (mg, mid, mnew) = await Task.detached(priority: .utility) {

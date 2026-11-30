@@ -146,7 +146,9 @@ final class EventsModel: ObservableObject {
             if found.isEmpty { found = lib.channelsLoose(k) }
             found = found.filter(visible)
             let pl = found.filter(polish)
-            let out = (pl.isEmpty ? found : pl).sorted { EventRules.quality($0.name) > EventRules.quality($1.name) }
+            // najpierw polskie warianty stacji (od najlepszej jakości), potem do 4 pozostałych – do wyboru na karcie
+            let byQ: (Channel, Channel) -> Bool = { EventRules.quality($0.name) > EventRules.quality($1.name) }
+            let out = pl.sorted(by: byQ) + found.filter { !pl.contains($0) }.sorted(by: byQ).prefix(4)
             stationCache[station] = out
             return out
         }
@@ -205,8 +207,8 @@ final class EventsModel: ObservableObject {
                         if h && a { both.append(c) }
                         else if (h || a), !f.leagueKey.isEmpty, cat.contains(f.leagueKey) || n.contains(f.leagueKey) { one.append(c) }
                     }
-                    let l = both + one.prefix(6)
-                    if !l.isEmpty { out[f.id] = Array(l.prefix(12)) }
+                    let l = both + one.prefix(10)
+                    if !l.isEmpty { out[f.id] = Array(l.prefix(24)) }
                 }
                 return out
             }.value
@@ -229,7 +231,7 @@ final class EventsModel: ObservableObject {
                 for b in f.networks {
                     let k = altKey(b)
                     if k.isEmpty { continue }
-                    let found = lib.channels(forAltKey: k).filter { visible($0) && isEnglish($0) }.sorted { EventRules.quality($0.name) > EventRules.quality($1.name) }.prefix(3)
+                    let found = lib.channels(forAltKey: k).filter { visible($0) && isEnglish($0) }.sorted { EventRules.quality($0.name) > EventRules.quality($1.name) }.prefix(5)
                     if !found.isEmpty { net = true; if !stations.contains(b) { stations.append(b) } }
                     for c in found where !chans.contains(c) { chans.append(c) }
                 }
@@ -388,6 +390,7 @@ final class EventsModel: ObservableObject {
 struct EventsView: View {
     @ObservedObject var m = EventsModel.shared
     @ObservedObject var lib = Library.shared
+    @State private var pick: LiveEvent?
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 30)) { ctx in
@@ -418,13 +421,20 @@ struct EventsView: View {
             }
         }
         .task(id: lib.channels.count) { await m.refresh() }
+        // wybór kanału, z którego oglądać wydarzenie (pierwszy na liście = najlepsze dopasowanie)
+        .confirmationDialog(pick?.title ?? "", isPresented: Binding(get: { pick != nil }, set: { if !$0 { pick = nil } }), titleVisibility: .visible) {
+            if let e = pick {
+                ForEach(e.channels.prefix(14)) { ch in Button(ch.name) { m.play(e, ch) } }
+                Button("Anuluj", role: .cancel) {}
+            }
+        }
     }
 
-    /// Trwające: OK = od razu najlepsze źródło. Nadchodzące: OK = przypomnienie. Przytrzymanie OK = wybór źródła.
+    /// Trwające: OK = wybór kanału (gdy jest ich kilka). Nadchodzące: OK = przypomnienie. Przytrzymanie OK = wybór źródła.
     private func card(_ e: LiveEvent, now: Date, live: Bool) -> some View {
         Button {
             if e.channels.isEmpty { return }
-            if live { m.play(e) } else { m.toggleReminder(e) }
+            if live { if e.channels.count > 1 { pick = e } else { m.play(e) } } else { m.toggleReminder(e) }
         } label: {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
@@ -452,7 +462,7 @@ struct EventsView: View {
         }
         .buttonStyle(CardStyle(radius: 22, padH: 22, padV: 20, scale: 1.05))
         .contextMenu {
-            ForEach(e.channels.prefix(8)) { ch in Button(ch.name) { m.play(e, ch) } }
+            ForEach(e.channels.prefix(14)) { ch in Button(ch.name) { m.play(e, ch) } }
             if !live { Button(m.reminders[e.id] != nil ? "Usuń przypomnienie" : "Przypomnij") { m.toggleReminder(e) } }
         }
     }
