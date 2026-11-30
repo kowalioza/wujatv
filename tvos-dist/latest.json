@@ -1,10 +1,11 @@
 {
- "version": "3.0.1",
- "url": "https://github.com/kowalioza/wujatv/releases/download/tv-3.0.1/WujaTV.ipa",
- "sha256": "5253c822bc6de13cb4823bab36041ba68c47c04faed66ed8124d562c5e22c820",
- "size": 19844857,
+ "version": "3.0.2",
+ "url": "https://github.com/kowalioza/wujatv/releases/download/tv-3.0.2/WujaTV.ipa",
+ "sha256": "efda22c3b60190d611ed17eef398c425529b2a8daab147882e58b8ad7d9d6a9b",
+ "size": 19851143,
  "notes": [
-  "Ustawienia z przeglądarki w nowej szacie BynioTV: logo w nagłówku, złoty akcent, szklane karty, przyciski jak w aplikacji.",
-  "BynioTV: nowa nazwa, logo i kolorystyka; jednolite loga kanałów dla wszystkich kont (z 3.0.0)."
+  "Loga kanałów: gdy kanału nie ma w zbiorze, aplikacja bierze logo stacji-matki i dopisuje resztę nazwy (np. logo Polsat Sport z podpisem „PREMIUM 6 PPV”) zamiast zniekształconego obrazka od dostawcy.",
+  "Loga od dostawcy: białe i jednolite tła są usuwane, ciemne jednobarwne loga rysowane na biało – wszystko na tym samym ciemnym kafelku.",
+  "Lepsze dopasowanie nazw: „TVP 1” = tvp1, „TVN 24” = tvn24, „Sky Sport News” = Sky Sports News."
  ]
 }
