@@ -10,6 +10,8 @@ struct LiveEvent: Identifiable, Hashable {
     let badge: String
     /// nazwy stacji podane przez rozkład transmisji (także tych, których nie ma na liście kanałów konta)
     var stations: [String] = []
+    /// stan z terminarza (np. wynik w trakcie meczu)
+    var detail = ""
 }
 
 struct EventReminder: Codable, Hashable { var id: String; var title: String; var start: Double; var chId: Int; var chName: String }
@@ -117,8 +119,10 @@ final class EventsModel: ObservableObject {
         if !force, schedAt.timeIntervalSinceNow > -300, schedFor == store.currentId { return }
         loading = true
         let t0 = Date()
+        async let fxTask = SportFixtures.load()
         let rows = await SportSchedule.load()
-        if rows.isEmpty {
+        let fixtures = await fxTask
+        if rows.isEmpty && fixtures.isEmpty {
             loading = false
             dlog("wydarzenia", "rozkład transmisji niedostępny – korzystam z programu TV kanałów sportowych")
             await refreshFromEpg(force: force)
@@ -168,6 +172,76 @@ final class EventsModel: ObservableObject {
                 merged[id] = LiveEvent(id: id, title: r.title, start: r.start, end: r.end, channels: chans, badge: badge, stations: [r.station])
                 order.append(id)
             }
+        }
+        // --- terminarze lig (cała kolejka, także mecze bez polskiej transmisji) + kanały anglojęzyczne ---
+        let english = #"(^|[^a-z])(us|usa|uk|en|eng|ca|can|au)([^a-z]|$)"#
+        func isEnglish(_ c: Channel) -> Bool {
+            c.name.range(of: english, options: [.regularExpression, .caseInsensitive]) != nil
+                || (catName[c.catId] ?? "").range(of: english, options: [.regularExpression, .caseInsensitive]) != nil
+        }
+        var byName = 0, byNet = 0, joined = 0
+        if !fixtures.isEmpty {
+            let live = fixtures.filter { $0.end > now && $0.state != "post" }
+            // nazwy kanałów (sprowadzone do małych liter bez znaków diakrytycznych) przeszukujemy poza głównym wątkiem
+            let all = lib.channels.filter(visible)
+            let cats = catName
+            let hits: [String: [Channel]] = await Task.detached(priority: .userInitiated) {
+                let catN = cats.mapValues { SportFixtures.norm($0) }
+                let names = all.map { ($0, SportFixtures.norm($0.name), catN[$0.catId] ?? "") }
+                // indeks słów z nazw kanałów – dla każdego meczu sprawdzamy tylko kanały zawierające słowo z nazwy drużyny
+                var index: [String: [Int]] = [:]
+                for (i, x) in names.enumerated() {
+                    for w in Set(x.1.split(whereSeparator: { !($0.isLetter || $0.isNumber) }).map(String.init)) where w.count >= 4 { index[w, default: []].append(i) }
+                }
+                func anchor(_ k: String) -> String { k.split(separator: " ").map(String.init).max { $0.count < $1.count } ?? k }
+                var out: [String: [Channel]] = [:]
+                for f in live {
+                    var both: [Channel] = [], one: [Channel] = []
+                    var cand = Set<Int>()
+                    for k in f.homeKeys + f.awayKeys { for i in index[anchor(k)] ?? [] { cand.insert(i) } }
+                    for i in cand.sorted() {
+                        let (c, n, cat) = names[i]
+                        let h = f.homeKeys.contains { n.contains($0) }, a = f.awayKeys.contains { n.contains($0) }
+                        if h && a { both.append(c) }
+                        else if (h || a), !f.leagueKey.isEmpty, cat.contains(f.leagueKey) || n.contains(f.leagueKey) { one.append(c) }
+                    }
+                    let l = both + one.prefix(6)
+                    if !l.isEmpty { out[f.id] = Array(l.prefix(12)) }
+                }
+                return out
+            }.value
+            for f in live {
+                var chans: [Channel] = []
+                var stations: [String] = []
+                // 1) polska transmisja tego samego meczu z rozkładu
+                if let k = order.first(where: { id in
+                    guard let e = merged[id], abs(e.start.timeIntervalSince(f.start)) <= 3600 else { return false }
+                    let t = SportFixtures.norm(e.title)
+                    return SportFixtures.loose(f.homeKeys).contains { t.contains($0) } && SportFixtures.loose(f.awayKeys).contains { t.contains($0) }
+                }), let e = merged[k] {
+                    chans = e.channels; stations = e.stations
+                    merged[k] = nil; order.removeAll { $0 == k }; joined += 1
+                }
+                // 2) kanały nazwane drużynami (kanały meczowe / ligowe)
+                if let h = hits[f.id] { byName += 1; for c in h where !chans.contains(c) { chans.append(c) } }
+                // 3) stacje podane w terminarzu (ESPN, TNT, NBA TV…) – kanały anglojęzyczne o tej nazwie
+                var net = false
+                for b in f.networks {
+                    let k = altKey(b)
+                    if k.isEmpty { continue }
+                    let found = lib.channels(forAltKey: k).filter { visible($0) && isEnglish($0) }.sorted { EventRules.quality($0.name) > EventRules.quality($1.name) }.prefix(3)
+                    if !found.isEmpty { net = true; if !stations.contains(b) { stations.append(b) } }
+                    for c in found where !chans.contains(c) { chans.append(c) }
+                }
+                if net { byNet += 1 }
+                if stations.isEmpty { stations = f.networks }
+                var badge = f.league
+                let ft = fold(f.title)
+                if prio?.firstMatch(in: ft, range: NSRange(location: 0, length: (ft as NSString).length)) != nil { badge = "★ " + badge }
+                merged[f.id] = LiveEvent(id: f.id, title: f.title, start: f.start, end: f.end, channels: chans, badge: badge, stations: stations, detail: f.detail)
+                order.append(f.id)
+            }
+            dlog("wydarzenia", "terminarze lig: meczów \(live.count), połączone z polską transmisją \(joined), z kanałem nazwanym drużynami \(byName), ze stacją z terminarza \(byNet)")
         }
         events = order.compactMap { merged[$0] }.sorted { a, b in
             if a.start != b.start { return a.start < b.start }
@@ -356,14 +430,14 @@ struct EventsView: View {
                     if live { Circle().fill(W.accentRuby).frame(width: 12, height: 12) }
                 }
                 Text(e.title).font(.system(size: 27, weight: .bold)).lineLimit(2).multilineTextAlignment(.leading).frame(maxWidth: .infinity, minHeight: 68, alignment: .topLeading)
-                Text("\(hm(e.start)) – \(hm(e.end))").font(.system(size: 22, weight: .medium)).monospacedDigit()
+                Text(e.detail.isEmpty ? "\(hm(e.start)) – \(hm(e.end))" : "\(hm(e.start)) · \(e.detail)").font(.system(size: 22, weight: .medium)).monospacedDigit().lineLimit(1)
                 HStack(spacing: 10) {
                     if let ch = e.channels.first {
                         if let i = ch.icon, !i.isEmpty { CachedImage(url: i, maxPixel: 120, fill: false).frame(width: 44, height: 32) }
                         Text(e.channels.count > 1 ? "\(ch.name) · \(e.channels.count) źródła" : ch.name).font(.system(size: 19)).lineLimit(1)
                     } else {
                         Image(systemName: "tv.slash").font(.system(size: 18))
-                        Text("\(e.stations.joined(separator: ", ")) – brak na liście kanałów").font(.system(size: 19)).lineLimit(1)
+                        Text(e.stations.isEmpty ? "brak transmisji na liście kanałów" : "\(e.stations.prefix(3).joined(separator: ", ")) – brak na liście kanałów").font(.system(size: 19)).lineLimit(1)
                     }
                 }
                 if live { ThinProgress(value: now.timeIntervalSince(e.start) / max(1, e.end.timeIntervalSince(e.start))).frame(height: 6) }
@@ -500,5 +574,98 @@ enum SportSchedule {
                        ("siatkowka", "Siatkówka"), ("plusliga", "Siatkówka"), ("pilka reczna", "Piłka ręczna"), ("tenis", "Tenis"), ("hokej", "Hokej"), ("nhl", "Hokej"),
                        ("formula 1", "Formuła 1"), ("zuzel", "Żużel"), ("skoki", "Skoki narciarskie"), ("ufc", "MMA"), ("ksw", "MMA"), ("boks", "Boks"), ("snooker", "Snooker")] where f.contains(k) { return v }
         return "Sport"
+    }
+}
+
+// MARK: - Terminarze lig
+
+/// Terminarze i stan meczów z publicznego serwisu wyników ESPN (bez klucza; to nieoficjalnie udostępniany adres).
+/// Dają całą kolejkę – także mecze, których nie pokazuje polska telewizja – oraz wynik w trakcie spotkania.
+enum SportFixtures {
+    struct Fixture: Sendable {
+        let id: String; let league: String; let leagueKey: String; let title: String
+        let homeKeys: [String]; let awayKeys: [String]
+        let start: Date; let end: Date; let state: String; let detail: String; let networks: [String]
+    }
+    /// (ścieżka, nazwa na plakietce, słowo ligi w nazwach kanałów, długość w godzinach, liga z USA – mecze po północy naszego czasu)
+    static let leagues: [(String, String, String, Double, Bool)] = [
+        ("basketball/nba", "NBA", "nba", 2.5, true), ("basketball/euroleague", "Euroliga", "euroleague", 2.2, false),
+        ("hockey/nhl", "NHL", "nhl", 2.8, true), ("football/nfl", "NFL", "nfl", 3.4, true),
+        ("soccer/uefa.champions", "Liga Mistrzów", "champions", 2.1, false), ("soccer/uefa.europa", "Liga Europy", "europa", 2.1, false),
+        ("soccer/eng.1", "Premier League", "premier", 2.1, false), ("soccer/esp.1", "La Liga", "laliga", 2.1, false),
+        ("soccer/ita.1", "Serie A", "serie a", 2.1, false), ("soccer/ger.1", "Bundesliga", "bundesliga", 2.1, false), ("soccer/fra.1", "Ligue 1", "ligue 1", 2.1, false)
+    ]
+    private static var cache: (at: Date, rows: [Fixture])?
+    private static let lock = NSLock()
+    private static func cached() -> (at: Date, rows: [Fixture])? { lock.lock(); defer { lock.unlock() }; return cache }
+    private static func store(_ r: [Fixture]) { lock.lock(); cache = (Date(), r); lock.unlock() }
+
+    /// Do łączenia z polskim rozkładem (inne pisownie: „Bayern Monachium” / „Bayern Munich”): także pierwszy człon nazwy,
+    /// o ile nie jest wspólny dla kilku klubów.
+    static func loose(_ keys: [String]) -> [String] {
+        let common: Set<String> = ["real", "atletico", "athletic", "sporting", "racing", "borussia", "manchester", "olympique", "union", "stade", "eintracht", "sheffield", "deportivo"]
+        var out = keys
+        for k in keys { if let w = k.split(separator: " ").first.map(String.init), w.count >= 5, !common.contains(w), !out.contains(w) { out.append(w) } }
+        return out
+    }
+
+    static func norm(_ s: String) -> String { fold(s).lowercased().replacingOccurrences(of: "ł", with: "l") }
+
+    static func load() async -> [Fixture] {
+        if let c = cached(), Date().timeIntervalSince(c.at) < 240 { return c.rows }
+        let df = DateFormatter(); df.dateFormat = "yyyyMMdd"; df.timeZone = TimeZone(identifier: "Europe/Warsaw")
+        let now = Date()
+        var jobs: [(Int, String)] = []
+        for (i, l) in leagues.enumerated() {
+            for d in (l.4 ? [-1, 0, 1] : [0, 1]) { jobs.append((i, df.string(from: now.addingTimeInterval(Double(d) * 86400)))) }
+        }
+        let rows: [Fixture] = await withTaskGroup(of: [Fixture].self, returning: [Fixture].self) { tg in
+            var out: [Fixture] = []
+            var idx = 0, running = 0
+            while idx < jobs.count || running > 0 {
+                while running < 6, idx < jobs.count { let j = jobs[idx]; idx += 1; running += 1; tg.addTask { await day(j.0, j.1) } }
+                guard let r = await tg.next() else { break }
+                running -= 1
+                out += r
+            }
+            return out
+        }
+        var seen = Set<String>()
+        let cal = Calendar.current
+        let horizon = (cal.date(byAdding: .day, value: 2, to: cal.startOfDay(for: now)) ?? now.addingTimeInterval(172800))
+        let uniq = rows.filter { $0.start < horizon && seen.insert($0.id).inserted }
+        if !uniq.isEmpty { store(uniq) }
+        return uniq
+    }
+
+    private static let iso: DateFormatter = { let d = DateFormatter(); d.locale = Locale(identifier: "en_US_POSIX"); d.timeZone = TimeZone(identifier: "UTC"); d.dateFormat = "yyyy-MM-dd'T'HH:mm'Z'"; return d }()
+
+    private static func keys(_ team: [String: Any]) -> [String] {
+        var k: [String] = []
+        for f in ["shortDisplayName", "displayName", "name"] { if let v = team[f] as? String { let n = norm(v); if n.count >= 4, !k.contains(n) { k.append(n) } } }
+        return k
+    }
+
+    private static func day(_ li: Int, _ date: String) async -> [Fixture] {
+        let l = leagues[li]
+        guard let u = URL(string: "https://site.api.espn.com/apis/site/v2/sports/\(l.0)/scoreboard?dates=\(date)") else { return [] }
+        var r = URLRequest(url: u); r.timeoutInterval = 12
+        guard let (d, resp) = try? await URLSession.shared.data(for: r), (resp as? HTTPURLResponse)?.statusCode == 200,
+              let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any], let evs = o["events"] as? [[String: Any]] else { return [] }
+        return evs.compactMap { e in
+            guard let id = e["id"] as? String, let ds = e["date"] as? String, let start = iso.date(from: ds),
+                  let comp = (e["competitions"] as? [[String: Any]])?.first, let cs = comp["competitors"] as? [[String: Any]], cs.count == 2 else { return nil }
+            let home = cs.first { ($0["homeAway"] as? String) == "home" } ?? cs[0], away = cs.first { ($0["homeAway"] as? String) == "away" } ?? cs[1]
+            guard let ht = home["team"] as? [String: Any], let at = away["team"] as? [String: Any],
+                  let hn = ht["displayName"] as? String, let an = at["displayName"] as? String else { return nil }
+            let type = (e["status"] as? [String: Any])?["type"] as? [String: Any] ?? [:]
+            let state = type["state"] as? String ?? "pre"
+            var detail = ""
+            if state == "in" { detail = "\(home["score"] as? String ?? "")–\(away["score"] as? String ?? "") · \(type["shortDetail"] as? String ?? "trwa")" }
+            let nets = ((comp["broadcasts"] as? [[String: Any]]) ?? []).flatMap { $0["names"] as? [String] ?? [] }
+                .filter { n in !["+", "dazn", "prime", "peacock", "league pass", "max", "paramount", "apple"].contains { n.lowercased().contains($0) } }
+            return Fixture(id: "espn" + id, league: l.1, leagueKey: l.2, title: "\(hn) – \(an)", homeKeys: keys(ht), awayKeys: keys(at),
+                           start: start, end: start.addingTimeInterval(l.3 * 3600), state: state, detail: detail, networks: nets)
+        }
     }
 }

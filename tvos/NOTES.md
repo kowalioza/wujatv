@@ -1,6 +1,4 @@
-Wersja 2.6.0.
+Wersja 2.7.0.
 
-- Wydarzenia: nowe źródło – rozkład transmisji sportowych na żywo (konkretne mecze i zawody: piłka nożna, koszykówka, siatkówka i inne) zamiast ogólnego programu TV; do każdego wydarzenia aplikacja dopasowuje kanały z listy po nazwie stacji.
-- Wydarzenia w kilku stacjach lub wariantach kanału są jedną kartą; połowy meczu są łączone; magazyny i powtórki można pomijać.
-- Górna półka: poprawiony opis rozszerzenia i odpowiedź aplikacji zaraz po wyjściu na ekran główny.
-- Kanały na żywo: odległość startu dopasowana do długości odcinków kanału (koniec błędu „too close to live”).
+- Wydarzenia: terminarze lig (NBA, NHL, NFL, Euroliga, Liga Mistrzów, Liga Europy, Premier League, La Liga, Serie A, Bundesliga, Ligue 1) – widać całą kolejkę, także mecze bez polskiej transmisji, z wynikiem w trakcie spotkania.
+- Do meczów dopasowywane są także kanały anglojęzyczne: kanały nazwane drużynami oraz stacje podane w terminarzu (np. ESPN, TNT, NBA TV); polska transmisja tego samego meczu trafia na tę samą kartę.
