@@ -141,7 +141,7 @@ final class HLS {
     var startReady: Bool {
         lock.lock(); defer { lock.unlock() }
         let total = segs.reduce(0) { $0 + $1.dur }
-        return startMode == .head ? total >= headNeed : total >= max(startOffset, Double(targetDur) + 1.5) + 0.3
+        return startMode == .head ? total >= headNeed : total >= Double(targetDur) + 1.8
     }
 
     func segment(gen g: Int, seq: Int) -> Data? {
@@ -163,7 +163,9 @@ final class HLS {
         lock.lock(); defer { lock.unlock() }
         guard g == gen, !segs.isEmpty else { return nil }
         let td = Double(targetDur)
-        let off = max(startOffset, td + 1.5)
+        // gdy serwer przysłał na start mniej niż zapas docelowy, zaczynamy z tym, co jest (resztę zapasu odtwarzacz dobierze wolniejszym tempem)
+        let total = segs.reduce(0) { $0 + $1.dur }
+        let off = max(td + 1.5, min(max(startOffset, td + 1.5), total - 0.5))
         if floorSeq == nil {
             var acc = 0.0, pick = segs.first!.seq
             let need = startMode == .head ? headNeed : off + td

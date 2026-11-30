@@ -768,7 +768,8 @@ final class PlayerModel: NSObject, ObservableObject {
             }
             // VLC: w trybie stabilnym od początku bufora, w pozostałych po uzbieraniu początkowego zapasu
             if engineDecided, !useAV, !vlcOpened, !directFallback, let f = firstDataAt {
-                if mode == .stable { openVLC(back: -1) } else if now.timeIntervalSince(f) > 1.2 {
+                // start, gdy pierwsza porcja od serwera została odebrana (zwykle ok. 0,5 s), najpóźniej po 1,5 s
+                if mode == .stable { openVLC(back: -1) } else if (now.timeIntervalSince(f) > 0.5 && HLS.shared.settled) || now.timeIntervalSince(f) > 1.5 {
                     let have = Hub.shared.bufferedSeconds
                     dlog("odtwarzacz", "start: serwer przysłał \(have.s1) s zapasu, zostawiam \(min(have, target).s1) s")
                     openVLC(back: target)
