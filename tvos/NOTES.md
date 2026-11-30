@@ -1,6 +1,4 @@
-Wersja 2.8.1.
+Wersja 2.8.2.
 
-- Kanały bez pełnych klatek kluczowych (np. Canal+ Sport 6 HD – zmierzone na próbce strumienia): odtwarzacz Apple startuje na nich liniowo od początku krótkiej listy, bez przeskoków i zmian tempa; gdy to nie ruszy w 5 s, aplikacja sama próbuje sposobu ze starszych wersji i zapamiętuje, który działa.
-- Start kanałów H.264 nie czeka już dodatkowych 1,5 s na rozpoznanie obrazu.
-- Zapas dodawany po przerwach u dostawcy ma limit (tryb Minimalny: 8 s zamiast 30 s).
-- Źródło, które nie przysyła danych przez 8 s, jest naprawdę zamieniane na zapasowe (poprzednio warunek nie działał).
+- Wykrywanie kanałów nadawanych przez dostawcę z uszkodzonym dźwiękiem (czas dźwięku przesunięty o kilkanaście minut względem obrazu – zmierzone na Canal+ Sport 6 HD): aplikacja od razu przełącza na zapasowe źródło, a gdy go nie ma, pokazuje obraz i komunikat zamiast czekać kilkanaście sekund.
+- Poprawki z 2.8.1: start bez dodatkowego czekania, limit zapasu, zamiana źródła bez danych.

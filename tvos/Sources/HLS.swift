@@ -36,6 +36,15 @@ final class HLS {
     private var interlaced: Bool?
     var isInterlaced: Bool? { lock.lock(); defer { lock.unlock() }; return interlaced }
     private var spsLogged = false
+    private var audioPid = -1
+    private var lastVideoTs: Int64 = -1
+    private var audioChecked = 0
+    private var audioOffCount = 0
+    private var audioBrokenFlag = false
+    /// true = dźwięk kanału jest u dostawcy uszkodzony (znaczniki czasu nie pasują do obrazu)
+    var audioBroken: Bool { lock.lock(); defer { lock.unlock() }; return audioBrokenFlag }
+    /// czy sprawdziliśmy już dość dźwięku, żeby ufać wynikowi
+    var audioKnown: Bool { lock.lock(); defer { lock.unlock() }; return audioBrokenFlag || audioChecked >= 30 || audioPid < 0 && pmtSeen }
     private var probe: [UInt8] = []
     private var probeLeft = 0
     private var idrCount = 0
@@ -111,7 +120,7 @@ final class HLS {
 
     func reset(gen g: Int) {
         lock.lock(); defer { lock.unlock() }
-        interlaced = nil; spsLogged = false; floorSeq = nil; probe = []; probeLeft = 0; idrCount = 0; softKeyCount = 0; kindLogged = false; startMode = .normal; segs.removeAll(); bytes = 0; gen = g; nextSeq = 0; discRemoved = 0; targetDur = 2
+        interlaced = nil; spsLogged = false; floorSeq = nil; audioPid = -1; lastVideoTs = -1; audioChecked = 0; audioOffCount = 0; audioBrokenFlag = false; probe = []; probeLeft = 0; idrCount = 0; softKeyCount = 0; kindLogged = false; startMode = .normal; segs.removeAll(); bytes = 0; gen = g; nextSeq = 0; discRemoved = 0; targetDur = 2
         cur.removeAll(); pat = nil; pmt = nil; pmtPid = -1; videoPid = -1; videoType = 0; pmtSeen = false
         started = false; segStart = -1; firstAt = nil; pendingDisc = false; info = ""; avOK = nil
     }
@@ -229,12 +238,13 @@ final class HLS {
                         var v = -1, vt = 0
                         var types: [String] = []
                         var audioOK = false, audioAny = false
+                        var apid = -1
                         while j + 5 <= end {
                             let st = Int(p[j])
                             let epid = (Int(p[j + 1] & 0x1F) << 8) | Int(p[j + 2])
                             let el = (Int(p[j + 3] & 0x0F) << 8) | Int(p[j + 4])
                             types.append(String(format: "0x%02X", st))
-                            if st == 0x0F || st == 0x81 || st == 0x87 || st == 0x03 || st == 0x04 { audioOK = true; audioAny = true }
+                            if st == 0x0F || st == 0x81 || st == 0x87 || st == 0x03 || st == 0x04 { audioOK = true; audioAny = true; if apid < 0 { apid = epid } }
                             else if st == 0x06 || st == 0x11 || st == 0x82 || st == 0x85 { audioAny = true }
                             if v < 0 && (st == 0x1B || st == 0x24 || st == 0x02 || st == 0x01) { v = epid; vt = st }
                             j += 5 + el
@@ -244,6 +254,7 @@ final class HLS {
                             info = "strumienie: " + types.joined(separator: ", ") + (v < 0 ? " (bez obrazu)" : vt == 0x24 ? " (obraz HEVC)" : vt == 0x1B ? " (obraz H.264)" : " (obraz MPEG-2)")
                         }
                         if v >= 0 { videoPid = v; videoType = vt }
+                        audioPid = apid
                         if avOK == nil {
                             // HEVC w strumieniu TS odtwarzacz Apple odrzuca (sprawdzone w raporcie) – takie kanały od razu idą przez VLC
                             avOK = (v < 0 || vt == 0x1B) && (audioOK || !audioAny)
@@ -282,6 +293,7 @@ final class HLS {
                             } else { k += 1 }
                         }
                     }
+                    if ts >= 0 { lastVideoTs = ts }
                     // klatka kluczowa: sprawdzamy w jej pierwszych pakietach, czy to pełna klatka IDR, czy tylko punkt wejścia bez IDR
                     if key && videoType == 0x1B { probe = Array(p[off...]); probeLeft = 4; probeScan() }
                     if !started {
@@ -304,6 +316,20 @@ final class HLS {
                             segStart = ts
                         }
                     } else if ts >= 0 { segStart = ts }
+                }
+                // Kontrola zgodności czasu dźwięku i obrazu: u dostawcy zdarzają się kanały, w których znaczniki czasu dźwięku
+                // są o kilkanaście minut przesunięte względem obrazu (zmierzone na próbce) – żaden odtwarzacz nie zagra wtedy dźwięku.
+                if pid == audioPid && pusi && hasPayload && off + 14 < 188 && p[off] == 0 && p[off + 1] == 0 && p[off + 2] == 1 && p[off + 7] & 0x80 != 0 && lastVideoTs >= 0 {
+                    let a = (Int64(p[off + 9] >> 1) & 7) << 30 | Int64(p[off + 10]) << 22 | Int64(p[off + 11] >> 1) << 15 | Int64(p[off + 12]) << 7 | Int64(p[off + 13] >> 1)
+                    var d = a - lastVideoTs
+                    if d > Int64(1) << 32 { d -= Int64(1) << 33 } else if d < -(Int64(1) << 32) { d += Int64(1) << 33 }
+                    let sec = Double(d) / 90000
+                    audioChecked += 1
+                    if abs(sec) > 10 { audioOffCount += 1 } else { audioOffCount = 0 }
+                    if audioOffCount >= 25, !audioBrokenFlag {
+                        audioBrokenFlag = true
+                        dlog("dźwięk", String(format: "dostawca nadaje ten kanał z rozjechanym dźwiękiem: czas dźwięku różni się od obrazu o %.0f s – dźwięku nie da się odtworzyć", sec))
+                    }
                 }
                 if pid == videoPid && !pusi && hasPayload && probeLeft > 0 {
                     probe.append(contentsOf: p[off...]); probeLeft -= 1; probeScan()

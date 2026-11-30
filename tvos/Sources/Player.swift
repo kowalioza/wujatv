@@ -70,6 +70,7 @@ final class PlayerModel: NSObject, ObservableObject {
     private var vlcOpened = false
     private var firstDataAt: Date?
     private var noDataHandled = false
+    private var audioBadHandled = false
     private var lastAltSwitch = Date.distantPast
     private var altTried: Set<Int> = []
     private var rateNow: Float = 1
@@ -162,7 +163,7 @@ final class PlayerModel: NSObject, ObservableObject {
         Store.shared.touchChannel(ch.id)
         stalls = []; sessionAt = Date(); minuteAt = Date(); stallStart = nil; setStalled(false); epg = []
         videoSize = .zero; stats.videoSize = .zero; stats.fps = 0; stats.codec = ""
-        vlcOpened = false; firstDataAt = nil; directFallback = false; directTried = false; rateNow = 1; noDataHandled = false
+        vlcOpened = false; firstDataAt = nil; directFallback = false; directTried = false; rateNow = 1; noDataHandled = false; audioBadHandled = false
         gen = Hub.shared.reset()
         HLS.shared.reset(gen: gen)
         engineDecided = false; useAV = false; avOpened = false; engineName = ""
@@ -691,6 +692,19 @@ final class PlayerModel: NSObject, ObservableObject {
         if !notice.isEmpty && now > noticeUntil { notice = "" }
         // napis „Buforowanie” dopiero po 2,5 s faktycznego postoju – krótkie przestoje odtwarzacza nie przeszkadzają w oglądaniu
         if let s = stallStart, !stalled, now.timeIntervalSince(s) > 2.5 { setStalled(true) }
+        // Uszkodzony dźwięk u dostawcy: od razu zapasowe źródło, a gdy go nie ma – obraz przez VLC i jasny komunikat.
+        if kind == .live, !audioBadHandled, !directFallback, HLS.shared.audioBroken {
+            audioBadHandled = true
+            if Store.shared.settings.autoAlt, alts.contains(where: { !altTried.contains($0.id) }) {
+                dlog("odtwarzacz", "uszkodzony dźwięk u dostawcy – przełączam na zapasowe źródło")
+                switchAlt(auto: true)
+                flash("Dostawca nadaje to źródło z uszkodzonym dźwiękiem – przełączam na zapasowe", 8)
+                return
+            }
+            flash("Dostawca nadaje ten kanał z uszkodzonym dźwiękiem – obraz bez dźwięku (to nie jest wina aplikacji)", 12)
+            if let id = channel?.id { vlcOnly.insert(id) }
+            if avOpened && !pictureLogged { fallbackToVLC("uszkodzony dźwięk u dostawcy – odtwarzacz Apple nie ruszy"); return }
+        }
         if kind == .live, !vlcOpened, !avOpened, !Hub.shared.hasData, !directFallback, !noDataHandled, !placeholder, now.timeIntervalSince(sessionAt) > 8 {
             noDataHandled = true
             dlog("odtwarzacz", "źródło „\(title)” nie przysłało danych przez 8 s")
@@ -706,7 +720,7 @@ final class PlayerModel: NSObject, ObservableObject {
                 let compat = HLS.shared.avCompatible
                 let il = HLS.shared.isInterlaced
                 // rodzaj klatek kluczowych znamy po dwóch pierwszych (serwer wysyła je od razu w pierwszej porcji) – czekamy najwyżej 0,6 s
-                let waitKind = compat == true && HLS.shared.noIDR == nil && HLS.shared.codecName == "H.264" && now.timeIntervalSince(f) < 0.6
+                let waitKind = compat == true && (HLS.shared.noIDR == nil && HLS.shared.codecName == "H.264" || !HLS.shared.audioKnown) && now.timeIntervalSince(f) < 0.6
                 if (compat != nil && !waitKind) || now.timeIntervalSince(f) > 3 {
                     engineDecided = true
                     stats.codec = HLS.shared.codecName + (il == true ? " · przeplot" : "")
