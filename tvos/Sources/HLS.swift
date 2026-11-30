@@ -69,7 +69,8 @@ final class HLS {
         // („START-TIME is too close to live”); wtedy pozycję ustawia jednorazowy przeskok po starcie.
         let total = segs.reduce(0) { $0 + $1.dur }
         let off = max(startOffset, 1.5)
-        let startTag = (startOffset > 0 && off >= Double(targetDur) * 2 && total >= off + Double(targetDur)) ? "#EXT-X-START:TIME-OFFSET=-\(String(format: "%.1f", off)),PRECISE=NO\n" : ""
+        _ = total
+        let startTag = "#EXT-X-START:TIME-OFFSET=-\(String(format: "%.1f", off)),PRECISE=NO\n"
         var s = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:\(targetDur)\n#EXT-X-MEDIA-SEQUENCE:\(first.seq)\n#EXT-X-DISCONTINUITY-SEQUENCE:\(discRemoved)\n" + startTag
         for x in segs {
             if x.disc { s += "#EXT-X-DISCONTINUITY\n" }

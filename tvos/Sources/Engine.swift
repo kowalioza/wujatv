@@ -411,6 +411,7 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
 final class LocalServer {
     static let shared = LocalServer()
     private(set) var port: UInt16 = 0
+    private var shelfLogAt = Date.distantPast
     private var fd: Int32 = -1
     var reportProvider: (() -> String)?
     /// kod do strony ustawień (pokazywany w Ustawieniach na telewizorze)
@@ -539,6 +540,7 @@ final class LocalServer {
             respond(c, 200, "video/mp2t", Hub.shared.tail(20 << 20), download: "probka.ts")
         case "/api/topshelf":
             guard local else { respond(c, 403, "text/plain", Data()); return }
+            if Date().timeIntervalSince(shelfLogAt) > 300 { shelfLogAt = Date(); dlog("półka", "górna półka Apple TV pobrała listę ostatnio oglądanych") }
             let d: Data = DispatchQueue.main.sync { MainActor.assumeIsolated { Store.shared.topShelfJSON() } }
             respond(c, 200, "application/json; charset=utf-8", d)
         case "/api/cats":

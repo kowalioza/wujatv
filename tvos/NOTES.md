@@ -1,4 +1,4 @@
-Wersja 2.4.0.
+Wersja 2.4.1.
 
-- Dynamiczna górna półka na ekranie głównym Apple TV: „Oglądaj dalej” (filmy i odcinki z postępem) oraz ostatnio oglądane kanały – wybranie pozycji od razu ją odtwarza.
-- Oceny IMDb na okładkach w listach: usunięta pamięć starych, pustych wyników; wyszukiwanie po tytule oryginalnym także dla pozycji bez roku w nazwie.
+- Kanały na żywo: cofnięta zmiana z 2.2.0, przez którą część kanałów (m.in. TVP Sport HD) była odrzucana przez odtwarzacz Apple i przechodziła na VLC.
+- Diagnostyka górnej półki w raporcie (czy rozszerzenie jest zainstalowane i czy system o nią pyta).

@@ -208,10 +208,11 @@ final class PlayerModel: NSObject, ObservableObject {
     }
 
     private func openAV() {
-        let safe = avSafeNow
-        HLS.shared.startOffset = safe ? 0 : avTarget
+        // Znacznik startu w liście i odległość od nadawania zawsze razem (sam jeden z nich odtwarzacz Apple potrafi odrzucić).
+        // W trybie bezpiecznym (po błędzie „too close to live”) odległość rośnie do 3 odcinków.
+        HLS.shared.startOffset = avTarget
         let item = AVPlayerItem(url: LocalServer.shared.hlsURL(gen: gen))
-        if !safe { item.configuredTimeOffsetFromLive = CMTime(seconds: avTarget, preferredTimescale: 600) }
+        item.configuredTimeOffsetFromLive = CMTime(seconds: avTarget, preferredTimescale: 600)
         item.automaticallyPreservesTimeOffsetFromLive = false
         item.audioTimePitchAlgorithm = .timeDomain
         av.replaceCurrentItem(with: item)
