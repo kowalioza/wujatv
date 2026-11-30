@@ -2,6 +2,13 @@ import Foundation
 import SwiftUI
 import UIKit
 import TVVLCKit
+import AVFoundation
+
+/// Widok obrazu systemowego odtwarzacza Apple.
+final class PlayerLayerView: UIView {
+    override class var layerClass: AnyClass { AVPlayerLayer.self }
+    var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+}
 
 /// Często zmieniające się wartości odtwarzacza – osobno, żeby nie przerysowywać list przy każdej zmianie.
 final class PlayerStats: ObservableObject {
@@ -91,16 +98,37 @@ final class PlayerModel: NSObject, ObservableObject {
     }()
     private var directTried = false
 
+    // systemowy odtwarzacz Apple (AVPlayer) – kanały na żywo przez lokalny HLS
+    let av = AVPlayer()
+    let avView: PlayerLayerView = {
+        let v = PlayerLayerView(frame: CGRect(x: 0, y: 0, width: 1920, height: 1080))
+        v.backgroundColor = .black
+        v.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        v.isHidden = true
+        return v
+    }()
+    private var useAV = false
+    private var engineDecided = false
+    private var avOpened = false
+    private var avPlayed = false
+    private var avWait: Date?
+    private var avStatus = ""
+    private var vlcOnly: Set<Int> = []
+    @Published var engineName = ""
+
     override init() {
         super.init()
         vlc.drawable = videoView
+        avView.playerLayer.player = av
+        avView.playerLayer.videoGravity = .resizeAspect
+        av.automaticallyWaitsToMinimizeStalling = true
         LocalServer.shared.reportProvider = { [weak self] in self?.report() ?? "" }
     }
 
     func attach(_ container: UIView) {
-        videoView.removeFromSuperview()
-        videoView.frame = container.bounds
-        container.addSubview(videoView)
+        videoView.removeFromSuperview(); avView.removeFromSuperview()
+        videoView.frame = container.bounds; avView.frame = container.bounds
+        container.addSubview(videoView); container.addSubview(avView)
     }
 
     // MARK: TV na żywo
@@ -116,12 +144,13 @@ final class PlayerModel: NSObject, ObservableObject {
         videoSize = .zero; stats.videoSize = .zero
         vlcOpened = false; firstDataAt = nil; directFallback = false; directTried = false; rateNow = 1
         gen = Hub.shared.reset()
+        HLS.shared.reset(gen: gen)
+        engineDecided = false; useAV = false; avOpened = false; engineName = ""
         let src = LiveSource(url: api.liveURL(ch.id), name: ch.name, gen: gen)
         src.onFatal = { [weak self] why in self?.sourceFailed(why) }
         source = src
         src.start()
         dlog("odtwarzacz", "kanał „\(ch.name)” – tryb: \(mode.rawValue), zapas docelowy \(target.s1) s")
-        if mode == .stable { openVLC(back: -1) }
         startTimer()
         loadEpg()
     }
@@ -134,7 +163,7 @@ final class PlayerModel: NSObject, ObservableObject {
         m.addOption(":clock-jitter=0")
         if Store.shared.settings.deinterlace {
             m.addOption(":deinterlace=-1")
-            m.addOption(":deinterlace-mode=yadif2x")
+            m.addOption(":deinterlace-mode=bob")
         } else {
             m.addOption(":deinterlace=0")
         }
@@ -142,6 +171,88 @@ final class PlayerModel: NSObject, ObservableObject {
         vlc.play()
         vlcOpened = true
         lastT = -1; lastMove = Date(); pictureLogged = false; openedAt = Date()
+        avView.isHidden = true; videoView.isHidden = false; engineName = "VLC"
+    }
+
+    /// Zapas dla odtwarzacza Apple: w trybie „stabilnym” zostaje cały zapas od serwera (co najmniej 14 s).
+    private var avTarget: Double { mode == .stable ? max(target, 14) : target }
+
+    private func openAV() {
+        let item = AVPlayerItem(url: LocalServer.shared.hlsURL(gen: gen))
+        item.configuredTimeOffsetFromLive = CMTime(seconds: avTarget, preferredTimescale: 600)
+        item.automaticallyPreservesTimeOffsetFromLive = false
+        item.audioTimePitchAlgorithm = .timeDomain
+        av.replaceCurrentItem(with: item)
+        av.play()
+        avOpened = true; avPlayed = false; avWait = nil; avStatus = ""; rateNow = 1
+        openedAt = Date(); pictureLogged = false
+        avView.isHidden = false; videoView.isHidden = true; engineName = "Apple"
+    }
+
+    private func dropAV() {
+        if avOpened { av.pause(); av.replaceCurrentItem(with: nil) }
+        avOpened = false; useAV = false; engineDecided = true
+        avView.isHidden = true; videoView.isHidden = false; engineName = "VLC"
+    }
+
+    private func fallbackToVLC(_ why: String) {
+        dlog("odtwarzacz", "odtwarzacz Apple: \(why) – przełączam ten kanał na VLC")
+        if let id = channel?.id { vlcOnly.insert(id) }
+        av.pause(); av.replaceCurrentItem(with: nil)
+        avOpened = false; useAV = false
+        if let s = stallStart { stallStart = nil; setStalled(false); _ = s }
+        openVLC(back: min(target, Hub.shared.bufferedSeconds))
+    }
+
+    private func tickAV(_ now: Date) {
+        guard avOpened, let item = av.currentItem else { return }
+        if item.status == .failed {
+            let e = item.error.map { "\($0.localizedDescription)" } ?? "nieznany błąd"
+            let extra = item.errorLog()?.events.last.map { " [\($0.errorStatusCode) \($0.errorComment ?? "")]" } ?? ""
+            fallbackToVLC("błąd: \(e)\(extra)"); return
+        }
+        let sz = item.presentationSize
+        if sz != videoSize { videoSize = sz; stats.videoSize = sz }
+        let tcs = av.timeControlStatus
+        let name = tcs == .playing ? "odtwarzanie" : tcs == .paused ? "pauza" : "oczekiwanie na dane"
+        if name != avStatus { avStatus = name; dlog("apple", "stan: \(name)") }
+        let el = now.timeIntervalSince(openedAt)
+        if !pictureLogged && sz.width > 0 {
+            pictureLogged = true
+            dlog("apple", "obraz \(Int(sz.width))x\(Int(sz.height)) po \(el.s1) s")
+        } else if !pictureLogged && el > 15 && HLS.shared.count > 0 {
+            fallbackToVLC("brak obrazu po 15 s (stan: \(name), odcinków: \(HLS.shared.count))"); return
+        }
+        var c = 0.0
+        var edge = 0.0
+        if let r = item.seekableTimeRanges.last?.timeRangeValue {
+            edge = CMTimeGetSeconds(CMTimeRangeGetEnd(r))
+            let t = CMTimeGetSeconds(item.currentTime())
+            if edge.isFinite && t.isFinite { c = max(0, edge - t) }
+        }
+        cushionNow = c
+        if abs(c - stats.cushion) >= 0.5 { stats.cushion = c }
+        if tcs == .playing {
+            avPlayed = true; avWait = nil
+            if let s = stallStart { endStall(now.timeIntervalSince(s)) }
+        } else if tcs == .waitingToPlayAtSpecifiedRate && avPlayed && !paused {
+            if avWait == nil { avWait = now }
+            if stallStart == nil, let w = avWait, now.timeIntervalSince(w) > 0.7 { stallStart = w; setStalled(true) }
+        }
+        guard tcs == .playing, !paused, stallStart == nil else { return }
+        // zapas: dobieranie (wolniej) i nadrabianie (szybciej); krawędź listy przesuwa się skokami po 2–3 s, stąd szerokie progi
+        let tg = avTarget
+        var want = rateNow
+        if rateNow == 1 {
+            if c < tg - 4 { want = 0.95 } else if mode != .stable && c > tg + 8 { want = 1.05 }
+        } else if rateNow < 1 {
+            if c >= tg - 1 { want = 1 }
+        } else if c <= tg + 3 { want = 1 }
+        if want != rateNow { rateNow = want; av.rate = want; dlog("apple", "tempo \(want) (zapas \(c.s1) s, docelowy \(tg.s1) s)") }
+        if mode != .stable && c > tg + 30 && edge.isFinite && edge > 0 {
+            dlog("apple", "zapas \(c.s1) s – przeskok bliżej nadawania")
+            av.seek(to: CMTime(seconds: edge - tg, preferredTimescale: 600))
+        }
     }
 
     func zap(_ d: Int) {
@@ -168,6 +279,7 @@ final class PlayerModel: NSObject, ObservableObject {
         dlog("odtwarzacz", "\(why) – odtwarzam bezpośrednio z serwera dostawcy")
         directFallback = true
         source?.stop(); source = nil
+        dropAV()
         let m = VLCMedia(url: api.liveURL(ch.id))
         m.addOption(":network-caching=\(Int(max(3000, target * 1000)))")
         m.addOption(":http-user-agent=\(playerUserAgent)")
@@ -184,6 +296,7 @@ final class PlayerModel: NSObject, ObservableObject {
             directFallback = true
             dlog("odtwarzacz", "źródło nie odpowiada (\(why)) – próbuję odtworzyć bezpośrednio (HLS)")
             source?.stop(); source = nil
+            dropAV()
             let u = URL(string: api.liveURL(ch.id).absoluteString.replacingOccurrences(of: ".ts", with: ".m3u8"))!
             let m = VLCMedia(url: u)
             m.addOption(":network-caching=\(Int(target * 1000))")
@@ -197,6 +310,7 @@ final class PlayerModel: NSObject, ObservableObject {
     func playVOD(url: URL, title: String, key: String) {
         stopAll(keepKind: true)
         kind = .vod; channel = nil; self.title = title; vodKey = key; fullscreen = true; pictureLogged = false; openedAt = Date()
+        useAV = false; avView.isHidden = true; videoView.isHidden = false; engineName = "VLC"
         vodResume = Store.shared.resume[key] ?? 0
         let m = VLCMedia(url: url)
         m.addOption(":network-caching=3000")
@@ -208,6 +322,10 @@ final class PlayerModel: NSObject, ObservableObject {
     }
 
     func togglePause() {
+        if useAV {
+            if av.timeControlStatus == .paused { av.play(); paused = false } else { av.pause(); paused = true }
+            return
+        }
         if vlc.isPlaying { vlc.pause(); paused = true } else { vlc.play(); paused = false }
     }
     func seek(_ by: Double) {
@@ -218,8 +336,8 @@ final class PlayerModel: NSObject, ObservableObject {
     }
 
     // MARK: ścieżki
-    var audioTracks: [(Int32, String)] { tracks(vlc.audioTrackIndexes, vlc.audioTrackNames) }
-    var subTracks: [(Int32, String)] { tracks(vlc.videoSubTitlesIndexes, vlc.videoSubTitlesNames) }
+    var audioTracks: [(Int32, String)] { useAV ? [] : tracks(vlc.audioTrackIndexes, vlc.audioTrackNames) }
+    var subTracks: [(Int32, String)] { useAV ? [] : tracks(vlc.videoSubTitlesIndexes, vlc.videoSubTitlesNames) }
     private func tracks(_ idx: [Any]?, _ names: [Any]?) -> [(Int32, String)] {
         let i = (idx ?? []).compactMap { ($0 as? NSNumber)?.int32Value }
         let n = (names ?? []).map { "\($0)" }
@@ -236,6 +354,8 @@ final class PlayerModel: NSObject, ObservableObject {
         epgTask?.cancel()
         if vlcOpened { vlc.stop() }
         vlcOpened = false
+        if avOpened { av.pause(); av.replaceCurrentItem(with: nil) }
+        avOpened = false; useAV = false; paused = false
         source?.stop(); source = nil
         if !keepKind { kind = .none; channel = nil; fullscreen = false; _ = Hub.shared.reset() }
         Store.shared.saveRuntime()
@@ -270,10 +390,21 @@ final class PlayerModel: NSObject, ObservableObject {
         if !notice.isEmpty && now > noticeUntil { notice = "" }
         if kind == .live && !vlcOpened && !Hub.shared.hasData { return }
         if kind == .live {
-            // tryby z mniejszym opóźnieniem: VLC startuje dopiero gdy serwer wysłał początkowy zapas – bierzemy z niego tylko „target”
-            if !vlcOpened, Hub.shared.hasData {
-                if firstDataAt == nil { firstDataAt = now }
-                if now.timeIntervalSince(firstDataAt!) > 1.2 {
+            if firstDataAt == nil, Hub.shared.hasData { firstDataAt = now }
+            // wybór odtwarzacza, gdy znana jest tabela strumieni kanału (albo po 3 s bez niej)
+            if !engineDecided, !directFallback, let f = firstDataAt {
+                let pref = Store.shared.settings.engine ?? "auto"
+                let compat = HLS.shared.avCompatible
+                if compat != nil || now.timeIntervalSince(f) > 3 {
+                    engineDecided = true
+                    useAV = pref == "apple" || (pref != "vlc" && compat == true && !vlcOnly.contains(channel?.id ?? -1))
+                    dlog("odtwarzacz", "\(HLS.shared.describe) – używam: \(useAV ? "odtwarzacz Apple" : "VLC") (ustawienie: \(pref))")
+                    if useAV { openAV() }
+                }
+            }
+            // VLC: w trybie stabilnym od początku bufora, w pozostałych po uzbieraniu początkowego zapasu
+            if engineDecided, !useAV, !vlcOpened, !directFallback, let f = firstDataAt {
+                if mode == .stable { openVLC(back: -1) } else if now.timeIntervalSince(f) > 1.2 {
                     let have = Hub.shared.bufferedSeconds
                     dlog("odtwarzacz", "start: serwer przysłał \(have.s1) s zapasu, zostawiam \(min(have, target).s1) s")
                     openVLC(back: target)
@@ -281,6 +412,7 @@ final class PlayerModel: NSObject, ObservableObject {
             }
             if now.timeIntervalSince(minuteAt) >= 60 { Store.shared.qAdd(chKey, minutes: now.timeIntervalSince(minuteAt) / 60); minuteAt = now }
         }
+        if useAV && kind == .live { tickAV(now); return }
         guard vlcOpened else { return }
         let st = vlc.state
         let t = vlc.time.intValue
@@ -296,7 +428,7 @@ final class PlayerModel: NSObject, ObservableObject {
         } else if !pictureLogged && now.timeIntervalSince(openedAt) > 12 && now.timeIntervalSince(openedAt) < 12.26 {
             dlog("vlc", "brak obrazu po 12 s (stan: \(stateName(st)), dane w buforze: \(Hub.shared.bufferedSeconds.s1) s)")
         }
-        if kind == .live && !pictureLogged && !directTried && now.timeIntervalSince(openedAt) > 7 && st != .playing && st != .buffering && Hub.shared.bufferedSeconds > 3 {
+        if kind == .live && !pictureLogged && !directTried && now.timeIntervalSince(openedAt) > 12 && st != .playing && st != .buffering && Hub.shared.bufferedSeconds > 3 {
             directTried = true
             directPlay("VLC nie odtwarza z bufora (stan: \(stateName(st)))")
             return
@@ -324,14 +456,7 @@ final class PlayerModel: NSObject, ObservableObject {
         let c = Hub.shared.cushion + 1.5
         cushionNow = c
         if abs(c - stats.cushion) >= 0.5 { stats.cushion = c }
-        var want: Float = 1
-        if stallStart == nil && !directFallback {
-            if c < target - 0.7 { want = c < 2.5 ? 0.93 : 0.95 }
-            else if mode != .stable && c > target + 5 { want = 1.05 }
-            else if rateNow < 1 && c < target - 0.2 { want = rateNow }
-            else if rateNow > 1 && c > target + 1 { want = rateNow }
-        }
-        if want != rateNow { rateNow = want; vlc.rate = want }
+        // VLC: bez zmian tempa – zmiana tempa na żywo powodowała w VLC gubienie klatek
     }
 
     private func endStall(_ dur: Double) {
@@ -390,6 +515,7 @@ final class PlayerModel: NSObject, ObservableObject {
         let s = Store.shared.settings
         r += "Ustawienia: opóźnienie=\(s.latency.rawValue), przeplot=\(s.deinterlace), zapasowe źródła=\(s.autoAlt)\n"
         if kind == .live, let ch = channel {
+            r += "Odtwarzacz: \(engineName). \(HLS.shared.describe)\n"
             r += "Kanał: \(ch.name) (id \(ch.id)), zapas docelowy \(target.s1) s, zapas teraz \(cushionNow.s1) s, tempo \(rateNow)\n"
             r += "Obraz: \(Int(videoSize.width))x\(Int(videoSize.height)), przepływność ok. \(Int(Hub.shared.rate * 8 / 1000)) kb/s\n"
             r += "Zacięcia w tej sesji: \(stalls.count)\n"
@@ -412,5 +538,6 @@ struct VLCView: UIViewRepresentable {
         let vv = PlayerModel.shared.videoView
         if vv.superview !== uiView { PlayerModel.shared.attach(uiView) }
         vv.frame = uiView.bounds
+        PlayerModel.shared.avView.frame = uiView.bounds
     }
 }

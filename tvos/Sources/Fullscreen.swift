@@ -157,7 +157,7 @@ struct OSDPanel: View {
                 Text(p.title).font(.system(size: 40, weight: .heavy)).lineLimit(1)
                 Spacer()
                 if st.videoSize.height > 0 { Badge(resLabel(st.videoSize)) }
-                if p.kind == .live { Badge("zapas \(st.cushion.s1) s") }
+                if p.kind == .live { Badge("zapas \(st.cushion.s1) s"); if !p.engineName.isEmpty { Badge(p.engineName) } }
             }
             if p.kind == .live {
                 if let now = p.epg.first {

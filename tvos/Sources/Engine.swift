@@ -331,7 +331,7 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
                     if ringSet[h] != nil { matched += 1; misses = 0; pending.removeAll(); skippedPk += 1; continue }
                     if matched == 0 {
                         pre += 1
-                        if pre > 150_000 { skipping = false; dlog("źródło", "po ponownym połączeniu brak wspólnego fragmentu – kontynuacja"); }
+                        if pre > 150_000 { skipping = false; HLS.shared.discontinuity(gen: gen); dlog("źródło", "po ponownym połączeniu brak wspólnego fragmentu – kontynuacja"); }
                         else { continue }
                     } else {
                         if pid == 0 || pid == 0x1FFF { continue }
@@ -362,6 +362,7 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
             }
         }
         Hub.shared.append(out, gen: gen)
+        HLS.shared.feed(out, gen: gen)
     }
 
     func recentGap(within s: Double) -> Double {
@@ -409,6 +410,7 @@ final class LocalServer {
         dlog("serwer", "nie udało się uruchomić lokalnego serwera")
     }
 
+    func hlsURL(gen: Int) -> URL { URL(string: "http://127.0.0.1:\(port)/hls/\(gen)/live.m3u8")! }
     func liveURL(back: Double, gen: Int) -> URL { URL(string: "http://127.0.0.1:\(port)/live/\(gen).ts?back=\(back)")! }
 
     private func accept(_ c: NWConnection) {
@@ -456,6 +458,16 @@ final class LocalServer {
             stream(c, gen: gen, from: from)
             return
         }
+        if path.hasPrefix("/hls/") {
+            guard isLocal(c) else { send(c, 403, "text/plain", Data("tylko lokalnie".utf8)); return }
+            let parts = path.split(separator: "/")
+            guard parts.count == 3, let gen = Int(parts[1]) else { send(c, 404, "text/plain", Data()); return }
+            if parts[2] == "live.m3u8" { sendPlaylist(c, gen: gen, tries: 0); return }
+            if let seq = Int(parts[2].split(separator: ".").first ?? ""), let d = HLS.shared.segment(gen: gen, seq: seq) {
+                send(c, 200, "video/mp2t", d)
+            } else { send(c, 404, "text/plain", Data()) }
+            return
+        }
         switch path {
         case "/raport.txt":
             send(c, 200, "text/plain; charset=utf-8", Data((reportProvider?() ?? "").utf8), download: "WUJA-TV-raport.txt")
@@ -474,8 +486,18 @@ final class LocalServer {
         }
     }
 
+    /// Lista odtwarzania: pierwsza odpowiedź czeka, aż uzbiera się kilka sekund obrazu (do 12 s).
+    private func sendPlaylist(_ c: NWConnection, gen: Int, tries: Int) {
+        let n = HLS.shared.count, dur = HLS.shared.totalDuration
+        if (n >= 3 || dur >= 6 || (n >= 1 && tries > 40)), let pl = HLS.shared.playlist(gen: gen) {
+            send(c, 200, "application/vnd.apple.mpegurl", Data(pl.utf8)); return
+        }
+        if tries > 120 { send(c, 404, "text/plain", Data()); return }
+        q.asyncAfter(deadline: .now() + 0.1) { [weak self] in self?.sendPlaylist(c, gen: gen, tries: tries + 1) }
+    }
+
     private func send(_ c: NWConnection, _ code: Int, _ type: String, _ body: Data, download: String? = nil) {
-        var h = "HTTP/1.1 \(code) OK\r\nContent-Type: \(type)\r\nContent-Length: \(body.count)\r\nConnection: close\r\nCache-Control: no-store\r\n"
+        var h = "HTTP/1.1 \(code) \(code == 200 ? "OK" : "Error")\r\nContent-Type: \(type)\r\nContent-Length: \(body.count)\r\nConnection: close\r\nCache-Control: no-store\r\n"
         if let d = download { h += "Content-Disposition: attachment; filename=\"\(d)\"\r\n" }
         h += "\r\n"
         var all = Data(h.utf8); all.append(body)

@@ -34,6 +34,8 @@ struct AppSettings: Codable, Equatable {
     var deinterlace: Bool = true
     var autoAlt: Bool = true
     var updSeen: String = ""
+    /// odtwarzacz kanałów na żywo: nil/"auto" – Apple, a VLC dla formatów, których Apple nie obsługuje; "apple"; "vlc"
+    var engine: String?
 }
 
 struct GapMem: Codable { var s: Double; var at: Date }

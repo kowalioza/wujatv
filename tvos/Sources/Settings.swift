@@ -41,7 +41,12 @@ struct SettingsView: View {
                             Button { store.settings.latency = m } label: { Text(m.title).font(.system(size: 22)) }
                                 .buttonStyle(CardStyle(selected: store.settings.latency == m, radius: 12, padV: 10, fireWhenSelected: false))
                         }
-                        toggle("Usuwanie przeplotu (1080i/576i – płynne 50 kl./s)", $store.settings.deinterlace)
+                        Text("Odtwarzacz kanałów na żywo").font(.system(size: 22, weight: .semibold))
+                        ForEach([("auto", "Automatyczny – Apple, a VLC dla nietypowych formatów (zalecane)"), ("apple", "Zawsze systemowy Apple"), ("vlc", "Zawsze VLC")], id: \.0) { e in
+                            Button { store.settings.engine = e.0 } label: { Text(e.1).font(.system(size: 22)) }
+                                .buttonStyle(CardStyle(selected: (store.settings.engine ?? "auto") == e.0, radius: 12, padV: 10, fireWhenSelected: false))
+                        }
+                        toggle("Usuwanie przeplotu w VLC (1080i/576i)", $store.settings.deinterlace)
                         toggle("Automatyczne zapasowe źródło, gdy kanał się zacina", $store.settings.autoAlt)
                     }
                 }

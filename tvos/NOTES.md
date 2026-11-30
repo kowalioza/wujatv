@@ -1,5 +1,6 @@
-Poprawka odtwarzania kanałów na Apple TV.
+Wersja 1.2.0 – nowy odtwarzacz kanałów na żywo.
 
-- Obraz VLC jest podłączony od startu aplikacji (wcześniej odtwarzacz mógł nie ruszać mimo pobranych danych).
-- Gdy odtwarzacz nie ruszy w 7 s mimo danych, kanał jest odtwarzany bezpośrednio z serwera dostawcy.
-- Więcej informacji w raporcie (połączenia odtwarzacza z buforem, stany VLC).
+- Kanały na żywo odtwarza teraz systemowy odtwarzacz Apple (sprzętowe dekodowanie, także obrazu z przeplotem i 4K) – koniec z zacinaniem obrazu przy grającym dźwięku.
+- VLC zostaje jako automatyczna rezerwa dla formatów, których odtwarzacz Apple nie obsługuje; wybór odtwarzacza jest też w Ustawieniach.
+- Cała logika odporności na przerwy dostawcy (jedno połączenie, szybkie ponowne łączenie, zapas, zapasowe źródła) działa z nowym odtwarzaczem.
+- W panelu na pełnym ekranie widać, który odtwarzacz gra (Apple / VLC).
