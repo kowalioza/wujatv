@@ -1,11 +1,10 @@
 {
- "version": "2.3.3",
- "url": "https://github.com/kowalioza/wujatv/releases/download/tv-2.3.3/WujaTV.ipa",
- "sha256": "a66554931dc851bf5987dee03756de9dede2a58ea4e960c6d88293ca787decbb",
- "size": 20851093,
+ "version": "2.4.0",
+ "url": "https://github.com/kowalioza/wujatv/releases/download/tv-2.4.0/WujaTV.ipa",
+ "sha256": "17221c253317c5b343aa3f2c9e013e671bed7a371695efce909e04a65448f699",
+ "size": 20899767,
  "notes": [
-  "Oceny IMDb: chwilowy błąd połączenia z OMDb nie wstrzymuje już pobierania ocen (ponowna próba, blokada tylko przy odrzuconym kluczu lub wyczerpanym limicie – na godzinę).",
-  "Ustawienia z przeglądarki: przycisk zapisu przy kontach, sprawdzanie pól nowego konta, komunikat o zapisie zawsze widoczny na dole strony.",
-  "Kanały na żywo: przy błędzie „Cannot get that close to live” kanał zostaje w odtwarzaczu Apple z bezpieczną odległością od nadawania zamiast przechodzić na VLC."
+  "Dynamiczna górna półka na ekranie głównym Apple TV: „Oglądaj dalej” (filmy i odcinki z postępem) oraz ostatnio oglądane kanały – wybranie pozycji od razu ją odtwarza.",
+  "Oceny IMDb na okładkach w listach: usunięta pamięć starych, pustych wyników; wyszukiwanie po tytule oryginalnym także dla pozycji bez roku w nazwie."
  ]
 }
