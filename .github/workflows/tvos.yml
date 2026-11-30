@@ -18,7 +18,8 @@ jobs:
       - name: Narzędzia
         run: |
           brew install xcodegen
-          xcodebuild -version | tee status.txt
+          ls /Applications | grep -i xcode | tr "\n" " " | tee status.txt; echo >> status.txt
+          xcodebuild -version | tee -a status.txt
           xcodebuild -showsdks | grep -i tvos | tee -a status.txt
       - name: Projekt
         working-directory: tvos

@@ -2,12 +2,60 @@ import SwiftUI
 
 // MARK: - Start
 
+/// Półka pozioma: karty nie są obcinane przy powiększeniu (scrollClipDisabled).
+struct Shelf<C: View>: View {
+    let title: String
+    @ViewBuilder var content: () -> C
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.system(size: 36, weight: .bold)).padding(.leading, W.marginH)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 36) { content() }.padding(.horizontal, W.marginH).padding(.vertical, 30)
+            }
+            .scrollClipDisabled()
+        }
+        .focusSection()
+    }
+}
+
+/// Karta 16:9 („Kontynuuj oglądanie”, kanały).
+struct WideCard: View {
+    let title: String
+    let image: String?
+    var subtitle: String? = nil
+    var progress: Double = 0
+    var logoStyle = false
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ZStack(alignment: .bottom) {
+                ZStack {
+                    LinearGradient(colors: [Color(hex: "#2A2B33"), Color(hex: "#1A1B22")], startPoint: .top, endPoint: .bottom)
+                    if logoStyle {
+                        Text(title).font(.system(size: 26, weight: .bold)).foregroundStyle(W.textSecondary).multilineTextAlignment(.center).padding(16)
+                        if let u = image, !u.isEmpty { CachedImage(url: u, maxPixel: 300).padding(34).background(Color(hex: "#22232B")) }
+                    } else {
+                        Text(title).font(.system(size: 24, weight: .semibold)).foregroundStyle(W.textSecondary).padding(16)
+                        if let u = image, !u.isEmpty { CachedImage(url: u, maxPixel: 700, fill: true) }
+                    }
+                }
+                .frame(width: 400, height: 225).clipped()
+                if progress > 0 { ThinProgress(value: progress).padding(.horizontal, 16).padding(.bottom, 12) }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(W.glassSpecularBorder, lineWidth: 1))
+            Text(title).font(.system(size: 24, weight: .medium)).lineLimit(1).frame(width: 400, alignment: .leading)
+            if let s = subtitle { Text(s).font(.system(size: 20)).foregroundStyle(W.textSecondary).lineLimit(1).frame(width: 400, alignment: .leading) }
+        }
+    }
+}
+
 struct HomeView: View {
     @EnvironmentObject var store: Store
     @ObservedObject var lib = Library.shared
     @ObservedObject var nav = Nav.shared
     @State private var movieOpen: Movie?
     @State private var seriesOpen: Series?
+    @State private var heroInfo = VodInfo()
 
     private var lastChannel: Channel? { store.lastChannel[store.currentId ?? "-"].flatMap { lib.chById[$0] } }
     private var continueMovies: [Movie] {
@@ -15,94 +63,111 @@ struct HomeView: View {
     }
     private var favChannels: [Channel] { (store.favs[store.key("live")] ?? []).compactMap { Int($0).flatMap { lib.chById[$0] } } }
     private var recentChannels: [Channel] { (store.recentCh[store.currentId ?? "-"] ?? []).compactMap { lib.chById[$0] } }
+    private var heroMovie: Movie? { continueMovies.first ?? lib.newMovies.first }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 44) {
+            VStack(alignment: .leading, spacing: 30) {
                 hero
-                if !favChannels.isEmpty { rail("Ulubione kanały") { ForEach(favChannels) { ch in channelChip(ch, list: favChannels) } } }
-                if !recentChannels.isEmpty { rail("Ostatnio oglądane") { ForEach(recentChannels) { ch in channelChip(ch, list: recentChannels) } } }
                 if !continueMovies.isEmpty {
-                    rail("Kontynuuj oglądanie") {
+                    Shelf(title: "Kontynuuj oglądanie") {
                         ForEach(continueMovies) { m in
-                            Button { movieOpen = m } label: { Poster(title: m.name, icon: m.icon, rating: m.rating, progress: 0.5) }.buttonStyle(CardStyle(padH: 10, padV: 10))
+                            Button { movieOpen = m } label: { WideCard(title: m.name, image: m.icon, progress: store.progress("m\(m.id)")) }.buttonStyle(LiftStyle())
                         }
                     }
                 }
+                if !favChannels.isEmpty { Shelf(title: "Ulubione kanały") { ForEach(favChannels) { channelCard($0, list: favChannels) } } }
+                if !recentChannels.isEmpty { Shelf(title: "Ostatnio oglądane kanały") { ForEach(recentChannels) { channelCard($0, list: recentChannels) } } }
                 if !lib.newMovies.isEmpty {
-                    rail("Nowości – filmy") {
+                    Shelf(title: "Nowości – filmy") {
                         ForEach(lib.newMovies) { m in
-                            Button { movieOpen = m } label: { Poster(title: m.name, icon: m.icon, rating: m.rating, fav: store.isFav("vod", String(m.id))) }.buttonStyle(CardStyle(padH: 10, padV: 10))
+                            Button { movieOpen = m } label: { Poster(title: m.name, icon: m.icon, rating: m.rating, fav: store.isFav("vod", String(m.id))) }.buttonStyle(LiftStyle())
                         }
                     }
                 }
                 if !lib.newSeries.isEmpty {
-                    rail("Nowości – seriale") {
+                    Shelf(title: "Nowości – seriale") {
                         ForEach(lib.newSeries) { s in
-                            Button { seriesOpen = s } label: { Poster(title: s.name, icon: s.icon, rating: s.rating, fav: store.isFav("series", String(s.id))) }.buttonStyle(CardStyle(padH: 10, padV: 10))
+                            Button { seriesOpen = s } label: { Poster(title: s.name, icon: s.icon, rating: s.rating, fav: store.isFav("series", String(s.id))) }.buttonStyle(LiftStyle())
                         }
                     }
                 }
             }
-            .padding(.leading, 40).padding(.vertical, 10)
+            .padding(.bottom, W.marginV)
         }
         .sheet(item: $movieOpen) { m in MovieDetail(m: m).environmentObject(store) }
         .sheet(item: $seriesOpen) { s in SeriesDetail(s: s).environmentObject(store) }
+        .task(id: heroMovie?.id) {
+            heroInfo = VodInfo()
+            if let m = heroMovie, let p = store.profile { heroInfo = await Xtream(p: p).vodInfo(m.id) }
+        }
     }
 
+    /// Hero na całą szerokość, wchodzi pod górny pasek; tło z prawdziwej grafiki filmu, jeśli dostawca ją podaje.
     private var hero: some View {
         ZStack(alignment: .bottomLeading) {
-            RoundedRectangle(cornerRadius: 24).fill(LinearGradient(colors: [Color(red: 0.2, green: 0.06, blue: 0.2), T.bg], startPoint: .topLeading, endPoint: .bottomTrailing))
-                .overlay(RoundedRectangle(cornerRadius: 24).stroke(T.border, lineWidth: 1.5))
+            Group {
+                if let m = heroMovie {
+                    CachedImage(url: heroInfo.backdrop ?? m.icon, maxPixel: 1920, fill: true)
+                        .frame(maxWidth: .infinity).frame(height: 760).clipped()
+                        .blur(radius: heroInfo.backdrop == nil ? 40 : 0).opacity(0.75)
+                } else { Color.clear.frame(height: 760) }
+            }
+            LinearGradient(stops: [.init(color: W.canvasTop.opacity(0.75), location: 0), .init(color: .clear, location: 0.3), .init(color: W.canvasTop.opacity(0.6), location: 0.7), .init(color: W.canvasTop, location: 1)], startPoint: .top, endPoint: .bottom)
+            LinearGradient(colors: [W.canvasTop.opacity(0.85), .clear], startPoint: .leading, endPoint: .center)
             VStack(alignment: .leading, spacing: 18) {
-                if let ch = lastChannel {
-                    Badge("OSTATNIO OGLĄDANY KANAŁ", fire: true)
-                    Text(ch.name).font(.system(size: 60, weight: .heavy)).lineLimit(1)
-                    HStack(spacing: 20) {
-                        Button("▶  OGLĄDAJ") {
-                            nav.liveCat = ch.catId
-                            nav.section = .live
-                            PlayerModel.shared.playLive(ch, in: lib.chByCat[ch.catId] ?? [ch])
-                            PlayerModel.shared.fullscreen = true
-                        }.buttonStyle(PillStyle(primary: true))
-                        Button("LIVE TV") { nav.section = .live }.buttonStyle(PillStyle())
+                if let m = heroMovie {
+                    let r = store.resume["m\(m.id)"] ?? 0
+                    RubyLabel(r > 60 ? "Kontynuuj oglądanie" : "Nowość")
+                    Text(m.name).font(.system(size: 76, weight: .heavy)).lineLimit(2).frame(maxWidth: 1100, alignment: .leading)
+                    HStack(spacing: 14) {
+                        if let rt = m.rating, let v = Double(rt), v > 0 { Badge("★ " + String(format: "%.1f", v)) }
+                        if !heroInfo.year.isEmpty { Badge(heroInfo.year) }
+                        if !heroInfo.genre.isEmpty { Text(heroInfo.genre).lineLimit(1) }
+                        if !heroInfo.duration.isEmpty { Text(heroInfo.duration).monospacedDigit() }
                     }
+                    .font(.system(size: 26)).foregroundStyle(W.textSecondary)
+                    HStack(spacing: 20) {
+                        Button {
+                            guard let p = store.profile else { return }
+                            PlayerModel.shared.playVOD(url: Xtream(p: p).movieURL(m), title: m.name, key: "m\(m.id)")
+                        } label: { Label(r > 60 ? "Wznów" : "Odtwórz", systemImage: "play.fill") }.buttonStyle(PillStyle(primary: true))
+                        Button { store.toggleFav("vod", String(m.id)) } label: {
+                            Label("Moja lista", systemImage: store.isFav("vod", String(m.id)) ? "checkmark" : "plus")
+                        }.buttonStyle(PillStyle())
+                        if let ch = lastChannel {
+                            Button {
+                                nav.liveCat = ch.catId; nav.section = .live
+                                PlayerModel.shared.playLive(ch, in: lib.chByCat[ch.catId] ?? [ch]); PlayerModel.shared.fullscreen = true
+                            } label: { Label(ch.name, systemImage: "dot.radiowaves.left.and.right") }.buttonStyle(PillStyle())
+                        }
+                    }
+                    .padding(.top, 8)
+                } else if let ch = lastChannel {
+                    RubyLabel("Ostatnio oglądany kanał")
+                    Text(ch.name).font(.system(size: 76, weight: .heavy)).lineLimit(1)
+                    Button {
+                        nav.liveCat = ch.catId; nav.section = .live
+                        PlayerModel.shared.playLive(ch, in: lib.chByCat[ch.catId] ?? [ch]); PlayerModel.shared.fullscreen = true
+                    } label: { Label("Oglądaj", systemImage: "play.fill") }.buttonStyle(PillStyle(primary: true))
                 } else {
-                    Badge("WUJA TV", fire: true)
-                    Text("Witaj!").font(.system(size: 60, weight: .heavy))
-                    Text(lib.loading ? "Wczytuję listy kanałów…" : "\(lib.channels.count) kanałów · \(lib.movies.count) filmów · \(lib.series.count) seriali").foregroundStyle(T.text2)
-                    Button("▶  LIVE TV") { nav.section = .live }.buttonStyle(PillStyle(primary: true))
+                    RubyLabel("Wuja TV")
+                    Text(lib.loading ? "Wczytuję listy…" : "Witaj").font(.system(size: 76, weight: .heavy))
+                    Button { nav.section = .live } label: { Label("Live TV", systemImage: "play.fill") }.buttonStyle(PillStyle(primary: true))
                 }
             }
-            .padding(44)
+            .padding(.leading, W.marginH).padding(.bottom, 50)
         }
-        .frame(height: 380)
-        .padding(.trailing, 20)
+        .frame(height: 760)
         .focusSection()
     }
 
-    private func channelChip(_ ch: Channel, list: [Channel]) -> some View {
+    private func channelCard(_ ch: Channel, list: [Channel]) -> some View {
         Button {
-            nav.liveCat = nil
-            nav.section = .live
+            nav.liveCat = nil; nav.section = .live
             PlayerModel.shared.playLive(ch, in: list)
-        } label: {
-            HStack(spacing: 16) {
-                Logo(url: ch.icon, name: ch.name).frame(width: 80, height: 54)
-                Text(ch.name).font(.system(size: 24, weight: .bold)).lineLimit(1).frame(maxWidth: 280, alignment: .leading)
-            }
-        }
-        .buttonStyle(CardStyle(radius: 14, padH: 14, padV: 12))
-    }
-
-    private func rail<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(title).font(.system(size: 34, weight: .heavy))
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 30) { content() }.padding(.vertical, 24).padding(.horizontal, 6)
-            }
-        }
-        .focusSection()
+        } label: { WideCard(title: ch.name, image: ch.icon, logoStyle: true) }
+        .buttonStyle(LiftStyle())
     }
 }
 
@@ -118,32 +183,33 @@ struct VodView: View {
     @State private var open: Movie?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            TopBar(placeholder: "Szukaj filmu…", query: $q, editMode: $editMode)
+        VStack(alignment: .leading, spacing: 20) {
+            SectionBar(placeholder: "Szukaj filmu…", query: $q, editMode: $editMode)
             HStack(alignment: .top, spacing: 30) {
                 CategoryColumn(sec: "vod", cats: lib.vodCats, counts: lib.vodCounts, total: lib.movies.count, selected: $cat, editMode: editMode).frame(width: 400)
                 ScrollView {
-                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(260), spacing: 30), count: 5), spacing: 40) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(260), spacing: 30), count: 5), spacing: 44) {
                         ForEach(shown) { m in
                             Button { open = m } label: {
                                 Poster(title: m.name, icon: m.icon, rating: m.rating, fav: store.isFav("vod", String(m.id)),
                                        progress: progress("m\(m.id)"))
                             }
-                            .buttonStyle(CardStyle(padH: 10, padV: 10))
+                            .buttonStyle(LiftStyle())
                             .contextMenu { Button(store.isFav("vod", String(m.id)) ? "Usuń z ulubionych" : "♥ Dodaj do ulubionych") { store.toggleFav("vod", String(m.id)) } }
                         }
                     }
-                    .padding(20)
-                    if shown.isEmpty && !lib.loading { Text("Brak filmów").foregroundStyle(T.text2).padding(30) }
+                    .padding(26)
+                    if shown.isEmpty { if lib.loading { ProgressView().padding(40) } else { EmptyState(icon: "film", text: "Brak filmów") } }
                 }
                 .focusSection()
             }
         }
+        .padding(.horizontal, W.marginH - 20)
         .sheet(item: $open) { m in MovieDetail(m: m).environmentObject(store) }
         .task(id: "\(cat)|\(q)|\(lib.movies.count)|\(store.editsVersion)") { await rebuild() }
     }
 
-    private func progress(_ k: String) -> Double { (store.resume[k] ?? 0) > 60 ? 0.5 : 0 }
+    private func progress(_ k: String) -> Double { store.progress(k) }
 
     private func rebuild() async {
         let hc = store.edit(store.editKey("vod", "cats")).hidden
@@ -174,24 +240,25 @@ struct SeriesView: View {
     @State private var open: Series?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            TopBar(placeholder: "Szukaj serialu…", query: $q, editMode: $editMode)
+        VStack(alignment: .leading, spacing: 20) {
+            SectionBar(placeholder: "Szukaj serialu…", query: $q, editMode: $editMode)
             HStack(alignment: .top, spacing: 30) {
                 CategoryColumn(sec: "series", cats: lib.seriesCats, counts: lib.seriesCounts, total: lib.series.count, selected: $cat, editMode: editMode).frame(width: 400)
                 ScrollView {
-                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(260), spacing: 30), count: 5), spacing: 40) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(260), spacing: 30), count: 5), spacing: 44) {
                         ForEach(shown) { s in
                             Button { open = s } label: { Poster(title: s.name, icon: s.icon, rating: s.rating, fav: store.isFav("series", String(s.id))) }
-                                .buttonStyle(CardStyle(padH: 10, padV: 10))
+                                .buttonStyle(LiftStyle())
                                 .contextMenu { Button(store.isFav("series", String(s.id)) ? "Usuń z ulubionych" : "♥ Dodaj do ulubionych") { store.toggleFav("series", String(s.id)) } }
                         }
                     }
-                    .padding(20)
-                    if shown.isEmpty && !lib.loading { Text("Brak seriali").foregroundStyle(T.text2).padding(30) }
+                    .padding(26)
+                    if shown.isEmpty { if lib.loading { ProgressView().padding(40) } else { EmptyState(icon: "rectangle.stack", text: "Brak seriali") } }
                 }
                 .focusSection()
             }
         }
+        .padding(.horizontal, W.marginH - 20)
         .sheet(item: $open) { s in SeriesDetail(s: s).environmentObject(store) }
         .task(id: "\(cat)|\(q)|\(lib.series.count)|\(store.editsVersion)") { await rebuild() }
     }
@@ -225,32 +292,34 @@ struct MovieDetail: View {
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
-            T.bg.ignoresSafeArea()
-            if let b = info.backdrop { CachedImage(url: b, maxPixel: 1920, fill: true).opacity(0.35).ignoresSafeArea() }
-            LinearGradient(colors: [T.bg.opacity(0.2), T.bg], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
-            HStack(alignment: .bottom, spacing: 50) {
-                Poster(title: m.name, icon: m.icon, rating: m.rating)
+            W.canvasTop.ignoresSafeArea()
+            if let b = info.backdrop { CachedImage(url: b, maxPixel: 1920, fill: true).opacity(0.4).ignoresSafeArea() }
+            LinearGradient(colors: [W.canvasTop.opacity(0.2), W.canvasTop], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
+            HStack(alignment: .bottom, spacing: 56) {
+                Poster(title: m.name, icon: m.icon, rating: m.rating, width: 300)
                 VStack(alignment: .leading, spacing: 18) {
-                    Badge("FILM" + (info.genre.isEmpty ? "" : " · " + info.genre.uppercased()), fire: true)
-                    Text(m.name).font(.system(size: 54, weight: .heavy)).lineLimit(2)
-                    Text([info.year, info.duration].filter { !$0.isEmpty }.joined(separator: " · ")).foregroundStyle(T.text2)
-                    if !info.plot.isEmpty { Text(info.plot).font(.system(size: 24)).foregroundStyle(T.text2).lineLimit(5) }
-                    if !info.director.isEmpty { Text("Reżyseria: \(info.director)").font(.system(size: 21)).foregroundStyle(T.muted).lineLimit(1) }
-                    if !info.cast.isEmpty { Text("Obsada: \(info.cast)").font(.system(size: 21)).foregroundStyle(T.muted).lineLimit(2) }
+                    RubyLabel(info.genre.isEmpty ? "Film" : "Film · " + info.genre)
+                    Text(m.name).font(.system(size: 58, weight: .heavy)).lineLimit(2)
+                    Text([info.year, info.duration].filter { !$0.isEmpty }.joined(separator: " · ")).font(.system(size: 26)).monospacedDigit().foregroundStyle(W.textSecondary)
+                    if !info.plot.isEmpty { Text(info.plot).font(.system(size: 26)).foregroundStyle(W.textSecondary).lineLimit(5) }
+                    if !info.director.isEmpty { Text("Reżyseria: \(info.director)").font(.system(size: 22)).foregroundStyle(W.textTertiary).lineLimit(1) }
+                    if !info.cast.isEmpty { Text("Obsada: \(info.cast)").font(.system(size: 22)).foregroundStyle(W.textTertiary).lineLimit(2) }
                     HStack(spacing: 22) {
                         let r = store.resume["m\(m.id)"] ?? 0
                         if r > 60 {
-                            Button("▶  WZNÓW OD \(Int(r) / 60) MIN") { play(resume: true) }.buttonStyle(PillStyle(primary: true))
-                            Button("OD POCZĄTKU") { play(resume: false) }.buttonStyle(PillStyle())
+                            Button { play(resume: true) } label: { Label("Wznów od \(Int(r) / 60) min", systemImage: "play.fill") }.buttonStyle(PillStyle(primary: true))
+                            Button { play(resume: false) } label: { Label("Od początku", systemImage: "arrow.counterclockwise") }.buttonStyle(PillStyle())
                         } else {
-                            Button("▶  ODTWÓRZ") { play(resume: false) }.buttonStyle(PillStyle(primary: true))
+                            Button { play(resume: false) } label: { Label("Odtwórz", systemImage: "play.fill") }.buttonStyle(PillStyle(primary: true))
                         }
-                        Button(store.isFav("vod", String(m.id)) ? "♥  W ULUBIONYCH" : "＋  ULUBIONE") { store.toggleFav("vod", String(m.id)) }.buttonStyle(PillStyle())
+                        Button { store.toggleFav("vod", String(m.id)) } label: {
+                            Label("Moja lista", systemImage: store.isFav("vod", String(m.id)) ? "checkmark" : "plus")
+                        }.buttonStyle(PillStyle())
                     }
                     .padding(.top, 10)
                 }
             }
-            .padding(80)
+            .padding(W.marginH)
         }
         .task { if let p = store.profile { info = await Xtream(p: p).vodInfo(m.id) } }
     }
@@ -275,50 +344,58 @@ struct SeriesDetail: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            T.bg.ignoresSafeArea()
-            HStack(alignment: .top, spacing: 50) {
-                VStack(alignment: .leading, spacing: 20) {
-                    Poster(title: s.name, icon: s.icon, rating: s.rating)
-                    Button(store.isFav("series", String(s.id)) ? "♥  W ULUBIONYCH" : "＋  ULUBIONE") { store.toggleFav("series", String(s.id)) }.buttonStyle(PillStyle())
+            Backdrop()
+            HStack(alignment: .top, spacing: 56) {
+                VStack(alignment: .leading, spacing: 24) {
+                    Poster(title: s.name, icon: s.icon, rating: s.rating, width: 300)
+                    Button { store.toggleFav("series", String(s.id)) } label: {
+                        Label("Moja lista", systemImage: store.isFav("series", String(s.id)) ? "checkmark" : "plus")
+                    }.buttonStyle(PillStyle())
                 }
+                .focusSection()
                 VStack(alignment: .leading, spacing: 20) {
-                    Text(s.name).font(.system(size: 50, weight: .heavy)).lineLimit(2)
-                    if let p = s.plot { Text(p).font(.system(size: 22)).foregroundStyle(T.text2).lineLimit(3) }
+                    RubyLabel("Serial")
+                    Text(s.name).font(.system(size: 52, weight: .heavy)).lineLimit(2)
+                    if let p = s.plot { Text(p).font(.system(size: 24)).foregroundStyle(W.textSecondary).lineLimit(3) }
                     if loading { ProgressView() }
                     let seasons = Array(Set(eps.map { $0.season })).sorted()
                     if seasons.count > 1 {
                         ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 16) {
+                            HStack(spacing: 14) {
                                 ForEach(seasons, id: \.self) { n in
-                                    Button("Sezon \(n)") { season = n }.buttonStyle(CardStyle(selected: n == season, radius: 12, padH: 20, padV: 10))
+                                    Button("Sezon \(n)") { season = n }.buttonStyle(PillStyle(primary: n == season))
                                 }
-                            }.padding(10)
+                            }.padding(.vertical, 20).padding(.horizontal, 10)
                         }
+                        .scrollClipDisabled()
                         .focusSection()
                     }
+                    if !loading && eps.isEmpty { EmptyState(icon: "rectangle.stack", text: "Brak odcinków") }
                     ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 10) {
+                        LazyVStack(alignment: .leading, spacing: 12) {
                             ForEach(eps.filter { $0.season == season || seasons.count <= 1 }) { e in
                                 Button { play(e) } label: {
-                                    HStack(spacing: 18) {
-                                        Text("\(e.num)").font(.system(size: 24, weight: .heavy)).foregroundStyle(T.fireEnd).frame(width: 50)
-                                        VStack(alignment: .leading, spacing: 4) {
-                                            Text(e.title).font(.system(size: 24, weight: .semibold)).lineLimit(1)
-                                            if let p = e.plot { Text(p).font(.system(size: 19)).foregroundStyle(T.text2).lineLimit(1) }
+                                    VStack(alignment: .leading, spacing: 8) {
+                                        HStack(spacing: 18) {
+                                            Text("\(e.num)").font(.system(size: 26, weight: .bold)).monospacedDigit().frame(width: 54)
+                                            VStack(alignment: .leading, spacing: 4) {
+                                                Text(e.title).font(.system(size: 26, weight: .semibold)).lineLimit(1)
+                                                if let p = e.plot { Text(p).font(.system(size: 20)).foregroundStyle(.secondary).lineLimit(1) }
+                                            }
+                                            Spacer()
                                         }
-                                        Spacer()
-                                        if (store.resume["e\(e.id)"] ?? 0) > 60 { Badge("wznów") }
+                                        if store.progress("e\(e.id)") > 0 { ThinProgress(value: store.progress("e\(e.id)")) }
                                     }
                                 }
-                                .buttonStyle(CardStyle(radius: 12, padH: 18, padV: 12))
+                                .buttonStyle(CardStyle(radius: 16, padH: 20, padV: 14))
                             }
                         }
-                        .padding(10)
+                        .padding(16)
                     }
                     .focusSection()
                 }
             }
-            .padding(70)
+            .padding(W.marginH)
         }
         .task {
             guard let p = store.profile else { return }
@@ -350,46 +427,86 @@ struct FavsView: View {
         let fs = Set(store.favs[store.key("series")] ?? [])
         let series = fs.isEmpty ? [] : lib.series.filter { fs.contains(String($0.id)) }
         ScrollView {
-            VStack(alignment: .leading, spacing: 40) {
-                Text("Ulubione").font(.system(size: 48, weight: .heavy))
-                section("Kanały", empty: chans.isEmpty) {
-                    ForEach(chans) { ch in
-                        Button { nav.section = .live; PlayerModel.shared.playLive(ch, in: chans) } label: {
-                            HStack(spacing: 16) {
-                                Logo(url: ch.icon, name: ch.name).frame(width: 80, height: 54)
-                                Text(ch.name).font(.system(size: 24, weight: .bold)).lineLimit(1).frame(maxWidth: 280, alignment: .leading)
-                            }
+            VStack(alignment: .leading, spacing: 30) {
+                if chans.isEmpty && movies.isEmpty && series.isEmpty {
+                    EmptyState(icon: "heart", text: "Nic tu jeszcze nie ma.\nPrzytrzymaj OK na kanale, filmie lub serialu i wybierz „Dodaj do ulubionych”.").padding(.top, 120)
+                }
+                if !chans.isEmpty {
+                    Shelf(title: "Kanały") {
+                        ForEach(chans) { ch in
+                            Button { nav.section = .live; PlayerModel.shared.playLive(ch, in: chans) } label: { WideCard(title: ch.name, image: ch.icon, logoStyle: true) }
+                                .buttonStyle(LiftStyle())
+                                .contextMenu { Button("Usuń z ulubionych") { store.toggleFav("live", String(ch.id)) } }
                         }
-                        .buttonStyle(CardStyle(radius: 14, padH: 14, padV: 12))
-                        .contextMenu { Button("Usuń z ulubionych") { store.toggleFav("live", String(ch.id)) } }
                     }
                 }
-                section("Filmy", empty: movies.isEmpty) {
-                    ForEach(movies) { m in
-                        Button { movieOpen = m } label: { Poster(title: m.name, icon: m.icon, rating: m.rating, fav: true) }.buttonStyle(CardStyle(padH: 10, padV: 10))
+                if !movies.isEmpty {
+                    Shelf(title: "Filmy") {
+                        ForEach(movies) { m in Button { movieOpen = m } label: { Poster(title: m.name, icon: m.icon, rating: m.rating, progress: store.progress("m\(m.id)")) }.buttonStyle(LiftStyle()) }
                     }
                 }
-                section("Seriale", empty: series.isEmpty) {
-                    ForEach(series) { s in
-                        Button { seriesOpen = s } label: { Poster(title: s.name, icon: s.icon, rating: s.rating, fav: true) }.buttonStyle(CardStyle(padH: 10, padV: 10))
+                if !series.isEmpty {
+                    Shelf(title: "Seriale") {
+                        ForEach(series) { s in Button { seriesOpen = s } label: { Poster(title: s.name, icon: s.icon, rating: s.rating) }.buttonStyle(LiftStyle()) }
                     }
                 }
             }
-            .padding(.leading, 40)
+            .padding(.bottom, W.marginV)
         }
         .sheet(item: $movieOpen) { m in MovieDetail(m: m).environmentObject(store) }
         .sheet(item: $seriesOpen) { s in SeriesDetail(s: s).environmentObject(store) }
     }
+}
 
-    private func section<C: View>(_ title: String, empty: Bool, @ViewBuilder _ content: () -> C) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(title).font(.system(size: 32, weight: .heavy))
-            if empty {
-                Text("Brak – przytrzymaj OK na pozycji i wybierz „Dodaj do ulubionych”.").foregroundStyle(T.text2)
-            } else {
-                ScrollView(.horizontal, showsIndicators: false) { LazyHStack(spacing: 30) { content() }.padding(.vertical, 24).padding(.horizontal, 6) }
+// MARK: - Szukaj (kanały, filmy i seriale naraz)
+
+struct SearchView: View {
+    @EnvironmentObject var store: Store
+    @ObservedObject var lib = Library.shared
+    @ObservedObject var nav = Nav.shared
+    @State private var q = ""
+    @State private var chans: [Channel] = []
+    @State private var movies: [Movie] = []
+    @State private var series: [Series] = []
+    @State private var busy = false
+    @State private var movieOpen: Movie?
+    @State private var seriesOpen: Series?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 30) {
+                TextField("Szukaj kanałów, filmów i seriali…", text: $q).padding(.horizontal, W.marginH)
+                if busy { ProgressView().frame(maxWidth: .infinity) }
+                if q.count >= 2 && !busy && chans.isEmpty && movies.isEmpty && series.isEmpty { EmptyState(icon: "magnifyingglass", text: "Brak wyników dla „\(q)”") }
+                if q.count < 2 { EmptyState(icon: "magnifyingglass", text: "Wpisz co najmniej 2 litery") }
+                if !chans.isEmpty {
+                    Shelf(title: "Kanały") {
+                        ForEach(chans) { ch in
+                            Button { nav.section = .live; PlayerModel.shared.playLive(ch, in: chans) } label: { WideCard(title: ch.name, image: ch.icon, logoStyle: true) }.buttonStyle(LiftStyle())
+                        }
+                    }
+                }
+                if !movies.isEmpty { Shelf(title: "Filmy") { ForEach(movies) { m in Button { movieOpen = m } label: { Poster(title: m.name, icon: m.icon, rating: m.rating) }.buttonStyle(LiftStyle()) } } }
+                if !series.isEmpty { Shelf(title: "Seriale") { ForEach(series) { s in Button { seriesOpen = s } label: { Poster(title: s.name, icon: s.icon, rating: s.rating) }.buttonStyle(LiftStyle()) } } }
             }
+            .padding(.bottom, W.marginV)
         }
-        .focusSection()
+        .sheet(item: $movieOpen) { m in MovieDetail(m: m).environmentObject(store) }
+        .sheet(item: $seriesOpen) { s in SeriesDetail(s: s).environmentObject(store) }
+        .task(id: q) {
+            let qq = fold(q.trimmingCharacters(in: .whitespaces))
+            guard qq.count >= 2 else { chans = []; movies = []; series = []; return }
+            try? await Task.sleep(nanoseconds: 350_000_000)   // czekamy, aż użytkownik skończy pisać
+            if Task.isCancelled { return }
+            busy = true
+            let (c, m, s) = (lib.channels, lib.movies, lib.series)
+            let r = await Task.detached(priority: .userInitiated) {
+                (Array(c.lazy.filter { fold($0.name).contains(qq) }.prefix(40)),
+                 Array(m.lazy.filter { fold($0.name).contains(qq) }.prefix(40)),
+                 Array(s.lazy.filter { fold($0.name).contains(qq) }.prefix(40)))
+            }.value
+            if Task.isCancelled { return }
+            chans = r.0; movies = r.1; series = r.2; busy = false
+        }
     }
 }

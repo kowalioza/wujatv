@@ -72,22 +72,21 @@ struct CategoryColumn: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            TextField("Szukaj kategorii…", text: $query).font(.system(size: 24))
+            if cats.count > 14 { TextField("Szukaj kategorii…", text: $query).font(.system(size: 24)) }
             ScrollViewReader { sv in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 4) {
                         ForEach(rows) { r in
                             Button { tap(r) } label: {
-                                HStack(spacing: 10) {
-                                    if r.pinned { Text("📌").font(.system(size: 16)) }
-                                    if r.hidden { Image(systemName: "eye.slash").font(.system(size: 18)).foregroundStyle(T.muted) }
-                                    Text(r.name).font(.system(size: 24, weight: .semibold)).lineLimit(1)
-                                        .foregroundStyle(r.hidden ? T.muted : (selected == r.id ? Color(red: 1, green: 0.7, blue: 0.42) : T.text))
+                                HStack(spacing: 14) {
+                                    Image(systemName: r.id == "*fav" ? "star.fill" : r.id == "*all" ? "globe" : r.hidden ? "eye.slash" : r.pinned ? "pin.fill" : "square.stack")
+                                        .font(.system(size: 24)).frame(width: 36).foregroundStyle(.secondary)
+                                    Text(r.name).font(.system(size: 27, weight: .semibold)).lineLimit(1).opacity(r.hidden ? 0.45 : 1)
                                     Spacer(minLength: 4)
-                                    if let n = r.count { Text("\(n)").font(.system(size: 19, weight: .semibold)).foregroundStyle(T.muted).monospacedDigit() }
+                                    if let n = r.count { Text("\(n)").font(.system(size: 23, weight: .medium)).foregroundStyle(.secondary).monospacedDigit() }
                                 }
                             }
-                            .buttonStyle(CardStyle(selected: selected == r.id, radius: 12, padH: 16, padV: 10, fireWhenSelected: false))
+                            .buttonStyle(CategoryStyle(selected: selected == r.id))
                             .contextMenu {
                                 if !r.id.hasPrefix("*") {
                                     Button(r.pinned ? "Odepnij" : "📌 Przypnij na górę") { store.togglePin(sec, r.id) }
@@ -124,7 +123,7 @@ struct CategoryColumn: View {
         let ordered = store.apply(key, cats, id: { $0.id }, showHidden: editMode)
         let pins = editMode ? [] : (store.pins[store.key(sec)] ?? [])
         let favCount = (store.favs[store.key(sec)] ?? []).count
-        var out = [CatRow(id: "*fav", name: "★ Ulubione", count: favCount, pinned: false, hidden: false),
+        var out = [CatRow(id: "*fav", name: "Ulubione", count: favCount, pinned: false, hidden: false),
                    CatRow(id: "*all", name: "Wszystkie", count: total, pinned: false, hidden: false)]
         let q = fold(query.trimmingCharacters(in: .whitespaces))
         var pinned: [CatRow] = [], rest: [CatRow] = []
@@ -140,20 +139,40 @@ struct CategoryColumn: View {
     }
 }
 
-/// Pasek górny sekcji: wyszukiwanie + „Edytuj listy”.
-struct TopBar: View {
+/// Wiersz kategorii: bez tła, wybrana – jasna z rubinowym paskiem, focus – jasna uniesiona.
+struct CategoryStyle: ButtonStyle {
+    let selected: Bool
+    func makeBody(configuration: Configuration) -> some View { CatBody(configuration: configuration, selected: selected) }
+    struct CatBody: View {
+        let configuration: Configuration
+        let selected: Bool
+        @Environment(\.isFocused) private var focused
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+            configuration.label
+                .padding(.horizontal, 18).padding(.vertical, 16)
+                .foregroundStyle(focused ? W.focusText : W.textPrimary)
+                .background(shape.fill(focused ? W.focusFill : (selected ? Color.white.opacity(0.18) : Color.clear)))
+                .overlay(alignment: .leading) { if selected { Capsule().fill(W.accentRuby).frame(width: 6).padding(.vertical, 8) } }
+                .scaleEffect(focused ? 1.02 : 1)
+                .shadow(color: .black.opacity(focused ? 0.45 : 0), radius: 24, y: 12)
+                .animation(W.spring, value: focused)
+        }
+    }
+}
+
+/// Pasek sekcji: wyszukiwanie + „Edytuj listy”.
+struct SectionBar: View {
     let placeholder: String
     @Binding var query: String
     @Binding var editMode: Bool
     var body: some View {
         HStack(spacing: 24) {
             TextField(placeholder, text: $query).font(.system(size: 24)).frame(maxWidth: 900)
-            Button { editMode.toggle() } label: {
-                Text(editMode ? "✓ Gotowe" : "Edytuj listy").font(.system(size: 22, weight: .semibold))
-            }
-            .buttonStyle(CardStyle(selected: editMode, radius: 12, padH: 22, padV: 12))
+            Button { editMode.toggle() } label: { Label(editMode ? "Gotowe" : "Edytuj listy", systemImage: editMode ? "checkmark" : "slider.horizontal.3") }
+                .buttonStyle(PillStyle(primary: editMode))
             if editMode {
-                Text("Wybierz kategorię lub pozycję, aby ją ukryć, przenieść lub zmienić nazwę").font(.system(size: 20)).foregroundStyle(T.text2)
+                Text("Wybierz kategorię lub pozycję, aby ją ukryć, przenieść lub zmienić nazwę").font(.system(size: 20)).foregroundStyle(W.textSecondary)
             }
             Spacer()
         }

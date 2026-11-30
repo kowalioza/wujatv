@@ -1,0 +1,347 @@
+import SwiftUI
+import UIKit
+
+// MARK: - Tokeny „Wuja TV — tvOS Liquid Glass”
+
+extension Color {
+    init(hex: String) {
+        var h = hex.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
+        if h.count == 3 { h = h.map { "\($0)\($0)" }.joined() }
+        let v = UInt64(h, radix: 16) ?? 0
+        self.init(red: Double((v >> 16) & 0xFF) / 255, green: Double((v >> 8) & 0xFF) / 255, blue: Double(v & 0xFF) / 255)
+    }
+}
+
+enum W {
+    static let canvasTop = Color(hex: "#0A0B0F")
+    static let canvasBottom = Color(hex: "#14151D")
+    static let accentRuby = Color(hex: "#D93848")
+    static let accentRubyLight = Color(hex: "#E85664")
+    static let textPrimary = Color(hex: "#F5F5F7")
+    static let textSecondary = Color(hex: "#A1A1A6")
+    static let textTertiary = Color(hex: "#6E6E73")
+    static let glassSpecularBorder = Color.white.opacity(0.16)
+    static let focusFill = Color(hex: "#F5F5F7")
+    static let focusText = Color(hex: "#0A0B0F")
+    static let rowFill = Color.white.opacity(0.07)
+    static let spring = Animation.spring(response: 0.28, dampingFraction: 0.78)
+    /// bezpieczne marginesy 10-foot UI
+    static let marginH: CGFloat = 80
+    static let marginV: CGFloat = 48
+    static let ok = Color(hex: "#34C759")
+    static let warn = Color(hex: "#FFD60A")
+    static let bad = Color(hex: "#FF453A")
+}
+
+/// Zgodność ze starszym kodem widoków (te same nazwy, nowe wartości).
+enum T {
+    static let bg = W.canvasTop
+    static let surface = Color.white.opacity(0.07)
+    static let border = W.glassSpecularBorder
+    static let fireEnd = W.accentRuby
+    static let focus = W.accentRuby
+    static let text = W.textPrimary
+    static let text2 = W.textSecondary
+    static let muted = W.textTertiary
+    static let ok = W.ok
+    static let warn = W.warn
+    static let bad = W.bad
+}
+let accent = W.accentRuby
+
+func fold(_ s: String) -> String { s.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "pl_PL")) }
+
+struct Backdrop: View {
+    var body: some View {
+        LinearGradient(colors: [W.canvasTop, W.canvasBottom], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
+    }
+}
+
+// MARK: - Liquid Glass
+
+/// Szklana powierzchnia: natywny `.glassEffect` na tvOS 26+ (gdy aplikacja jest budowana nowym Xcode),
+/// w pozostałych przypadkach `.ultraThinMaterial` z jasnym obramowaniem.
+struct WujaGlass<S: InsettableShape>: ViewModifier {
+    let shape: S
+    var isFocused = false
+    var scale: CGFloat = 1.04
+    func body(content: Content) -> some View {
+        surface(content)
+            .overlay(shape.strokeBorder(W.glassSpecularBorder, lineWidth: 1))
+            .scaleEffect(isFocused ? scale : 1)
+            .shadow(color: .black.opacity(isFocused ? 0.45 : 0), radius: 24, y: 12)
+            .animation(W.spring, value: isFocused)
+    }
+    @ViewBuilder private func surface(_ content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(tvOS 26.0, *) {
+            content.glassEffect(.regular, in: shape)
+        } else {
+            content.background(.ultraThinMaterial, in: shape)
+        }
+        #else
+        content.background(.ultraThinMaterial, in: shape)
+        #endif
+    }
+}
+
+extension View {
+    func wujaGlass(cornerRadius: CGFloat = 20, isFocused: Bool = false) -> some View {
+        modifier(WujaGlass(shape: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous), isFocused: isFocused))
+    }
+    func wujaGlassCapsule() -> some View { modifier(WujaGlass(shape: Capsule())) }
+}
+
+// MARK: - Style przycisków (focus w stylu Apple: jasna, uniesiona karta z ciemnym tekstem)
+
+/// Wiersz listy / karta. Teksty w środku powinny używać stylów .primary / .secondary / .tertiary,
+/// żeby przy focusie same zmieniły się na ciemne.
+struct CardStyle: ButtonStyle {
+    var selected = false
+    var radius: CGFloat = 16
+    var padH: CGFloat = 18
+    var padV: CGFloat = 12
+    var fireWhenSelected = true   // zgodność ze starszym kodem (bez znaczenia)
+    var scale: CGFloat = 1.02
+    func makeBody(configuration: Configuration) -> some View { CardBody(configuration: configuration, s: self) }
+
+    struct CardBody: View {
+        let configuration: Configuration
+        let s: CardStyle
+        @Environment(\.isFocused) private var focused
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: s.radius, style: .continuous)
+            configuration.label
+                .padding(.horizontal, s.padH).padding(.vertical, s.padV)
+                .foregroundStyle(focused ? W.focusText : W.textPrimary)
+                .background(shape.fill(focused ? W.focusFill : (s.selected ? Color.white.opacity(0.16) : W.rowFill)))
+                .overlay(shape.strokeBorder(focused ? Color.clear : W.glassSpecularBorder.opacity(s.selected ? 1 : 0.5), lineWidth: 1))
+                .overlay(alignment: .leading) {
+                    if s.selected && !focused { Capsule().fill(W.accentRuby).frame(width: 5).padding(.vertical, 10).padding(.leading, 3) }
+                }
+                .scaleEffect(configuration.isPressed ? 0.98 : (focused ? s.scale : 1))
+                .shadow(color: .black.opacity(focused ? 0.45 : 0), radius: 24, y: 12)
+                .animation(W.spring, value: focused)
+        }
+    }
+}
+
+/// Plakat / kafel: samo uniesienie i cień, bez tła.
+struct LiftStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { LiftBody(configuration: configuration) }
+    struct LiftBody: View {
+        let configuration: Configuration
+        @Environment(\.isFocused) private var focused
+        var body: some View {
+            configuration.label
+                .scaleEffect(configuration.isPressed ? 0.98 : (focused ? 1.06 : 1))
+                .shadow(color: .black.opacity(focused ? 0.5 : 0), radius: 24, y: 14)
+                .brightness(focused ? 0.04 : 0)
+                .animation(W.spring, value: focused)
+        }
+    }
+}
+
+/// Przycisk kapsułowy: główny – biały z ciemnym tekstem; zwykły – szklany, przy focusie biały.
+struct PillStyle: ButtonStyle {
+    var primary = false
+    func makeBody(configuration: Configuration) -> some View { PillBody(configuration: configuration, primary: primary) }
+    struct PillBody: View {
+        let configuration: Configuration
+        let primary: Bool
+        @Environment(\.isFocused) private var focused
+        var body: some View {
+            let light = primary || focused
+            configuration.label
+                .font(.system(size: 28, weight: .semibold))
+                .foregroundStyle(light ? W.focusText : W.textPrimary)
+                .padding(.horizontal, 34).padding(.vertical, 16)
+                .background(Capsule().fill(light ? W.focusFill.opacity(primary && !focused ? 0.92 : 1) : Color.white.opacity(0.14)))
+                .overlay(Capsule().strokeBorder(light ? Color.clear : W.glassSpecularBorder, lineWidth: 1))
+                .scaleEffect(configuration.isPressed ? 0.97 : (focused ? 1.05 : 1))
+                .shadow(color: .black.opacity(focused ? 0.45 : 0), radius: 24, y: 12)
+                .animation(W.spring, value: focused)
+        }
+    }
+}
+
+/// Okrągły szklany przycisk z ikoną SF Symbols.
+struct CircleStyle: ButtonStyle {
+    var size: CGFloat = 76
+    func makeBody(configuration: Configuration) -> some View { CircleBody(configuration: configuration, size: size) }
+    struct CircleBody: View {
+        let configuration: Configuration
+        let size: CGFloat
+        @Environment(\.isFocused) private var focused
+        var body: some View {
+            configuration.label
+                .font(.system(size: size * 0.38, weight: .semibold))
+                .foregroundStyle(focused ? W.focusText : W.textPrimary)
+                .frame(width: size, height: size)
+                .background(Circle().fill(focused ? W.focusFill : Color.white.opacity(0.16)))
+                .overlay(Circle().strokeBorder(focused ? Color.clear : W.glassSpecularBorder, lineWidth: 1))
+                .scaleEffect(focused ? 1.1 : 1)
+                .shadow(color: .black.opacity(focused ? 0.45 : 0), radius: 20, y: 10)
+                .animation(W.spring, value: focused)
+        }
+    }
+}
+
+struct InvisibleButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { configuration.label }
+}
+
+// MARK: - Drobne komponenty
+
+/// Monochromatyczna plakietka (np. „1080p”); `fire` = wariant z rubinową kropką (NA ŻYWO).
+struct Badge: View {
+    let t: String
+    var fire = false
+    init(_ t: String, fire: Bool = false) { self.t = t; self.fire = fire }
+    var body: some View {
+        HStack(spacing: 8) {
+            if fire { Circle().fill(W.accentRuby).frame(width: 10, height: 10) }
+            Text(t).font(.system(size: 20, weight: .semibold)).monospacedDigit()
+        }
+        .padding(.horizontal, 12).padding(.vertical, 5)
+        .background(Color.black.opacity(0.45), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
+        .foregroundStyle(W.textPrimary)
+    }
+}
+
+/// Rubinowa etykieta sekcji (np. „OSTATNIO OGLĄDANE”).
+struct RubyLabel: View {
+    let t: String
+    init(_ t: String) { self.t = t }
+    var body: some View { Text(t.uppercased()).font(.system(size: 22, weight: .semibold)).tracking(1).foregroundStyle(W.accentRubyLight) }
+}
+
+struct ThinProgress: View {
+    let value: Double
+    var body: some View {
+        GeometryReader { g in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.gray.opacity(0.35))
+                Capsule().fill(W.accentRuby).frame(width: g.size.width * CGFloat(max(0, min(1, value))))
+            }
+        }
+        .frame(height: 3)
+    }
+}
+
+struct QualityDot: View {
+    let level: Int
+    var body: some View {
+        if level > 0 { Circle().fill(level == 1 ? W.ok : level == 2 ? W.warn : W.bad).frame(width: 12, height: 12) }
+    }
+}
+
+/// Logo kanału albo szklany kafelek z inicjałami.
+struct Logo: View {
+    let url: String?
+    let name: String
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color(hex: "#2A2B33"))
+            Text(String(name.filter { $0.isLetter || $0.isNumber }.prefix(2)).uppercased())
+                .font(.system(size: 22, weight: .bold)).foregroundStyle(W.textSecondary)
+            if let u = url, !u.isEmpty { CachedImage(url: u, maxPixel: 200).padding(6).background(Color(hex: "#2A2B33")) }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+}
+
+/// Plakat 2:3 z oceną i paskiem postępu.
+struct Poster: View {
+    let title: String
+    let icon: String?
+    var rating: String?
+    var fav = false
+    var progress: Double = 0
+    var width: CGFloat = 240
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ZStack(alignment: .bottom) {
+                ZStack {
+                    LinearGradient(colors: [Color(hex: "#2A2B33"), Color(hex: "#1A1B22")], startPoint: .top, endPoint: .bottom)
+                    Text(title).font(.system(size: 22, weight: .semibold)).foregroundStyle(W.textSecondary).multilineTextAlignment(.center).padding(14)
+                    if let u = icon, !u.isEmpty { CachedImage(url: u, maxPixel: 500, fill: true) }
+                }
+                .frame(width: width, height: width * 1.5).clipped()
+                if progress > 0 { ThinProgress(value: progress).padding(.horizontal, 12).padding(.bottom, 10) }
+            }
+            .overlay(alignment: .topTrailing) {
+                HStack(spacing: 6) {
+                    if fav { Image(systemName: "heart.fill").font(.system(size: 18)).foregroundStyle(W.accentRuby) }
+                    if let r = rating, let v = Double(r), v > 0 { Badge("★ " + String(format: "%.1f", v)) }
+                }.padding(10)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(W.glassSpecularBorder, lineWidth: 1))
+            Text(title).font(.system(size: 22, weight: .medium)).lineLimit(1).frame(width: width, alignment: .leading).foregroundStyle(W.textSecondary)
+        }
+    }
+}
+
+// MARK: - Pamięć podręczna obrazków (logotypy, plakaty)
+
+final class ImageCache {
+    static let shared = ImageCache()
+    private let mem = NSCache<NSURL, UIImage>()
+    private let session: URLSession
+    private var inflight: [URL: [(UIImage?) -> Void]] = [:]
+    private let lock = NSLock()
+    init() {
+        mem.countLimit = 600
+        mem.totalCostLimit = 120 << 20
+        let c = URLSessionConfiguration.default
+        c.urlCache = URLCache(memoryCapacity: 16 << 20, diskCapacity: 300 << 20)
+        c.requestCachePolicy = .returnCacheDataElseLoad
+        c.timeoutIntervalForRequest = 15
+        c.httpMaximumConnectionsPerHost = 4
+        c.httpAdditionalHeaders = ["User-Agent": playerUserAgent]
+        session = URLSession(configuration: c)
+    }
+    func cached(_ u: URL) -> UIImage? { mem.object(forKey: u as NSURL) }
+    func load(_ u: URL, maxPixel: CGFloat, done: @escaping (UIImage?) -> Void) {
+        if let i = cached(u) { done(i); return }
+        lock.lock()
+        if inflight[u] != nil { inflight[u]!.append(done); lock.unlock(); return }
+        inflight[u] = [done]; lock.unlock()
+        session.dataTask(with: u) { [weak self] d, _, _ in
+            var img: UIImage?
+            if let d = d, let i = UIImage(data: d) {
+                let scale = min(1, maxPixel / max(i.size.width, i.size.height, 1))
+                if scale < 1 {
+                    let sz = CGSize(width: i.size.width * scale, height: i.size.height * scale)
+                    img = UIGraphicsImageRenderer(size: sz).image { _ in i.draw(in: CGRect(origin: .zero, size: sz)) }
+                } else { img = i }
+                if let im = img { self?.mem.setObject(im, forKey: u as NSURL, cost: Int(im.size.width * im.size.height * 4)) }
+            }
+            guard let self = self else { return }
+            self.lock.lock(); let cbs = self.inflight.removeValue(forKey: u) ?? []; self.lock.unlock()
+            DispatchQueue.main.async { cbs.forEach { $0(img) } }
+        }.resume()
+    }
+}
+
+struct CachedImage: View {
+    let url: String?
+    var maxPixel: CGFloat = 400
+    var fill = false
+    @State private var img: UIImage?
+    var body: some View {
+        Group {
+            if let i = img {
+                if fill { Image(uiImage: i).resizable().scaledToFill() } else { Image(uiImage: i).resizable().scaledToFit() }
+            } else { Color.clear }
+        }
+        .task(id: url) {
+            guard let s = url, !s.isEmpty, let u = URL(string: s) else { img = nil; return }
+            if let c = ImageCache.shared.cached(u) { img = c; return }
+            img = nil
+            img = await withCheckedContinuation { cont in ImageCache.shared.load(u, maxPixel: maxPixel) { cont.resume(returning: $0) } }
+        }
+    }
+}

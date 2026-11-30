@@ -85,6 +85,13 @@ final class Store: ObservableObject {
     var latExtra: [String: Double] = [:]
     var resume: [String: Double] = [:]
     var lastChannel: [String: Int] = [:]
+    /// długości filmów i odcinków (do paska postępu „Kontynuuj oglądanie”)
+    var lengths: [String: Double] = [:]
+    func progress(_ k: String) -> Double {
+        guard let t = resume[k], t > 60 else { return 0 }
+        guard let l = lengths[k], l > 0 else { return 0.5 }
+        return max(0.03, min(0.97, t / l))
+    }
 
     private init() {
         profiles = get("profiles") ?? []
@@ -98,6 +105,7 @@ final class Store: ObservableObject {
         latExtra = get("latExtra") ?? [:]
         resume = get("resume") ?? [:]
         lastChannel = get("lastChannel") ?? [:]
+        lengths = get("lengths") ?? [:]
         edits = get("edits") ?? [:]
         recentCh = get("recentCh") ?? [:]
         if currentId == nil || !profiles.contains(where: { $0.id == currentId }) { currentId = profiles.first?.id }
@@ -114,7 +122,7 @@ final class Store: ObservableObject {
     }
     func saveRuntime() {
         put("gapMem", gapMem); put("latExtra", latExtra); put("resume", resume)
-        put("qhist", qhist); put("lastChannel", lastChannel)
+        put("qhist", qhist); put("lastChannel", lastChannel); put("lengths", lengths)
     }
 
     // ---- ulubione / przypięte (osobno dla konta i sekcji) ----

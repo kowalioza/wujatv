@@ -18,6 +18,16 @@ final class PlayerStats: ObservableObject {
     @Published var position: Double = 0
     @Published var duration: Double = 0
     @Published var cushion: Double = 0
+    @Published var fps = 0
+    @Published var codec = ""
+    /// realne dane strumienia z odtwarzacza, np. „1080p · 50 fps · H.264”
+    var streamLabel: String {
+        var p: [String] = []
+        if videoSize.height > 0 { p.append(resLabel(videoSize)) }
+        if fps > 0 { p.append("\(fps) fps") }
+        if !codec.isEmpty { p.append(codec) }
+        return p.joined(separator: " · ")
+    }
 }
 
 /// Odtwarzacz: VLC czyta kanał z lokalnego bufora (Hub), a logika zapasu, zacięć, pamięci przerw dostawcy,
@@ -141,7 +151,7 @@ final class PlayerModel: NSObject, ObservableObject {
         Store.shared.lastChannel[Store.shared.currentId ?? "-"] = ch.id
         Store.shared.touchChannel(ch.id)
         stalls = []; sessionAt = Date(); minuteAt = Date(); stallStart = nil; setStalled(false)
-        videoSize = .zero; stats.videoSize = .zero
+        videoSize = .zero; stats.videoSize = .zero; stats.fps = 0; stats.codec = ""
         vlcOpened = false; firstDataAt = nil; directFallback = false; directTried = false; rateNow = 1
         gen = Hub.shared.reset()
         HLS.shared.reset(gen: gen)
@@ -289,6 +299,9 @@ final class PlayerModel: NSObject, ObservableObject {
             if avWait == nil { avWait = now }
             if stallStart == nil, let w = avWait, now.timeIntervalSince(w) > 0.7 { stallStart = w }
         }
+        if stats.fps == 0, pictureLogged, let f = item.tracks.map({ $0.currentVideoFrameRate }).max(), f > 1 {
+            let r = Int(f.rounded()); stats.fps = [24, 25, 30, 50, 60].min { abs($0 - r) < abs($1 - r) } ?? r
+        }
         if now.timeIntervalSince(avLogAt) >= 15 {
             avLogAt = now
             let ev = item.accessLog()?.events.last
@@ -434,6 +447,7 @@ final class PlayerModel: NSObject, ObservableObject {
         if kind == .vod, let k = vodKey {
             let t = Double(vlc.time.intValue) / 1000, len = duration
             Store.shared.resume[k] = (len > 0 && t > len - 120) ? 0 : t
+            if len > 0 { Store.shared.lengths[k] = len }
         }
     }
 
@@ -463,6 +477,7 @@ final class PlayerModel: NSObject, ObservableObject {
                 let compat = HLS.shared.avCompatible
                 if compat != nil || now.timeIntervalSince(f) > 3 {
                     engineDecided = true
+                    stats.codec = HLS.shared.codecName
                     useAV = pref == "apple" || (pref != "vlc" && compat == true && !vlcOnly.contains(channel?.id ?? -1))
                     dlog("odtwarzacz", "\(HLS.shared.describe) – używam: \(useAV ? "odtwarzacz Apple" : "VLC") (ustawienie: \(pref))")
                     if useAV { openAV() }

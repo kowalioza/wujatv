@@ -1,191 +1,239 @@
 import SwiftUI
 
-/// Pełny ekran: panel (OK), szybka lista kanałów (▲▼), menu akcji (⏯ lub przytrzymanie OK), Menu – wyjście.
-/// Cały pilot jest obsługiwany przez jeden niewidoczny przycisk, żeby przypadkowe muśnięcie gładzika
-/// nie przełączało kanałów (kanał zmienia się dopiero po wybraniu z listy).
+/// Pełny ekran: szklane kapsuły u góry, dolny dock z akcjami i poziomy Quick Zapper.
+/// Ukryty panel: OK – pokazuje panel, ▲▼ – od razu Quick Zapper, ◀▶ – przewijanie filmu.
+/// Menu: najpierw chowa Zapper/panel, dopiero potem zamyka odtwarzacz.
 struct FullscreenOverlay: View {
     @ObservedObject var p = PlayerModel.shared
     @ObservedObject var st = PlayerStats.shared
     @EnvironmentObject var store: Store
-    @State private var osd = true
-    @State private var osdAt = Date()
+    @State private var osd = false
     @State private var zapper = false
-    @State private var actions = false
+    @State private var touched = Date()
     @State private var audio = false
     @State private var subs = false
+    @State private var epgSheet = false
     @FocusState private var focus: FF?
-    enum FF: Hashable { case catcher, ch(Int) }
+    enum FF: Hashable { case catcher, btn(String), ch(Int) }
 
     var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            Button { if !zapper { toggleOSD() } } label: { Color.clear.contentShape(Rectangle()).frame(maxWidth: .infinity, maxHeight: .infinity) }
+        ZStack {
+            Button { show(zap: false) } label: { Color.clear.contentShape(Rectangle()).frame(maxWidth: .infinity, maxHeight: .infinity) }
                 .buttonStyle(InvisibleButtonStyle())
                 .focused($focus, equals: .catcher)
-                .onMoveCommand { d in move(d) }
-                .onPlayPauseCommand { if p.kind == .vod { p.togglePause(); showOSD() } else { actions = true } }
-                .onExitCommand { exit() }
-                .contextMenu { actionButtons }
+                .disabled(osd)
+                .onMoveCommand { d in
+                    if p.kind == .live { if d == .up || d == .down { show(zap: true) } else { show(zap: false) } }
+                    else { if d == .left { p.seek(-10) } else if d == .right { p.seek(30) }; show(zap: false) }
+                }
 
-            if st.stalled {
-                VStack(spacing: 16) { ProgressView(); Text("Buforowanie…").font(.system(size: 24)) }
-                    .padding(34).background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 22))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
+            if st.stalled { ProgressView().scaleEffect(1.6) }
             if !p.notice.isEmpty {
-                Text(p.notice).font(.system(size: 24, weight: .semibold)).padding(.horizontal, 30).padding(.vertical, 14)
-                    .background(.ultraThinMaterial, in: Capsule())
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.top, 60)
+                Text(p.notice).font(.system(size: 24, weight: .medium)).multilineTextAlignment(.center)
+                    .padding(.horizontal, 30).padding(.vertical, 14).wujaGlassCapsule()
+                    .frame(maxWidth: 1300).frame(maxHeight: .infinity, alignment: .top).padding(.top, osd ? 150 : W.marginV)
             }
-            if osd && !zapper { OSDPanel().transition(.opacity).allowsHitTesting(false) }
-            if zapper { zapperPanel.transition(.move(edge: .leading)) }
+            if osd {
+                VStack(spacing: 20) {
+                    topPills
+                    Spacer()
+                    dock
+                    if zapper && p.kind == .live { zapperRow }
+                }
+                .padding(.horizontal, W.marginH - 20).padding(.vertical, W.marginV)
+                .transition(.opacity)
+            }
         }
-        .onExitCommand { exit() }
-        .onAppear { focus = .catcher; showOSD() }
-        .onChange(of: p.channel?.id) { _ in showOSD() }
+        .onPlayPauseCommand { p.togglePause(); show(zap: false) }
+        .onExitCommand {
+            if zapper { withAnimation(W.spring) { zapper = false }; focus = .btn("main"); touched = Date() }
+            else if osd { hide() }
+            else if p.kind == .live { p.fullscreen = false } else { p.stop() }
+        }
+        .onAppear { focus = .catcher; show(zap: false) }
+        .onChange(of: focus) { _ in touched = Date() }
+        .onChange(of: p.channel?.id) { _ in touched = Date() }
         .task {
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 1_000_000_000)
-                if osd && Date().timeIntervalSince(osdAt) > 6 && !actions { withAnimation { osd = false } }
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                if osd && Date().timeIntervalSince(touched) > (zapper ? 8 : 4) && !audio && !subs && !epgSheet && !p.paused { hide() }
             }
         }
-        .confirmationDialog(p.title, isPresented: $actions, titleVisibility: .visible) { actionButtons; Button("Anuluj", role: .cancel) {} }
         .confirmationDialog("Ścieżka dźwięku", isPresented: $audio) {
             ForEach(p.audioTracks, id: \.0) { t in Button(t.1) { p.setAudio(t.0) } }
+            if p.audioTracks.isEmpty { Button("Ten kanał ma jedną ścieżkę dźwięku") {} }
             Button("Anuluj", role: .cancel) {}
         }
         .confirmationDialog("Napisy", isPresented: $subs) {
             ForEach(p.subTracks, id: \.0) { t in Button(t.1) { p.setSub(t.0) } }
+            if p.subTracks.isEmpty { Button("Brak napisów w tym strumieniu") {} }
             Button("Anuluj", role: .cancel) {}
         }
+        .sheet(isPresented: $epgSheet) { epgList }
     }
 
-    @ViewBuilder private var actionButtons: some View {
-        if p.kind == .live, let ch = p.channel {
-            Button("Lista kanałów") { openZapper() }
-            if !p.alts.isEmpty { Button("⇄ Zapasowe źródło (\(p.alts.count))") { p.switchAlt() } }
-            Button(store.isFav("live", String(ch.id)) ? "Usuń z ulubionych" : "♥ Dodaj do ulubionych") { store.toggleFav("live", String(ch.id)) }
-        } else {
-            Button(p.paused ? "▶ Odtwarzaj" : "⏸ Pauza") { p.togglePause() }
-        }
-        Button("Ścieżka dźwięku…") { audio = true }
-        Button("Napisy…") { subs = true }
-        Button(p.kind == .live ? "Wyjdź z pełnego ekranu" : "Zakończ odtwarzanie") { leave() }
+    private func show(zap: Bool) {
+        touched = Date()
+        withAnimation(W.spring) { osd = true; zapper = zap && p.kind == .live }
+        let target: FF = zap && p.kind == .live ? (p.channel.map { .ch($0.id) } ?? .btn("main")) : .btn("main")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { focus = target }
+    }
+    private func hide() {
+        withAnimation(.easeOut(duration: 0.25)) { osd = false; zapper = false }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { focus = .catcher }
     }
 
-    private func move(_ d: MoveCommandDirection) {
-        if p.kind == .live {
-            if d == .up || d == .down { openZapper() } else { showOSD() }
-        } else {
-            switch d {
-            case .left: p.seek(-10)
-            case .right: p.seek(30)
-            default: break
+    // MARK: górne kapsuły
+    private var topPills: some View {
+        HStack {
+            HStack(spacing: 14) {
+                Image("Logo").resizable().scaledToFit().frame(width: 44, height: 44)
+                if p.kind == .live, let ch = p.channel {
+                    let n = (p.list.firstIndex(of: ch) ?? 0) + 1
+                    Text("\(n) · \(ch.name)").font(.system(size: 28, weight: .semibold)).monospacedDigit().lineLimit(1)
+                    Circle().fill(W.accentRuby).frame(width: 12, height: 12)
+                    Text("NA ŻYWO").font(.system(size: 24, weight: .semibold)).foregroundStyle(W.accentRubyLight)
+                } else {
+                    Text(p.title).font(.system(size: 28, weight: .semibold)).lineLimit(1)
+                }
             }
-            showOSD()
+            .padding(.horizontal, 24).padding(.vertical, 14).wujaGlassCapsule()
+            Spacer()
+            HStack(spacing: 20) {
+                if !st.streamLabel.isEmpty { Text(st.streamLabel) }
+                if p.kind == .live { Text("zapas \(st.cushion.s1) s").foregroundStyle(W.textSecondary) }
+                TimelineView(.periodic(from: .now, by: 20)) { c in Text(hm(c.date)) }
+            }
+            .font(.system(size: 26, weight: .medium)).monospacedDigit()
+            .padding(.horizontal, 24).padding(.vertical, 14).wujaGlassCapsule()
         }
     }
 
-    private func toggleOSD() { if osd { withAnimation { osd = false } } else { showOSD() } }
-    private func showOSD() { osdAt = Date(); withAnimation { osd = true } }
+    // MARK: dolny dock
+    private var dock: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(alignment: .center, spacing: 20) {
+                VStack(alignment: .leading, spacing: 6) {
+                    if p.kind == .live {
+                        HStack(alignment: .firstTextBaseline, spacing: 16) {
+                            Text(p.epg.first?.title ?? p.title).font(.system(size: 40, weight: .bold)).lineLimit(1)
+                            if let e = p.epg.first { Text("\(hm(e.start)) – \(hm(e.end))").font(.system(size: 28)).monospacedDigit().foregroundStyle(W.textSecondary) }
+                        }
+                        if p.epg.count > 1 { Text("Następnie: \(p.epg[1].title) (\(hm(p.epg[1].start)))").font(.system(size: 24)).foregroundStyle(W.textSecondary).lineLimit(1) }
+                    } else {
+                        Text(p.title).font(.system(size: 40, weight: .bold)).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 20)
+                HStack(spacing: 18) {
+                    if p.kind == .live, let ch = p.channel {
+                        cbtn("main", "square.grid.3x1.below.line.grid.1x2") { show(zap: true) }
+                        cbtn("fav", store.isFav("live", String(ch.id)) ? "heart.fill" : "heart") { store.toggleFav("live", String(ch.id)) }
+                        if !p.alts.isEmpty { cbtn("alt", "arrow.left.arrow.right") { p.switchAlt() } }
+                        cbtn("epg", "list.bullet.rectangle") { epgSheet = true }
+                    } else {
+                        cbtn("back", "gobackward.10") { p.seek(-10) }
+                        cbtn("main", p.paused ? "play.fill" : "pause.fill") { p.togglePause() }
+                        cbtn("fwd", "goforward.30") { p.seek(30) }
+                    }
+                    cbtn("audio", "speaker.wave.2") { audio = true }
+                    cbtn("subs", "captions.bubble") { subs = true }
+                }
+                .focusSection()
+            }
+            HStack(spacing: 18) {
+                if p.kind == .live {
+                    let e = p.epg.first
+                    let v = e.map { Date().timeIntervalSince($0.start) / max(1, $0.end.timeIntervalSince($0.start)) } ?? 1
+                    if p.paused { Image(systemName: "pause.fill").font(.system(size: 26)) }
+                    bar(v, live: true)
+                } else {
+                    Text(ts(st.position)).monospacedDigit()
+                    bar(st.duration > 0 ? st.position / st.duration : 0, live: false)
+                    Text(ts(st.duration)).monospacedDigit().foregroundStyle(W.textSecondary)
+                }
+            }
+            .font(.system(size: 24, weight: .medium))
+        }
+        .padding(.horizontal, 36).padding(.vertical, 26)
+        .wujaGlass(cornerRadius: 34)
+    }
 
-    private func exit() {
-        if zapper { closeZapper(); return }
-        leave()
-    }
-    private func leave() {
-        if p.kind == .live { p.fullscreen = false } else { p.stop() }
+    private func cbtn(_ id: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
+        Button { touched = Date(); action() } label: { Image(systemName: icon) }
+            .buttonStyle(CircleStyle())
+            .focused($focus, equals: .btn(id))
     }
 
-    // MARK: szybka lista kanałów (jak „Quick Zapper” w Windows)
-    private func openZapper() {
-        guard p.kind == .live else { return }
-        withAnimation(.easeOut(duration: 0.2)) { zapper = true }
-        let id = p.channel?.id
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { if let id = id { focus = .ch(id) } }
-    }
-    private func closeZapper() {
-        withAnimation(.easeOut(duration: 0.2)) { zapper = false }
-        focus = .catcher
+    private func bar(_ v: Double, live: Bool) -> some View {
+        GeometryReader { g in
+            let x = g.size.width * CGFloat(max(0, min(1, v)))
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.white.opacity(0.25)).frame(height: 6)
+                Capsule().fill(Color.white).frame(width: x, height: 6)
+                Circle().fill(live ? W.accentRuby : Color.white).frame(width: 18, height: 18).offset(x: max(0, x - 9))
+            }
+            .frame(height: 18)
+        }
+        .frame(height: 18)
     }
 
-    /// przy bardzo długich listach pokazujemy 600 kanałów wokół bieżącego (szybkie otwieranie panelu)
+    // MARK: Quick Zapper – poziomy pas sąsiednich kanałów
     private var zapItems: [(Int, Channel)] {
         let l = p.list
-        guard l.count > 800 else { return Array(l.enumerated()).map { ($0.offset, $0.element) } }
+        guard l.count > 400 else { return Array(l.enumerated()).map { ($0.offset, $0.element) } }
         let i = p.channel.flatMap { c in l.firstIndex(of: c) } ?? 0
-        let lo = max(0, i - 300), hi = min(l.count, lo + 600)
+        let lo = max(0, i - 150), hi = min(l.count, lo + 300)
         return (lo..<hi).map { ($0, l[$0]) }
     }
 
-    private var zapperPanel: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Kanały").font(.system(size: 30, weight: .heavy)).padding(.leading, 10)
-            ScrollViewReader { sv in
-                ScrollView {
-                    LazyVStack(spacing: 8) {
-                        ForEach(zapItems, id: \.1.id) { i, ch in
-                            Button {
-                                closeZapper()
-                                if ch.id != p.channel?.id { p.playLive(ch, in: p.list) }
-                            } label: {
-                                HStack(spacing: 16) {
-                                    Text("\(i + 1)").font(.system(size: 20)).foregroundStyle(T.muted).monospacedDigit().frame(width: 50, alignment: .trailing)
-                                    Logo(url: ch.icon, name: ch.name).frame(width: 70, height: 46)
-                                    Text(ch.name).font(.system(size: 23, weight: .semibold)).lineLimit(1)
-                                    Spacer(minLength: 0)
-                                    if ch.id == p.channel?.id { Image(systemName: "play.fill").foregroundStyle(T.fireEnd) }
-                                }
+    private var zapperRow: some View {
+        ScrollViewReader { sv in
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 18) {
+                    ForEach(zapItems, id: \.1.id) { i, ch in
+                        Button {
+                            touched = Date()
+                            if ch.id != p.channel?.id { p.playLive(ch, in: p.list) } else { hide() }
+                        } label: {
+                            VStack(spacing: 8) {
+                                Logo(url: ch.icon, name: ch.name).frame(width: 120, height: 70)
+                                Text("\(i + 1) · \(ch.name)").font(.system(size: 22, weight: .semibold)).monospacedDigit().lineLimit(1)
                             }
-                            .buttonStyle(CardStyle(selected: ch.id == p.channel?.id, radius: 12, padH: 12, padV: 8, fireWhenSelected: false))
-                            .focused($focus, equals: .ch(ch.id))
-                            .id(ch.id)
+                            .frame(width: 300)
                         }
+                        .buttonStyle(CardStyle(selected: ch.id == p.channel?.id, radius: 22, padH: 14, padV: 16, scale: 1.05))
+                        .focused($focus, equals: .ch(ch.id))
+                        .id(ch.id)
                     }
-                    .padding(14)
                 }
-                .onAppear { if let id = p.channel?.id { sv.scrollTo(id, anchor: .center) } }
+                .padding(.horizontal, 24).padding(.vertical, 22)
             }
+            .scrollClipDisabled()
+            .onAppear { if let id = p.channel?.id { sv.scrollTo(id, anchor: .center) } }
         }
-        .padding(.top, 50).padding(.horizontal, 30)
-        .frame(width: 640)
-        .frame(maxHeight: .infinity)
-        .background(LinearGradient(colors: [Color.black.opacity(0.92), Color.black.opacity(0.75)], startPoint: .leading, endPoint: .trailing))
-        .onExitCommand { closeZapper() }
+        .frame(height: 190)
+        .wujaGlass(cornerRadius: 34)
+        .focusSection()
+        .transition(.move(edge: .bottom).combined(with: .opacity))
     }
-}
 
-/// Dolny panel informacji (bez elementów do wybierania – nie zabiera pilota).
-struct OSDPanel: View {
-    @ObservedObject var p = PlayerModel.shared
-    @ObservedObject var st = PlayerStats.shared
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Spacer()
-            HStack(alignment: .center, spacing: 16) {
-                if p.kind == .live { Badge("NA ŻYWO", fire: true) }
-                Text(p.title).font(.system(size: 40, weight: .heavy)).lineLimit(1)
-                Spacer()
-                if st.videoSize.height > 0 { Badge(resLabel(st.videoSize)) }
-                if p.kind == .live { Badge("zapas \(st.cushion.s1) s"); if !p.engineName.isEmpty { Badge(p.engineName) } }
-            }
-            if p.kind == .live {
-                if let now = p.epg.first {
-                    let prog = max(0, min(1, Date().timeIntervalSince(now.start) / max(1, now.end.timeIntervalSince(now.start))))
-                    HStack { Text("Teraz: \(now.title)").font(.system(size: 26, weight: .semibold)).lineLimit(1); Spacer(); Text("\(hm(now.start)) – \(hm(now.end))").foregroundStyle(T.text2) }
-                    ProgressView(value: prog).tint(T.fireEnd)
-                    if p.epg.count > 1 { Text("Później: \(hm(p.epg[1].start))  \(p.epg[1].title)").foregroundStyle(T.text2).lineLimit(1) }
+    private var epgList: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Text("Program · \(p.title)").font(.system(size: 38, weight: .bold))
+            if p.epg.isEmpty { EmptyState(icon: "list.bullet.rectangle", text: "Brak programu TV dla tego kanału") }
+            ForEach(Array(p.epg.enumerated()), id: \.offset) { i, e in
+                HStack(alignment: .firstTextBaseline, spacing: 24) {
+                    Text("\(hm(e.start)) – \(hm(e.end))").monospacedDigit().foregroundStyle(i == 0 ? W.accentRubyLight : W.textSecondary).frame(width: 230, alignment: .leading)
+                    Text(e.title).fontWeight(i == 0 ? .bold : .regular).lineLimit(2)
                 }
-                Text("▲▼ lista kanałów · OK – panel · ⏯ lub przytrzymaj OK – opcje · Menu – wyjście").font(.system(size: 20)).foregroundStyle(T.text2)
-            } else {
-                ProgressView(value: st.duration > 0 ? min(1, st.position / st.duration) : 0).tint(T.fireEnd)
-                HStack { Text(ts(st.position)); Spacer(); Text(ts(st.duration)) }.font(.system(size: 22)).foregroundStyle(T.text2).monospacedDigit()
-                Text("◀ 10 s · ▶ 30 s · ⏯ pauza · przytrzymaj OK – dźwięk i napisy · Menu – wyjście").font(.system(size: 20)).foregroundStyle(T.text2)
+                .font(.system(size: 28))
             }
+            Button("Zamknij") { epgSheet = false }.buttonStyle(PillStyle(primary: true)).padding(.top, 20)
         }
-        .padding(.horizontal, 80).padding(.bottom, 60)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
-        .background(LinearGradient(colors: [.clear, .black.opacity(0.88)], startPoint: .center, endPoint: .bottom))
+        .padding(W.marginH)
     }
+
     private func ts(_ s: Double) -> String {
         let t = Int(max(0, s)); return t >= 3600 ? String(format: "%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60) : String(format: "%d:%02d", t / 60, t % 60)
     }

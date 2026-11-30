@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum NavSection: String, CaseIterable, Identifiable {
-    case home, live, vod, series, favs, settings
+    case home, live, vod, series, favs, search, settings
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -10,17 +10,8 @@ enum NavSection: String, CaseIterable, Identifiable {
         case .vod: return "Filmy"
         case .series: return "Seriale"
         case .favs: return "Ulubione"
+        case .search: return "Szukaj"
         case .settings: return "Ustawienia"
-        }
-    }
-    var icon: String {
-        switch self {
-        case .home: return "house"
-        case .live: return "tv"
-        case .vod: return "film"
-        case .series: return "rectangle.stack"
-        case .favs: return "heart"
-        case .settings: return "gearshape"
         }
     }
 }
@@ -44,6 +35,9 @@ struct RootView: View {
     @ObservedObject var nav = Nav.shared
     @State private var previewRect: CGRect = .zero
     @State private var showUpd = false
+    @FocusState private var barFocus: NavSection?
+
+    private var full: Bool { player.fullscreen || player.kind == .vod }
 
     var body: some View {
         GeometryReader { geo in
@@ -52,30 +46,27 @@ struct RootView: View {
                 if store.profile == nil {
                     ProfileForm(editing: nil).frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    HStack(spacing: 0) {
-                        Sidebar()
+                    ZStack(alignment: .top) {
                         content
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                            .padding(.top, 50).padding(.trailing, 60).padding(.bottom, 40)
+                            .onExitCommand { barFocus = nav.section }   // Menu w treści wraca na górny pasek
+                        TopBar(focus: $barFocus)
                     }
-                    .disabled(player.fullscreen)
-                    .opacity(player.fullscreen ? 0 : 1)
+                    .disabled(full)
+                    .opacity(full ? 0 : 1)
                 }
-                // Jeden obraz VLC: w podglądzie Live TV albo na całym ekranie
+                // Jeden obraz odtwarzacza: w podglądzie Live TV albo na całym ekranie
                 if player.kind != .none {
-                    let full = player.fullscreen || player.kind == .vod
                     let r = full ? CGRect(origin: .zero, size: geo.size) : previewRect
                     VLCView()
                         .frame(width: max(r.width, 1), height: max(r.height, 1))
-                        .clipShape(RoundedRectangle(cornerRadius: full ? 0 : 16))
+                        .clipShape(RoundedRectangle(cornerRadius: full ? 0 : 20, style: .continuous))
                         .offset(x: r.minX, y: r.minY)
                         .opacity(full || (nav.section == .live && r.width > 10) ? 1 : 0)
                         .allowsHitTesting(false)
                         .animation(.easeInOut(duration: 0.25), value: full)
                 }
-                if player.fullscreen || player.kind == .vod {
-                    FullscreenOverlay().frame(width: geo.size.width, height: geo.size.height)
-                }
+                if full { FullscreenOverlay().frame(width: geo.size.width, height: geo.size.height) }
             }
             .coordinateSpace(name: "root")
             .onPreferenceChange(PreviewRectKey.self) { previewRect = $0 }
@@ -92,57 +83,79 @@ struct RootView: View {
         .alert("Dostępna nowa wersja \(upd.latest ?? "")", isPresented: $showUpd) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text(upd.notes.map { "• " + $0 }.joined(separator: "\n") + "\n\nATVLoadly zainstaluje ją, gdy w jego ustawieniach śledzisz wydania WUJA TV z GitHuba (Ustawienia → Aktualizacje w aplikacji).")
+            Text(upd.notes.map { "• " + $0 }.joined(separator: "\n") + "\n\nATVLoadly zainstaluje ją w nocy albo po kliknięciu aktualizacji.")
         }
     }
 
     @ViewBuilder private var content: some View {
         switch nav.section {
         case .home: HomeView()
-        case .live: LiveView()
-        case .vod: VodView()
-        case .series: SeriesView()
-        case .favs: FavsView()
-        case .settings: SettingsView()
+        case .live: LiveView().padding(.top, 170)
+        case .vod: VodView().padding(.top, 170)
+        case .series: SeriesView().padding(.top, 170)
+        case .favs: FavsView().padding(.top, 170)
+        case .search: SearchView().padding(.top, 170)
+        case .settings: SettingsView().padding(.top, 170)
         }
     }
 }
 
-struct Sidebar: View {
+/// Pływający górny pasek: logo, kapsuła zakładek, ustawienia. Zakładka zmienia się po najechaniu (jak w aplikacjach Apple).
+struct TopBar: View {
+    var focus: FocusState<NavSection?>.Binding
     @ObservedObject var nav = Nav.shared
     @ObservedObject var lib = Library.shared
-    @EnvironmentObject var store: Store
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Image("Logo").resizable().scaledToFit().frame(width: 120, height: 120).clipShape(RoundedRectangle(cornerRadius: 24))
-                .padding(.bottom, 24).padding(.leading, 10)
-            ForEach([NavSection.home, .live, .vod, .series], id: \.self) { item($0) }
-            Divider().overlay(T.border).padding(.vertical, 10)
-            item(.favs)
-            item(.settings)
-            Spacer()
-            if let p = store.profile {
-                Text("👤 " + p.name).font(.system(size: 20)).foregroundStyle(T.text2).lineLimit(1).padding(.leading, 12)
-            }
-            if lib.loading { HStack { ProgressView(); Text("Wczytuję listy…").font(.system(size: 20)).foregroundStyle(T.text2) }.padding(.leading, 12) }
-        }
-        .padding(.vertical, 50).padding(.horizontal, 26)
-        .frame(width: 330)
-        .frame(maxHeight: .infinity)
-        .background(T.surface.opacity(0.6))
-        .overlay(Rectangle().fill(T.border).frame(width: 1), alignment: .trailing)
-        .focusSection()
-    }
 
-    private func item(_ s: NavSection) -> some View {
-        Button { nav.section = s } label: {
-            HStack(spacing: 18) {
-                Image(systemName: s.icon).font(.system(size: 26, weight: .semibold)).frame(width: 34)
-                Text(s.title).font(.system(size: 28, weight: .semibold))
-                Spacer(minLength: 0)
+    var body: some View {
+        ZStack {
+            HStack(spacing: 14) {
+                Image("Logo").resizable().scaledToFit().frame(width: 64, height: 64)
+                (Text("WUJA ").foregroundColor(W.textPrimary) + Text("TV").foregroundColor(W.accentRuby)).font(.system(size: 32, weight: .heavy))
+                if lib.loading { ProgressView().padding(.leading, 10) }
+                Spacer()
+                Button { nav.section = .settings } label: { Image(systemName: "person.crop.circle") }
+                    .buttonStyle(CircleStyle(size: 72))
+                    .focused(focus, equals: .settings)
             }
-            .foregroundStyle(nav.section == s ? .white : T.text2)
+            HStack(spacing: 4) {
+                ForEach([NavSection.home, .live, .vod, .series, .favs], id: \.self) { s in
+                    Button { nav.section = s } label: { Text(s.title) }
+                        .buttonStyle(TabStyle(active: nav.section == s))
+                        .focused(focus, equals: s)
+                }
+                Button { nav.section = .search } label: { Image(systemName: "magnifyingglass") }
+                    .buttonStyle(TabStyle(active: nav.section == .search))
+                    .focused(focus, equals: .search)
+            }
+            .padding(8)
+            .wujaGlassCapsule()
         }
-        .buttonStyle(CardStyle(selected: nav.section == s, radius: 14, padH: 18, padV: 14))
+        .padding(.horizontal, W.marginH).padding(.top, W.marginV)
+        .focusSection()
+        .defaultFocus(focus, nav.section)
+        .onChange(of: focus.wrappedValue) { f in
+            if let f = f, f != nav.section { nav.section = f }
+        }
+    }
+}
+
+struct TabStyle: ButtonStyle {
+    let active: Bool
+    func makeBody(configuration: Configuration) -> some View { TabBody(configuration: configuration, active: active) }
+    struct TabBody: View {
+        let configuration: Configuration
+        let active: Bool
+        @Environment(\.isFocused) private var focused
+        var body: some View {
+            configuration.label
+                .font(.system(size: 29, weight: .semibold))
+                .foregroundStyle(active || focused ? W.focusText : W.textPrimary.opacity(0.85))
+                .padding(.horizontal, 30).padding(.vertical, 14)
+                .background(Capsule().fill(focused ? W.focusFill : (active ? W.focusFill.opacity(0.9) : Color.clear)))
+                .scaleEffect(focused ? 1.06 : 1)
+                .shadow(color: .black.opacity(focused ? 0.4 : 0), radius: 18, y: 8)
+                .animation(W.spring, value: focused)
+                .animation(W.spring, value: active)
+        }
     }
 }

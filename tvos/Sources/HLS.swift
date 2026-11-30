@@ -35,6 +35,7 @@ final class HLS {
     /// Czy systemowy odtwarzacz Apple obsłuży ten kanał (nil = jeszcze nie wiadomo). Decyduje tabela strumieni (PMT):
     /// obraz H.264/HEVC i dźwięk AAC, AC-3, E-AC-3 lub MPEG; reszta (np. AC-3 w wersji DVB, obraz MPEG-2) idzie przez VLC.
     var avCompatible: Bool? { lock.lock(); defer { lock.unlock() }; return avOK }
+    var codecName: String { lock.lock(); defer { lock.unlock() }; return videoType == 0x24 ? "HEVC" : videoType == 0x1B ? "H.264" : videoType == 0x02 || videoType == 0x01 ? "MPEG-2" : "" }
     var describe: String { lock.lock(); defer { lock.unlock() }; return info }
 
     func reset(gen g: Int) {

@@ -17,7 +17,7 @@ struct SettingsView: View {
                             Button {
                                 if store.currentId != p.id { PlayerModel.shared.stop(); lib.reset(); store.currentId = p.id }
                             } label: {
-                                HStack { Text(p.name).font(.system(size: 24, weight: .semibold)); Spacer(); if p.id == store.currentId { Text("✓ aktywne").foregroundStyle(T.fireEnd) } }
+                                HStack { Text(p.name).font(.system(size: 24, weight: .semibold)); Spacer(); if p.id == store.currentId { Image(systemName: "checkmark.circle.fill") } }
                             }
                             .buttonStyle(CardStyle(selected: p.id == store.currentId, radius: 12, fireWhenSelected: false))
                             .contextMenu {
@@ -28,12 +28,12 @@ struct SettingsView: View {
                                 }
                             }
                         }
-                        Text("Przytrzymaj OK na koncie, aby je edytować lub usunąć.").font(.system(size: 19)).foregroundStyle(T.muted)
+                        Text("Przytrzymaj OK na koncie, aby je edytować lub usunąć.").font(.system(size: 19)).foregroundStyle(.tertiary)
                         HStack(spacing: 18) {
                             Button("＋ Dodaj konto") { adding = true }.buttonStyle(PillStyle())
                             Button("↻ Odśwież listy") { Task { await lib.load(force: true) } }.buttonStyle(PillStyle())
                         }
-                        if !lib.accountInfo.isEmpty { Text(lib.accountInfo).foregroundStyle(T.text2) }
+                        if !lib.accountInfo.isEmpty { Text(lib.accountInfo).foregroundStyle(.secondary) }
                     }
                     card("Odtwarzanie") {
                         Text("Opóźnienie / zapas na żywo").font(.system(size: 22, weight: .semibold))
@@ -54,26 +54,26 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 30) {
                     card("Aktualizacje") {
                         Text("Zainstalowana wersja: \(appVersion) (budowanie \(appBuild))").font(.system(size: 22))
-                        Text(upd.status).foregroundStyle(upd.newer ? T.fireEnd : T.text2).font(.system(size: 22))
+                        Text(upd.status).foregroundStyle(upd.newer ? W.accentRubyLight : W.textSecondary).font(.system(size: 22))
                         Button("Sprawdź teraz") { Task { await upd.check() } }.buttonStyle(PillStyle())
-                        Text("Automatyczne aktualizacje: w ATVLoadly przy aplikacji WUJA TV ustaw źródło").font(.system(size: 20)).foregroundStyle(T.text2)
-                        Text("github.com/kowalioza/wujatv").font(.system(size: 24, weight: .bold)).foregroundStyle(T.fireEnd)
-                        Text("Każda poprawka pojawi się tam jako nowe wydanie, a ATVLoadly wgra ją bez ręcznego pobierania plików.").font(.system(size: 19)).foregroundStyle(T.muted)
+                        Text("Automatyczne aktualizacje: w ATVLoadly przy aplikacji WUJA TV ustaw źródło").font(.system(size: 20)).foregroundStyle(.secondary)
+                        Text("github.com/kowalioza/wujatv").font(.system(size: 24, weight: .bold))
+                        Text("Każda poprawka pojawi się tam jako nowe wydanie, a ATVLoadly wgra ją bez ręcznego pobierania plików.").font(.system(size: 19)).foregroundStyle(.tertiary)
                     }
                     card("Ustawienia z przeglądarki i raport") {
                         Text("Na komputerze lub telefonie w tej samej sieci otwórz:").font(.system(size: 21))
-                        Text("http://\(localIPAddress() ?? "adres-apple-tv"):\(LocalServer.shared.port)").font(.system(size: 30, weight: .heavy)).foregroundStyle(T.fireEnd)
+                        Text("http://\(localIPAddress() ?? "adres-apple-tv"):\(LocalServer.shared.port)").font(.system(size: 30, weight: .heavy))
                         Text("Kod: \(LocalServer.shared.code)").font(.system(size: 30, weight: .heavy))
-                        Text("Dodasz tam konta (wygodne wpisywanie adresu i hasła), zmienisz ustawienia, zrobisz i wgrasz kopię zapasową, pobierzesz raport. Kod zmienia się po każdym uruchomieniu aplikacji.").font(.system(size: 19)).foregroundStyle(T.muted)
+                        Text("Dodasz tam konta (wygodne wpisywanie adresu i hasła), zmienisz ustawienia, zrobisz i wgrasz kopię zapasową, pobierzesz raport. Kod zmienia się po każdym uruchomieniu aplikacji.").font(.system(size: 19)).foregroundStyle(.tertiary)
                     }
                     card("Edycja list") {
-                        Text("Ukrywanie, zmiana nazw i kolejność: przycisk „Edytuj listy” w Live TV, Filmach i Serialach.").font(.system(size: 20)).foregroundStyle(T.text2)
+                        Text("Ukrywanie, zmiana nazw i kolejność: przycisk „Edytuj listy” w Live TV, Filmach i Serialach.").font(.system(size: 20)).foregroundStyle(.secondary)
                         Button("Przywróć domyślne listy tego konta") { resetAsk = true }.buttonStyle(PillStyle())
                     }
                 }
                 .frame(maxWidth: 820)
             }
-            .padding(.leading, 40).padding(.bottom, 40)
+            .padding(.horizontal, W.marginH).padding(.bottom, W.marginV)
         }
         .sheet(item: $edit) { p in ProfileForm(editing: p).environmentObject(store) }
         .sheet(isPresented: $adding) { ProfileForm(editing: nil).environmentObject(store) }
@@ -93,14 +93,13 @@ struct SettingsView: View {
         }
         .padding(30)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(T.surface, in: RoundedRectangle(cornerRadius: 20))
-        .overlay(RoundedRectangle(cornerRadius: 20).stroke(T.border, lineWidth: 1.5))
+        .wujaGlass(cornerRadius: 24)
         .focusSection()
     }
 
     private func toggle(_ t: String, _ b: Binding<Bool>) -> some View {
         Button { b.wrappedValue.toggle() } label: {
-            HStack { Text(t).font(.system(size: 22)); Spacer(); Text(b.wrappedValue ? "WŁ." : "WYŁ.").font(.system(size: 20, weight: .heavy)).foregroundStyle(b.wrappedValue ? T.ok : T.muted) }
+            HStack { Text(t).font(.system(size: 22)); Spacer(); Text(b.wrappedValue ? "WŁ." : "WYŁ.").font(.system(size: 20, weight: .heavy)).foregroundStyle(b.wrappedValue ? W.ok : W.textTertiary) }
         }
         .buttonStyle(CardStyle(radius: 12, padV: 12))
     }
@@ -119,7 +118,7 @@ struct ProfileForm: View {
 
     var body: some View {
         VStack(spacing: 28) {
-            Image("Logo").resizable().scaledToFit().frame(height: 220).clipShape(RoundedRectangle(cornerRadius: 40))
+            Image("Logo").resizable().scaledToFit().frame(height: 160)
             Text(editing == nil ? "Dodaj konto Xtream" : "Edytuj konto").font(.system(size: 40, weight: .heavy))
             VStack(spacing: 18) {
                 TextField("Nazwa (dowolna)", text: $name)
@@ -128,7 +127,7 @@ struct ProfileForm: View {
                 SecureField("Hasło", text: $pass).textContentType(.password)
             }
             .frame(width: 900)
-            Text("Wygodniej: otwórz w przeglądarce http://\(localIPAddress() ?? "adres-apple-tv"):\(LocalServer.shared.port) i wpisz kod \(LocalServer.shared.code)").font(.system(size: 22)).foregroundStyle(T.text2)
+            Text("Wygodniej: otwórz w przeglądarce http://\(localIPAddress() ?? "adres-apple-tv"):\(LocalServer.shared.port) i wpisz kod \(LocalServer.shared.code)").font(.system(size: 22)).foregroundStyle(.secondary)
             if let e = err { Text(e).foregroundStyle(T.bad).multilineTextAlignment(.center).frame(width: 1200) }
             HStack(spacing: 30) {
                 Button(busy ? "Sprawdzam…" : "Zapisz i zaloguj") { Task { await save() } }.buttonStyle(PillStyle(primary: true)).disabled(busy || server.isEmpty || user.isEmpty)

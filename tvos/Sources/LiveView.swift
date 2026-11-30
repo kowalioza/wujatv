@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Live TV: kategorie | kanały | podgląd z EPG – jak w wersji Windows.
+/// Live TV: kategorie | kanały | podgląd z kartą EPG.
 struct LiveView: View {
     @EnvironmentObject var store: Store
     @ObservedObject var lib = Library.shared
@@ -19,32 +19,32 @@ struct LiveView: View {
     private var ordKey: String { store.editKey("live", "ord:\(cat)") }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            TopBar(placeholder: "Szukaj kanału…", query: $q, editMode: $editMode)
-            HStack(alignment: .top, spacing: 30) {
-                CategoryColumn(sec: "live", cats: lib.liveCats, counts: lib.liveCounts, total: lib.channels.count, selected: $cat, editMode: editMode)
-                    .frame(width: 400)
-                channelColumn.frame(width: 640)
-                PreviewColumn()
-            }
+        HStack(alignment: .top, spacing: 36) {
+            CategoryColumn(sec: "live", cats: lib.liveCats, counts: lib.liveCounts, total: lib.channels.count, selected: $cat, editMode: editMode)
+                .frame(width: 430)
+            channelColumn.frame(width: 640)
+            PreviewColumn()
         }
+        .padding(.horizontal, W.marginH - 20).padding(.bottom, W.marginV)
         .editDialogs($editTarget)
         .task(id: "\(cat)|\(q)|\(editMode)|\(lib.channels.count)|\(store.editsVersion)") { await rebuild() }
         .onAppear { if let c = nav.liveCat { cat = c; nav.liveCat = nil } }
     }
 
     private var channelColumn: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionBar(placeholder: "Szukaj kanału…", query: $q, editMode: $editMode)
             if let e = lib.error {
-                Text("Nie udało się wczytać list: \(e)").foregroundStyle(T.bad).font(.system(size: 22))
+                Text("Nie udało się wczytać list: \(e)").foregroundStyle(W.bad).font(.system(size: 22))
                 Button("Spróbuj ponownie") { Task { await lib.load(force: true) } }.buttonStyle(PillStyle())
             }
-            if rows.isEmpty && !lib.loading && !building {
-                Text(cat == "*fav" ? "Brak ulubionych – przytrzymaj przycisk na kanale i wybierz „Dodaj do ulubionych”." : "Brak kanałów").foregroundStyle(T.text2).padding(20)
+            if rows.isEmpty {
+                if lib.loading || building { ProgressView().frame(maxWidth: .infinity).padding(40) }
+                else { EmptyState(icon: cat == "*fav" ? "star" : "tv", text: cat == "*fav" ? "Brak ulubionych kanałów.\nPrzytrzymaj OK na kanale i wybierz „Dodaj do ulubionych”." : "Brak kanałów") }
             }
             ScrollViewReader { sv in
                 ScrollView {
-                    LazyVStack(spacing: 10) {
+                    LazyVStack(spacing: 12) {
                         let names = store.edit(chKey)
                         ForEach(rows) { row in
                             let ch = row.ch
@@ -57,8 +57,8 @@ struct LiveView: View {
                             .id(ch.id)
                         }
                     }
-                    .padding(.horizontal, 14).padding(.vertical, 10)
-                    if more > 0 { Text("…i jeszcze \(more) kanałów – wybierz kategorię albo użyj wyszukiwania").font(.system(size: 20)).foregroundStyle(T.muted).padding(20) }
+                    .padding(.horizontal, 16).padding(.vertical, 14)
+                    if more > 0 { Text("…i jeszcze \(more) kanałów – wybierz kategorię albo użyj wyszukiwania").font(.system(size: 20)).foregroundStyle(W.textTertiary).padding(20) }
                 }
                 .onAppear { if let id = player.channel?.id { sv.scrollTo(id, anchor: .center) } }
             }
@@ -80,7 +80,6 @@ struct LiveView: View {
     private func baseList() -> [Channel] {
         switch cat {
         case "*all":
-            // „Wszystkie” – bez kanałów z ukrytych kategorii
             let hc = store.edit(store.editKey("live", "cats")).hidden
             return hc.isEmpty ? lib.channels : lib.channels.filter { !hc.contains($0.catId) }
         case "*fav":
@@ -90,7 +89,7 @@ struct LiveView: View {
         }
     }
 
-    /// Lista liczona w tle (57 tys. kanałów nie może blokować pilota).
+    /// Lista liczona w tle (dziesiątki tysięcy kanałów nie mogą blokować pilota).
     private func rebuild() async {
         building = true
         let base = baseList()
@@ -118,7 +117,6 @@ struct LiveView: View {
         if Task.isCancelled { return }
         if result != shown {
             shown = result
-            // lista na ekranie: najwyżej 1500 pozycji (pełna lista zostaje do przełączania kanałów i wyszukiwania)
             rows = result.prefix(1500).enumerated().map { NumRow(id: $1.id, num: $0 + 1, ch: $1) }
             more = max(0, result.count - 1500)
         }
@@ -127,6 +125,18 @@ struct LiveView: View {
 }
 
 struct NumRow: Identifiable { let id: Int; let num: Int; let ch: Channel }
+
+struct EmptyState: View {
+    let icon: String
+    let text: String
+    var body: some View {
+        VStack(spacing: 16) {
+            Image(systemName: icon).font(.system(size: 54)).foregroundStyle(W.textTertiary)
+            Text(text).font(.system(size: 24)).foregroundStyle(W.textSecondary).multilineTextAlignment(.center)
+        }
+        .frame(maxWidth: .infinity).padding(40)
+    }
+}
 
 struct ChannelRow: View {
     let ch: Channel
@@ -141,92 +151,93 @@ struct ChannelRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 18) {
-                Text("\(num)").font(.system(size: 22, weight: .semibold)).foregroundStyle(T.muted).monospacedDigit().frame(width: 56, alignment: .trailing)
-                Logo(url: ch.icon, name: name).frame(width: 84, height: 58)
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 8) {
-                        if hidden { Image(systemName: "eye.slash").foregroundStyle(T.muted) }
-                        Text(name).font(.system(size: 25, weight: .bold)).lineLimit(1).foregroundStyle(hidden ? T.muted : T.text)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 16) {
+                    Logo(url: ch.icon, name: name).frame(width: 76, height: 52)
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 8) {
+                            Text("\(num) ·").monospacedDigit()
+                            Text(name).lineLimit(1)
+                        }
+                        .font(.system(size: 27, weight: .bold)).opacity(hidden ? 0.45 : 1)
+                        HStack {
+                            Text(now?.title ?? " ").lineLimit(1)
+                            Spacer(minLength: 8)
+                            if let n = now { Text("\(hm(n.start))–\(hm(n.end))").monospacedDigit() }
+                        }
+                        .font(.system(size: 21)).foregroundStyle(.secondary)
                     }
-                    if let n = now {
-                        Text(n.title).font(.system(size: 19)).foregroundStyle(T.text2).lineLimit(1)
-                        GeometryReader { g in
-                            ZStack(alignment: .leading) {
-                                Capsule().fill(Color.white.opacity(0.12))
-                                Capsule().fill(T.fireH).frame(width: g.size.width * progress(n))
-                            }
-                        }.frame(height: 4)
-                    }
+                    if playing { Image(systemName: "play.fill").foregroundStyle(W.accentRuby) }
+                    if hidden { Image(systemName: "eye.slash").foregroundStyle(.secondary) }
+                    QualityDot(level: store.qLevel(ch.key))
+                    if store.isFav("live", String(ch.id)) { Image(systemName: "heart.fill").font(.system(size: 18)).foregroundStyle(W.accentRuby) }
                 }
-                Spacer(minLength: 6)
-                if playing { Image(systemName: "play.fill").foregroundStyle(T.fireEnd) }
-                QualityDot(level: store.qLevel(ch.key))
-                if store.isFav("live", String(ch.id)) { Text("♥").foregroundStyle(T.fireEnd) }
+                ThinProgress(value: now.map { Date().timeIntervalSince($0.start) / max(1, $0.end.timeIntervalSince($0.start)) } ?? 0).opacity(now == nil ? 0 : 1)
             }
         }
-        .buttonStyle(CardStyle(selected: playing, radius: 14, padH: 14, padV: 10, fireWhenSelected: false))
+        .buttonStyle(CardStyle(selected: playing, radius: 18, padH: 18, padV: 12))
         .contextMenu {
-            Button(store.isFav("live", String(ch.id)) ? "Usuń z ulubionych" : "♥ Dodaj do ulubionych") { store.toggleFav("live", String(ch.id)) }
+            Button(store.isFav("live", String(ch.id)) ? "Usuń z ulubionych" : "Dodaj do ulubionych") { store.toggleFav("live", String(ch.id)) }
             Button("Edytuj (ukryj, nazwa, kolejność)…") { edit() }
         }
         .task(id: ch.id) { now = await NowEpg.shared.get(ch.id) }
     }
-
-    private func progress(_ e: EpgItem) -> CGFloat {
-        CGFloat(max(0, min(1, Date().timeIntervalSince(e.start) / max(1, e.end.timeIntervalSince(e.start)))))
-    }
 }
 
-/// Prawa kolumna Live TV: podgląd obrazu + program (EPG) + przyciski.
+/// Prawa kolumna: podgląd 16:9 + szklana karta EPG.
 struct PreviewColumn: View {
     @ObservedObject var p = PlayerModel.shared
     @ObservedObject var st = PlayerStats.shared
     @EnvironmentObject var store: Store
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 24) {
             ZStack {
-                RoundedRectangle(cornerRadius: 16).fill(Color.black)
+                RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.black)
                 if p.kind != .live {
                     VStack(spacing: 14) {
-                        Image(systemName: "tv").font(.system(size: 60)).foregroundStyle(T.muted)
-                        Text("Wybierz kanał z listy").foregroundStyle(T.text2)
-                        Text("Drugie kliknięcie na kanale – pełny ekran").font(.system(size: 19)).foregroundStyle(T.muted)
+                        Image(systemName: "play.tv").font(.system(size: 60)).foregroundStyle(W.textTertiary)
+                        Text("Wybierz kanał z listy").foregroundStyle(W.textSecondary)
                     }
                 }
             }
             .aspectRatio(16 / 9, contentMode: .fit)
             .background(GeometryReader { g in Color.clear.preference(key: PreviewRectKey.self, value: g.frame(in: .named("root"))) })
-            .overlay(alignment: .topLeading) {
-                if p.kind == .live {
-                    HStack(spacing: 8) {
-                        Badge("NA ŻYWO", fire: true)
-                        if st.videoSize.height > 0 { Badge(resLabel(st.videoSize)) }
-                        if st.stalled { Badge("buforowanie…") }
-                    }.padding(14)
-                }
-            }
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(W.glassSpecularBorder, lineWidth: 1))
+            .shadow(color: W.accentRuby.opacity(p.kind == .live ? 0.12 : 0), radius: 40)
+            .overlay(alignment: .topLeading) { if p.kind == .live { Badge("NA ŻYWO", fire: true).padding(16) } }
+            .overlay(alignment: .bottomTrailing) { if p.kind == .live, !st.streamLabel.isEmpty { Badge(st.streamLabel).padding(16) } }
+            .overlay { if st.stalled && p.kind == .live { ProgressView() } }
+
             if p.kind == .live, let ch = p.channel {
-                Text(ch.name).font(.system(size: 30, weight: .heavy)).lineLimit(1)
-                HStack(spacing: 18) {
-                    Button("⛶ Pełny ekran") { p.fullscreen = true }.buttonStyle(PillStyle(primary: true))
-                    Button(store.isFav("live", String(ch.id)) ? "♥ W ulubionych" : "♡ Ulubione") { store.toggleFav("live", String(ch.id)) }.buttonStyle(PillStyle())
-                    if !p.alts.isEmpty { Button("⇄ Źródło (\(p.alts.count))") { p.switchAlt() }.buttonStyle(PillStyle()) }
-                }
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 10) {
-                        ForEach(Array(p.epg.enumerated()), id: \.offset) { i, e in
-                            HStack(alignment: .top, spacing: 16) {
-                                Text(hm(e.start)).font(.system(size: 20, weight: .bold)).monospacedDigit().foregroundStyle(i == 0 ? T.fireEnd : T.text2).frame(width: 80, alignment: .leading)
-                                Text(e.title).font(.system(size: 21, weight: i == 0 ? .bold : .regular)).lineLimit(2)
-                            }
+                VStack(alignment: .leading, spacing: 16) {
+                    Text(p.epg.first?.title ?? ch.name).font(.system(size: 38, weight: .bold)).lineLimit(2)
+                    if p.epg.first != nil { Text(ch.name).font(.system(size: 24)).foregroundStyle(W.textSecondary).lineLimit(1) }
+                    HStack(spacing: 18) {
+                        Button { p.fullscreen = true } label: { Label("Pełny ekran", systemImage: "play.fill") }.buttonStyle(PillStyle(primary: true))
+                        Button { store.toggleFav("live", String(ch.id)) } label: {
+                            Label("Ulubione", systemImage: store.isFav("live", String(ch.id)) ? "heart.fill" : "heart")
+                        }.buttonStyle(PillStyle())
+                        if !p.alts.isEmpty {
+                            Button { p.switchAlt() } label: { Image(systemName: "arrow.left.arrow.right") }.buttonStyle(CircleStyle(size: 64))
                         }
-                        if p.epg.isEmpty { Text("Brak programu (EPG) dla tego kanału").foregroundStyle(T.muted).font(.system(size: 20)) }
                     }
-                    .padding(16)
+                    if p.epg.count > 1 {
+                        Text("Następnie").font(.system(size: 24, weight: .semibold)).foregroundStyle(W.textSecondary).padding(.top, 6)
+                        ForEach(Array(p.epg.dropFirst().prefix(4).enumerated()), id: \.offset) { _, e in
+                            HStack(alignment: .firstTextBaseline, spacing: 20) {
+                                Text(hm(e.start)).monospacedDigit().foregroundStyle(W.textSecondary).frame(width: 90, alignment: .leading)
+                                Text(e.title).lineLimit(1)
+                            }
+                            .font(.system(size: 24))
+                        }
+                    } else if p.epg.isEmpty {
+                        Text("Brak programu TV dla tego kanału").font(.system(size: 22)).foregroundStyle(W.textTertiary)
+                    }
                 }
-                .background(T.surface, in: RoundedRectangle(cornerRadius: 14))
+                .padding(30)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .wujaGlass(cornerRadius: 24)
             }
             Spacer(minLength: 0)
         }
