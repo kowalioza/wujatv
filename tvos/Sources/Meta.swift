@@ -53,10 +53,13 @@ actor MetaService {
     }
 
     private var omdbError: String?
+    private var omdbErrorAt = Date.distantPast
+    private var omdbLogged = ""
     private var lastOmdbKey = ""
     private func keyChanged(_ k: String?) {
         let n = MetaService.omdbClean(k ?? "")
         if n != lastOmdbKey { lastOmdbKey = n; omdbError = nil; cache.removeAll() }
+        if omdbError != nil, Date().timeIntervalSince(omdbErrorAt) > 3600 { omdbError = nil }
     }
 
     /// Klucz OMDb to 8 znaków (litery a–f i cyfry). Gdy ktoś wklei cały odnośnik z e-maila, wyciągamy z niego sam klucz.
@@ -72,7 +75,13 @@ actor MetaService {
         let q = title.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? title
         var u = "https://www.omdbapi.com/?apikey=\(k)&t=\(q)&type=\(series ? "series" : "movie")"
         if let y = year { u += "&y=\(y)" }
-        guard let url = URL(string: u), let (d, resp) = try? await session.data(from: url) else { return (nil, "brak połączenia z omdbapi.com") }
+        guard let url = URL(string: u) else { return (nil, nil) }
+        var got: (Data, URLResponse)?
+        for attempt in 0..<2 {   // jedna ponowna próba przy chwilowym błędzie sieci
+            do { got = try await session.data(from: url); break }
+            catch { if attempt == 1 { return (nil, "brak połączenia z omdbapi.com (\((error as NSError).code))") }; try? await Task.sleep(nanoseconds: 600_000_000) }
+        }
+        guard let (d, resp) = got else { return (nil, "brak połączenia z omdbapi.com") }
         let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] ?? [:]
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
         if code == 200, (o["Response"] as? String) == "True" {
@@ -185,7 +194,12 @@ actor MetaService {
                 let years: [Int?] = year != nil ? [year, nil] : [nil]
                 for y in years {
                     let r = await omdb(k, t, y, series)
-                    if r.error != nil { if omdbError != r.error { omdbError = r.error; dlog("opisy", "OMDb (oceny IMDb): \(r.error ?? "")") }; break search }
+                    if let e = r.error {
+                        // trwała odmowa (zły klucz, wyczerpany limit dzienny) wstrzymuje pytania na godzinę; chwilowy brak połączenia – nie
+                        if !e.hasPrefix("brak połączenia") { omdbError = e; omdbErrorAt = Date() }
+                        if omdbLogged != e { omdbLogged = e; dlog("opisy", "OMDb (oceny IMDb): \(e)") }
+                        break search
+                    }
                     omdbAnswered = true
                     if let v = r.rating { m.imdb = v; break search }
                 }

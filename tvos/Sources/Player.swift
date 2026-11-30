@@ -197,12 +197,20 @@ final class PlayerModel: NSObject, ObservableObject {
     }
 
     /// Zapas dla odtwarzacza Apple: w trybie „stabilnym” zostaje cały zapas od serwera (co najmniej 14 s).
-    private var avTarget: Double { mode == .stable ? max(target, 14) : max(target, 3) }
+    /// Kanały o długich odcinkach (rzadkie klatki kluczowe): odtwarzacz Apple nie pozwala podejść tak blisko nadawania –
+    /// zostawiamy mu własną, bezpieczną odległość (3 odcinki) zamiast przechodzić na VLC.
+    private var avSafe: Set<Int> = []
+    private var avSafeNow: Bool { avSafe.contains(channel?.id ?? -1) }
+    private var avTarget: Double {
+        let base = mode == .stable ? max(target, 14) : max(target, 3)
+        return avSafeNow ? max(base, Double(HLS.shared.targetDuration) * 3) : base
+    }
 
     private func openAV() {
-        HLS.shared.startOffset = avTarget
+        let safe = avSafeNow
+        HLS.shared.startOffset = safe ? 0 : avTarget
         let item = AVPlayerItem(url: LocalServer.shared.hlsURL(gen: gen))
-        item.configuredTimeOffsetFromLive = CMTime(seconds: avTarget, preferredTimescale: 600)
+        if !safe { item.configuredTimeOffsetFromLive = CMTime(seconds: avTarget, preferredTimescale: 600) }
         item.automaticallyPreservesTimeOffsetFromLive = false
         item.audioTimePitchAlgorithm = .timeDomain
         av.replaceCurrentItem(with: item)
@@ -273,6 +281,12 @@ final class PlayerModel: NSObject, ObservableObject {
         if item.status == .failed {
             let e = item.error.map { "\($0.localizedDescription)" } ?? "nieznany błąd"
             let extra = item.errorLog()?.events.last.map { " [\($0.errorStatusCode) \($0.errorComment ?? "")]" } ?? ""
+            if extra.lowercased().contains("close to live"), !avDirect, let id = channel?.id, !avSafe.contains(id) {
+                avSafe.insert(id)
+                dlog("odtwarzacz", "odtwarzacz Apple: \(extra) – kanał ma długie odcinki (\(HLS.shared.targetDuration) s); otwieram ponownie z bezpieczną odległością od nadawania")
+                av.replaceCurrentItem(with: nil)
+                openAV(); return
+            }
             fallbackToVLC("błąd: \(e)\(extra)"); return
         }
         let sz = item.presentationSize
