@@ -54,6 +54,9 @@ struct AppSettings: Codable, Equatable {
         omdbKey = (try? c.decode(String.self, forKey: .omdbKey)) ?? ""
         autoSubs = (try? c.decode(Bool.self, forKey: .autoSubs)) ?? true
         extEpg = (try? c.decode(Bool.self, forKey: .extEpg)) ?? true
+        evKeywords = (try? c.decode([String].self, forKey: .evKeywords)) ?? EventRules.defaultKeywords
+        evCats = (try? c.decode([String: [String]].self, forKey: .evCats)) ?? [:]
+        evNoRepeats = (try? c.decode(Bool.self, forKey: .evNoRepeats)) ?? true
         subSize = (try? c.decode(Int.self, forKey: .subSize)) ?? 1
         subBg = (try? c.decode(Int.self, forKey: .subBg)) ?? 0
         subColor = (try? c.decode(Int.self, forKey: .subColor)) ?? 0
@@ -63,6 +66,10 @@ struct AppSettings: Codable, Equatable {
     var osKey = "", osUser = "", osPass = "", omdbKey = ""
     /// polskie napisy automatycznie, gdy dźwięk nie jest po polsku
     var autoSubs = true
+    /// Centrum wydarzeń: słowa kluczowe, kategorie Live TV (dla każdego konta osobno; puste = dobór automatyczny), pomijanie powtórek
+    var evKeywords: [String] = EventRules.defaultKeywords
+    var evCats: [String: [String]] = [:]
+    var evNoRepeats = true
     /// wygląd napisów rysowanych przez aplikację: wielkość 0–3, tło 0 brak / 1 półprzezroczyste / 2 czarne, kolor 0 biały / 1 żółty, położenie 0 nisko / 1 wyżej
     var subSize = 1, subBg = 0, subColor = 0, subPos = 0
     static let subSizes = ["małe", "średnie", "duże", "bardzo duże"]

@@ -25,6 +25,7 @@ final class Library: ObservableObject {
     /// te same kanały w różnych wersjach (HD/RAW/4K…) – do zapasowych źródeł i pożyczania programu TV
     private var altIndex: [String: [Channel]] = [:]
     private var altKeyOf: [Int: String] = [:]
+    func channels(forAltKey k: String) -> [Channel] { altIndex[k] ?? [] }
     func siblings(of ch: Channel) -> [Channel] {
         guard let k = altKeyOf[ch.id], !k.isEmpty else { return [] }
         return (altIndex[k] ?? []).filter { $0.id != ch.id }

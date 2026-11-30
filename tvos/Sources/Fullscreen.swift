@@ -18,7 +18,7 @@ struct FullscreenOverlay: View {
 
     var body: some View {
         ZStack {
-            Button { show(zap: false) } label: { Color.clear.contentShape(Rectangle()).frame(maxWidth: .infinity, maxHeight: .infinity) }
+            Button { if EventsModel.shared.due != nil { EventsModel.shared.switchToDue() } else { show(zap: false) } } label: { Color.clear.contentShape(Rectangle()).frame(maxWidth: .infinity, maxHeight: .infinity) }
                 .buttonStyle(InvisibleButtonStyle())
                 .focused($focus, equals: .catcher)
                 .disabled(osd)

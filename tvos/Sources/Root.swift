@@ -1,12 +1,13 @@
 import SwiftUI
 
 enum NavSection: String, CaseIterable, Identifiable {
-    case home, live, vod, series, favs, search, settings
+    case home, live, events, vod, series, favs, search, settings
     var id: String { rawValue }
     var title: String {
         switch self {
         case .home: return "Start"
         case .live: return "Live TV"
+        case .events: return "Wydarzenia"
         case .vod: return "Filmy"
         case .series: return "Seriale"
         case .favs: return "Ulubione"
@@ -86,11 +87,16 @@ struct RootView: View {
                         .animation(.easeInOut(duration: 0.25), value: full)
                 }
                 if full { FullscreenOverlay().frame(width: geo.size.width, height: geo.size.height) }
+                ReminderBanner(inPlayer: full).frame(width: geo.size.width, height: geo.size.height)
             }
             .coordinateSpace(name: "root")
             .onPreferenceChange(PreviewRectKey.self) { previewRect = $0 }
         }
         .ignoresSafeArea()
+        .onChange(of: player.fullscreen) { f in
+            // wyjście z pełnego ekranu poza Live TV (Start, Wydarzenia, Ulubione): nie zostawiamy kanału grającego w tle
+            if !f && player.kind == .live && nav.section != .live { player.stop() }
+        }
         .onChange(of: nav.section) { s in
             if s != .live && player.kind == .live && !player.fullscreen { player.stop() }
         }
@@ -112,6 +118,7 @@ struct RootView: View {
         switch nav.section {
         case .home: HomeView()
         case .live: LiveView().padding(.top, 170)
+        case .events: EventsView().padding(.top, 170)
         case .vod: VodView().padding(.top, 170)
         case .series: SeriesView().padding(.top, 170)
         case .favs: FavsView().padding(.top, 170)
@@ -126,17 +133,18 @@ struct TopBar: View {
     var focus: FocusState<NavSection?>.Binding
     @ObservedObject var nav = Nav.shared
     @ObservedObject var lib = Library.shared
+    @ObservedObject var ev = EventsModel.shared
 
     var body: some View {
         ZStack {
             HStack(spacing: 14) {
                 Image("Logo").resizable().scaledToFit().frame(width: 64, height: 64)
-                (Text("WUJA ").foregroundColor(W.textPrimary) + Text("TV").foregroundColor(W.accentRuby)).font(.system(size: 32, weight: .heavy))
+                if ev.due == nil { (Text("WUJA ").foregroundColor(W.textPrimary) + Text("TV").foregroundColor(W.accentRuby)).font(.system(size: 32, weight: .heavy)) }
                 if lib.loading { ProgressView().padding(.leading, 10) }
                 Spacer()
             }
             HStack(spacing: 4) {
-                ForEach([NavSection.home, .live, .vod, .series, .favs], id: \.self) { s in
+                ForEach([NavSection.home, .live, .events, .vod, .series, .favs], id: \.self) { s in
                     Button { nav.section = s } label: { Text(s.title) }
                         .buttonStyle(TabStyle(active: nav.section == s))
                         .focused(focus, equals: s)
@@ -148,6 +156,10 @@ struct TopBar: View {
                 Button { nav.section = .settings } label: { Image(systemName: "gearshape.fill") }
                     .buttonStyle(TabStyle(active: nav.section == .settings))
                     .focused(focus, equals: .settings)
+                if ev.due != nil {
+                    Button { ev.switchToDue() } label: { Label("Przełącz", systemImage: "bell.fill") }
+                        .buttonStyle(TabStyle(active: true))
+                }
             }
             .padding(8)
             .wujaGlassCapsule()
@@ -170,9 +182,9 @@ struct TabStyle: ButtonStyle {
         @Environment(\.isFocused) private var focused
         var body: some View {
             configuration.label
-                .font(.system(size: 29, weight: .semibold))
+                .font(.system(size: 27, weight: .semibold))
                 .foregroundStyle(active || focused ? W.focusText : W.textPrimary.opacity(0.85))
-                .padding(.horizontal, 30).padding(.vertical, 14)
+                .padding(.horizontal, 21).padding(.vertical, 14)
                 .background(Capsule().fill(focused ? W.focusFill : (active ? W.focusFill.opacity(0.9) : Color.clear)))
                 .scaleEffect(focused ? 1.06 : 1)
                 .shadow(color: .black.opacity(focused ? 0.4 : 0), radius: 18, y: 8)

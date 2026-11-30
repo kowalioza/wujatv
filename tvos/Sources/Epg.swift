@@ -20,6 +20,12 @@ actor ExtEpg {
         return (map[altKey(name)] ?? []).filter { $0.end > now }
     }
 
+    /// Cały zewnętrzny program (klucz = nazwa kanału sprowadzona przez altKey) – dla Centrum wydarzeń.
+    func all() async -> [String: [EpgItem]] {
+        if !ready { await ensure() }
+        return map
+    }
+
     private func ensure() async {
         if ready || Date().timeIntervalSince(failedAt) < 900 { return }
         if let t = loading { await t.value; return }
@@ -71,7 +77,7 @@ final class XmltvParser: NSObject, XMLParserDelegate {
     private var el = "", text = ""
     private var chId: String?
     private var pCh: String?, pStart: Date?, pEnd: Date?, pTitle: String?
-    private let from = Date(), to = Date().addingTimeInterval(24 * 3600)
+    private let from = Date(), to = Date().addingTimeInterval(50 * 3600)
     /// Szybki odczyt czasu XMLTV („20261130183000 +0100”) – bez DateFormatter, który przy setkach tysięcy audycji zajmował większość czasu.
     private func date(_ s: String) -> Date? {
         let u = Array(s.utf8)

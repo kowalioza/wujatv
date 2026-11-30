@@ -1,4 +1,7 @@
-Wersja 2.4.1.
+Wersja 2.5.0.
 
-- Kanały na żywo: cofnięta zmiana z 2.2.0, przez którą część kanałów (m.in. TVP Sport HD) była odrzucana przez odtwarzacz Apple i przechodziła na VLC.
-- Diagnostyka górnej półki w raporcie (czy rozszerzenie jest zainstalowane i czy system o nią pyta).
+- Nowa zakładka „Wydarzenia”: transmisje sportowe i wydarzenia na żywo z programu TV – Trwa teraz (z paskiem postępu), Za chwilę / Dzisiaj, Jutro.
+- Te same wydarzenia z kilku wariantów kanału (HD / FHD / 4K / zapasowe) są jedną kartą; OK włącza najlepsze źródło, przytrzymanie OK pozwala wybrać inne.
+- „Przypomnij” dla nadchodzących wydarzeń: baner w rogu minutę przed startem i szybkie przełączenie na kanał.
+- Ustawienia z przeglądarki: słowa kluczowe, kategorie i filtr powtórek Centrum wydarzeń (zapisywane w kopii zapasowej).
+- Kanały na żywo: poprawka startu w odtwarzaczu Apple (z 2.4.1).
