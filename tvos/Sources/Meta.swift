@@ -145,7 +145,13 @@ actor MetaService {
         keyChanged(omdbKey)
         let key = (series ? "s:" : "m:") + name
         if let c = cache[key] { return c }
-        let m = await lookup(name: name, series: series, omdbKey: omdbKey, full: true)
+        var m = await lookup(name: name, series: series, omdbKey: omdbKey, full: true)
+        // oceny, których tym razem nie udało się pobrać, bierzemy z pamięci (tej samej, z której korzystają okładki)
+        if let r = RatingCache.shared.raw(key) {
+            if m.imdb == nil { m.imdb = r.imdb }
+            if m.filmweb == nil { m.filmweb = r.fw }
+        }
+        if Task.isCancelled { return m }
         cache[key] = m
         if cache.count > 400 { cache.removeAll() }
         return m
@@ -229,6 +235,8 @@ actor MetaService {
                 }
             }
         }
+        // przerwane wczytywanie (np. pilot przeskoczył na inny tytuł) nie może nadpisać zapamiętanych ocen pustymi
+        if Task.isCancelled { return m }
         RatingCache.shared.put(key, RatingCache.R(fw: m.filmweb, imdb: m.imdb, at: Date().timeIntervalSince1970, hadKey: omdbAnswered,
                                                   poster: poster, iid: iid, pc: omdbAnswered ? true : nil))
         if full { dlog("opisy", "„\(title)”\(year.map { " (\($0))" } ?? ""): Filmweb \(m.filmweb.map { String(format: "%.1f", $0) } ?? "brak"), IMDb \(m.imdb ?? "brak"), polski opis: \(m.plot != nil)") }

@@ -263,7 +263,7 @@ struct Poster: View {
             ZStack(alignment: .bottom) {
                 ZStack {
                     LinearGradient(colors: [Color(hex: "#2A2B33"), Color(hex: "#1A1B22")], startPoint: .top, endPoint: .bottom)
-                    Text(title).font(.system(size: 22, weight: .semibold)).foregroundStyle(W.textSecondary).multilineTextAlignment(.center).padding(14)
+                    Text(cleanTitle(title).title).font(.system(size: 22, weight: .semibold)).foregroundStyle(W.textSecondary).multilineTextAlignment(.center).padding(14)
                     ArtImage(url: icon, name: title, kind: kind, maxPixel: 500)   // brak okładki od dostawcy – aplikacja szuka jej sama
                 }
                 .frame(width: width, height: width * 1.5).clipped()
@@ -289,7 +289,13 @@ struct Poster: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(W.glassSpecularBorder, lineWidth: 1))
-            Text(title).font(.system(size: 22, weight: .medium)).lineLimit(1).frame(width: width, alignment: .leading).foregroundStyle(W.textSecondary)
+            // nazwa bez dopisków dostawcy („TOP - ”, „PL | ”, rok, jakość) – rok osobno, mniejszy
+            let ct = cleanTitle(title)
+            HStack(spacing: 8) {
+                Text(ct.title).font(.system(size: 22, weight: .medium)).lineLimit(1).foregroundStyle(W.textSecondary)
+                if let y = ct.year { Text(String(y)).font(.system(size: 19)).foregroundStyle(W.textTertiary).layoutPriority(1) }
+            }
+            .frame(width: width, alignment: .leading)
         }
     }
 }

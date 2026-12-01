@@ -79,16 +79,23 @@ struct MediaBrowser: View {
             .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(DK.line, lineWidth: 1))
 
             VStack(alignment: .leading, spacing: 12) {
-                HStack(alignment: .bottom) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("KATEGORIA · \(movies ? "FILMÓW" : "SERIALI"): \(shown.count)").font(.system(size: 19, weight: .bold)).tracking(2).foregroundStyle(W.accentRuby)
-                        Text(catTitle).font(.system(size: 34, weight: .heavy)).lineLimit(1)
-                    }
-                    Spacer()
-                    Button { sort = (sort + 1) % Self.sorts.count } label: { Text("Sortuj: \(Self.sorts[sort])") }.buttonStyle(PillStyle())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("KATEGORIA · \(movies ? "FILMÓW" : "SERIALI"): \(shown.count)").font(.system(size: 19, weight: .bold)).tracking(2).foregroundStyle(W.accentRuby)
+                    Text(cleanTitle(catTitle).title).font(.system(size: 34, weight: .heavy)).lineLimit(1)
                 }
                 .padding(.horizontal, 10)
-                SectionBar(placeholder: movies ? "Szukaj filmu…" : "Szukaj serialu…", query: $q, editMode: $editMode)
+                // jeden pasek narzędzi: szukanie, sortowanie i edycja list w jednej linii, ta sama wysokość
+                HStack(spacing: 14) {
+                    TextField(movies ? "Szukaj filmu…" : "Szukaj serialu…", text: $q).font(.system(size: 23))
+                    Button { sort = (sort + 1) % Self.sorts.count } label: { Label(Self.sorts[sort], systemImage: "arrow.up.arrow.down") }
+                        .buttonStyle(PillStyle()).fixedSize()
+                    Button { editMode.toggle() } label: { Label(editMode ? "Gotowe" : "Edytuj", systemImage: editMode ? "checkmark" : "slider.horizontal.3") }
+                        .buttonStyle(PillStyle(primary: editMode)).fixedSize()
+                }
+                .focusSection()
+                if editMode {
+                    Text("Edycja: przytrzymaj OK na kategorii – nazwa, kolejność, ukrycie").font(.system(size: 20)).foregroundStyle(DK.soft).padding(.horizontal, 10)
+                }
                 ScrollView {
                     LazyVGrid(columns: Array(repeating: GridItem(.fixed(196), spacing: 28), count: 4), spacing: 36) {
                         ForEach(shown) { it in
@@ -110,9 +117,8 @@ struct MediaBrowser: View {
                         else { EmptyState(icon: movies ? "film" : "rectangle.stack", text: movies ? "Brak filmów" : "Brak seriali") }
                     }
                 }
+                .clipShape(Rectangle())   // okładki nie wchodzą pod pasek narzędzi
                 .focusSection()
-                HStack(spacing: 28) { osdHint("OK", "szczegóły"); osdHint("Play", "odtwórz od razu"); osdHint("Przytrzymaj OK", "moja lista") }
-                    .padding(.horizontal, 10)
             }
             .frame(width: 900)
 
@@ -226,6 +232,16 @@ struct MediaInfoPanel: View {
                 Text("Wybierz tytuł z listy").font(.system(size: 24)).foregroundStyle(DK.soft).padding(.top, 40)
             }
             Spacer(minLength: 0)
+            // legenda pilota – na własnym tle, nie na okładkach
+            VStack(alignment: .leading, spacing: 10) {
+                legend("OK", "szczegóły filmu / serialu")
+                legend("Play / Pauza", "odtwórz od razu")
+                legend("przytrzymaj OK", "dodaj do mojej listy")
+            }
+            .padding(.horizontal, 22).padding(.vertical, 16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(DK.panel))
+            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(DK.line, lineWidth: 1))
         }
         .focusSection()
         .task(id: item?.id) {
@@ -239,11 +255,20 @@ struct MediaInfoPanel: View {
         }
     }
 
+    private func legend(_ k: String, _ t: String) -> some View {
+        HStack(spacing: 14) {
+            Text(k).font(.system(size: 20, weight: .heavy)).foregroundStyle(Color(hex: "#15130E"))
+                .padding(.horizontal, 10).padding(.vertical, 3)
+                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(W.accentRuby))
+            Text(t).font(.system(size: 22, weight: .medium)).foregroundStyle(Color(hex: "#E4E4E8"))
+        }
+    }
     private func label(_ it: MediaItem) -> String {
         var p = [it.series ? "SERIAL" : "FILM"]
-        if !info.year.isEmpty { p.append(info.year) }
+        let y = info.year.isEmpty ? cleanTitle(it.name).year.map(String.init) ?? "" : info.year
+        if !y.isEmpty { p.append(y) }
         if !info.genre.isEmpty { p.append(info.genre.components(separatedBy: ",").first ?? info.genre) }
-        if !info.duration.isEmpty { p.append(info.duration) }
+        if let d = prettyDuration(info.duration) { p.append(d) }
         return p.joined(separator: " · ").uppercased()
     }
     private func playLabel(_ it: MediaItem) -> String {
@@ -271,6 +296,17 @@ struct MediaInfoPanel: View {
             PlayerModel.shared.playVOD(url: u, title: r.title, key: r.key, name: r.name, season: r.season, episode: r.episode, image: r.image ?? s.icon, series: s)
         }
     }
+}
+
+/// „02:12:00” → „2 h 12 min”, „95 min” zostaje
+func prettyDuration(_ raw: String) -> String? {
+    let r = raw.trimmingCharacters(in: .whitespaces)
+    if r.isEmpty { return nil }
+    let p = r.split(separator: ":").compactMap { Int($0) }
+    guard p.count >= 2 else { return r }
+    let mins = p.count == 3 ? p[0] * 60 + p[1] : p[0]
+    if mins <= 0 { return nil }
+    return mins >= 60 ? "\(mins / 60) h \(mins % 60) min" : "\(mins) min"
 }
 
 func clock(_ s: Double) -> String {
@@ -368,7 +404,7 @@ struct MovieDetail: View {
         var p = ["FILM"]
         if !info.year.isEmpty { p.append(info.year) }
         if !info.genre.isEmpty { p.append(info.genre) }
-        if !info.duration.isEmpty { p.append(info.duration) }
+        if let d = prettyDuration(info.duration) { p.append(d) }
         return p.joined(separator: " · ").uppercased()
     }
     private var catName: String { lib.vodCats.first { $0.id == m.catId }.map { store.name(store.editKey("vod", "cats"), $0.id, $0.name) } ?? "" }
