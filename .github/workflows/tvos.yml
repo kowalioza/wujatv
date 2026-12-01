@@ -38,9 +38,9 @@ jobs:
         run: |
           set -o pipefail
           echo "test parsera:" >> status.txt
-          xcrun swiftc -O tvos/Sources/HLS.swift tvos/Tests/main.swift -o hlsfuzz > test.log 2>&1 || { grep -E "error" test.log | head -40 >> status.txt; exit 1; }
-          ./hlsfuzz >> test.log 2>&1 || { echo "TEST PRZERWANY (awaria parsera), kod $?" >> test.log; tail -40 test.log >> status.txt; exit 1; }
-          tail -5 test.log >> status.txt
+          xcrun swiftc -O tvos/Sources/HLS.swift tvos/Tests/main.swift -o hlsfuzz > test.log 2>&1 || { cat test.log; grep -E "error" test.log | head -40 >> status.txt; exit 1; }
+          ./hlsfuzz >> test.log 2>&1 || { echo "TEST PRZERWANY (awaria parsera), kod $?" >> test.log; cat test.log; tail -40 test.log >> status.txt; exit 1; }
+          cat test.log; tail -5 test.log >> status.txt
       - name: Budowanie
         working-directory: tvos
         run: |
@@ -85,7 +85,7 @@ jobs:
         run: |
           echo "run=${{ github.run_number }} sha=${{ github.sha }} wynik=${{ job.status }}" >> status.txt
           mkdir -p tvos-dist
-          { cat status.txt; echo; echo "=== błędy ==="; grep -nE "error:|fatal|\[!\]" build.log pod.log 2>/dev/null | head -300; echo; echo "=== koniec pod.log ==="; tail -40 pod.log 2>/dev/null; echo; echo "=== koniec build.log ==="; tail -120 build.log 2>/dev/null; } > tvos-dist/build-log.txt
+          { cat status.txt; echo; echo "=== błędy ==="; grep -nE "error:|fatal|\[!\]" build.log pod.log 2>/dev/null | head -300; echo; echo "=== koniec pod.log ==="; tail -40 pod.log 2>/dev/null; echo; echo "=== koniec build.log ==="; tail -120 build.log 2>/dev/null; true; } > tvos-dist/build-log.txt
           git config user.name "BynioTV build"; git config user.email "wujatv@users.noreply.github.com"
           git checkout -- tvos/project.yml 2>/dev/null || true
           git add tvos-dist/build-log.txt
