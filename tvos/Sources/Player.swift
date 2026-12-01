@@ -165,11 +165,12 @@ final class PlayerModel: NSObject, ObservableObject {
     // MARK: TV na żywo
     func playLive(_ ch: Channel, in list: [Channel], source alt: Alt? = nil) {
         guard api != nil else { return }
+        LiveThumbs.shared.cancel()   // podgląd klatki nie może zajmować połączenia z dostawcą
         srcProfile = alt?.profile; srcCh = alt?.profile != nil ? alt?.ch : nil
         stopAll(keepKind: true)
         LocalServer.shared.ensureAlive()   // odtwarzacz pobiera obraz z lokalnego serwera – najpierw pewność, że odpowiada
         avReopens = 0; avBlackAt = nil
-        kind = .live; channel = ch; self.list = list; title = ch.name
+        kind = .live; channel = ch; self.list = list; title = ch.name; fullscreen = true   // kanał zawsze gra na pełnym ekranie
         if list.contains(ch) { listAnchor = ch }
         alts = MainActor.assumeIsolated {
             Library.shared.siblings(of: ch).map { Alt(ch: $0, profile: nil) } + Library.shared.foreignSiblings(of: ch).map { Alt(ch: $1, profile: $0) }

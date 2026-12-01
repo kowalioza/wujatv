@@ -49,7 +49,13 @@ struct LiveOverlay: View {
     var body: some View {
         GeometryReader { geo in
             ZStack {
-                Button { if EventsModel.shared.due != nil { EventsModel.shared.switchToDue() } else { openList() } } label: {
+                // pierwsze OK pokazuje pasek kanału, drugie (gdy pasek widać) – listę kanałów
+                Button {
+                    touched = Date()
+                    if EventsModel.shared.due != nil { EventsModel.shared.switchToDue() }
+                    else if panel == .none { withAnimation(.easeOut(duration: 0.2)) { panel = .banner } }
+                    else { openList() }
+                } label: {
                     Color.clear.contentShape(Rectangle()).frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
                 .buttonStyle(InvisibleButtonStyle())
@@ -84,7 +90,7 @@ struct LiveOverlay: View {
         }
         .onPlayPauseCommand { p.togglePause(); touched = Date(); if panel == .none { panel = .banner } }
         .onExitCommand {
-            if isPanel { closePanel() } else { p.fullscreen = false }
+            if isPanel { closePanel() } else { p.stop() }
         }
         .onAppear { focus = .catcher; touched = Date() }
         .onDisappear { p.miniRect = nil }
@@ -206,7 +212,7 @@ struct LiveOverlay: View {
             .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(line, lineWidth: 1))
             HStack(spacing: 32) {
-                hint("▲▼", "kanał w górę / w dół"); hint("OK", "lista kanałów"); hint("◀", "przewodnik"); hint("▶", "opcje kanału"); hint("Wstecz", "wyjście")
+                hint("▲▼", "kanał w górę / w dół"); hint("OK", "lista kanałów"); hint("◀", "przewodnik"); hint("▶", "opcje kanału"); hint("Wstecz", "lista Live TV")
             }
             .shadow(color: .black, radius: 4)
         }
