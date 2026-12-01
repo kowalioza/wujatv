@@ -1,3 +1,3 @@
-Wersja 3.4.1.
+Wersja 3.4.2.
 
-- Oceny IMDb i Filmweb na okładkach przeniesione do lewego górnego rogu (ulubione – w prawym).
+- Oceny na okładkach i w szczegółach z oryginalnymi logotypami IMDb i Filmweb.

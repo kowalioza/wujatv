@@ -299,24 +299,20 @@ struct RatingChip: View {
     let source: String
     let value: String
     var compact = false
-    private var tint: Color {
-        switch source {
-        case "IMDb": return Color(hex: "#E6B91E")
-        case "Filmweb": return Color(hex: "#F2C200")
-        default: return Color.white.opacity(0.85)
-        }
-    }
+    /// oryginalne logotypy serwisów (pliki od użytkownika, w Assets: LogoIMDb, LogoFilmweb)
+    private var logo: String? { source == "IMDb" ? "LogoIMDb" : source == "Filmweb" ? "LogoFilmweb" : nil }
     var body: some View {
-        HStack(spacing: 0) {
-            Text(source).font(.system(size: compact ? 15 : 18, weight: .heavy)).foregroundStyle(Color.black)
-                .padding(.horizontal, compact ? 7 : 9).padding(.vertical, compact ? 4 : 6)
-                .background(tint)
-            Text("★ " + value).font(.system(size: compact ? 17 : 20, weight: .semibold)).monospacedDigit().foregroundStyle(W.textPrimary)
-                .padding(.horizontal, compact ? 8 : 10).padding(.vertical, compact ? 4 : 6)
-                .background(Color.black.opacity(0.6))
+        HStack(spacing: compact ? 7 : 9) {
+            if let l = logo {
+                Image(l).resizable().interpolation(.high).scaledToFit().frame(height: compact ? 20 : 26)
+            } else {
+                Text(source).font(.system(size: compact ? 15 : 18, weight: .heavy)).foregroundStyle(W.textSecondary)
+            }
+            Text(value).font(.system(size: compact ? 18 : 22, weight: .bold)).monospacedDigit().foregroundStyle(W.textPrimary)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
+        .padding(.leading, compact ? 6 : 8).padding(.trailing, compact ? 9 : 12).padding(.vertical, compact ? 5 : 6)
+        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.black.opacity(0.78)))
+        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
     }
 }
 
