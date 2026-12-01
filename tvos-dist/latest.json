@@ -1,9 +1,9 @@
 {
- "version": "3.4.1",
- "url": "https://github.com/kowalioza/wujatv/releases/download/tv-3.4.1/WujaTV.ipa",
- "sha256": "d7bbfaa5501b80d003a5eddf5d210144626a2498f4be04c3aec77216e946411d",
- "size": 20265384,
+ "version": "3.4.2",
+ "url": "https://github.com/kowalioza/wujatv/releases/download/tv-3.4.2/WujaTV.ipa",
+ "sha256": "cda96e0ee6a410bcdb3ac0f1aa801bfaf056cca2ce6aac91d1849a4d48b1320c",
+ "size": 20326074,
  "notes": [
-  "Oceny IMDb i Filmweb na okładkach przeniesione do lewego górnego rogu (ulubione – w prawym)."
+  "Oceny na okładkach i w szczegółach z oryginalnymi logotypami IMDb i Filmweb."
  ]
 }

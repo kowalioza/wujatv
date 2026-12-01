@@ -10,18 +10,18 @@
    "iconURL": "https://raw.githubusercontent.com/kowalioza/wujatv/main/tvos-dist/icon.png",
    "versions": [
     {
-     "version": "3.4.1",
+     "version": "3.4.2",
      "date": "2026-12-01",
-     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.4.1/WujaTV.ipa",
-     "size": 20265384,
-     "localizedDescription": "Oceny IMDb i Filmweb na okładkach przeniesione do lewego górnego rogu (ulubione – w prawym).",
+     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.4.2/WujaTV.ipa",
+     "size": 20326074,
+     "localizedDescription": "Oceny na okładkach i w szczegółach z oryginalnymi logotypami IMDb i Filmweb.",
      "minOSVersion": "17.0"
     }
    ],
-   "version": "3.4.1",
+   "version": "3.4.2",
    "versionDate": "2026-12-01",
-   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.4.1/WujaTV.ipa",
-   "size": 20265384
+   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.4.2/WujaTV.ipa",
+   "size": 20326074
   }
  ]
 }
