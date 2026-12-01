@@ -75,7 +75,7 @@ actor MetaService {
         let q = title.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? title
         var u = "https://www.omdbapi.com/?apikey=\(k)&t=\(q)&type=\(series ? "series" : "movie")"
         if let y = year { u += "&y=\(y)" }
-        guard let url = URL(string: u) else { return (nil, nil) }
+        guard let url = URL(string: u) else { return (nil, nil, nil, nil) }
         var got: (Data, URLResponse)?
         for attempt in 0..<2 {   // jedna ponowna próba przy chwilowym błędzie sieci
             do { got = try await session.data(from: url); break }
