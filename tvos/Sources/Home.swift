@@ -63,6 +63,7 @@ struct HomeView: View {
         }
         .padding(22)
         .frame(maxHeight: .infinity, alignment: .top)
+        .clipped()
         .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(DK.panel))
         .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(DK.line, lineWidth: 1))
         .focusSection()
@@ -87,9 +88,9 @@ struct HomeView: View {
                         .buttonStyle(CardStyle(radius: 14, padH: 14, padV: 10, scale: 1.0))
                     }
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, 6).padding(.horizontal, 4)
             }
-            .scrollClipDisabled()
+            .clipShape(Rectangle())   // lista przewija się wewnątrz ramki panelu
         }
     }
 
@@ -156,19 +157,19 @@ struct HomeView: View {
                 HStack(spacing: 14) { ProgressView(); Text("Wczytuję nowości…").foregroundStyle(DK.soft) }.padding(.top, 20)
             } else {
                 ScrollView {
-                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(172), spacing: 22), count: 3), spacing: 26) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(156), spacing: 20), count: 3), spacing: 24) {
                         ForEach(newest) { it in
                             Button {
                                 if it.series { seriesOpen = lib.series.first { $0.id == it.id } } else { movieOpen = lib.movieById[it.id] }
                             } label: {
-                                Poster(title: it.name, icon: it.icon, rating: it.rating, kind: it.kind, fav: store.isFav(it.favKey, String(it.id)), width: 172)
+                                Poster(title: it.name, icon: it.icon, rating: it.rating, kind: it.kind, fav: store.isFav(it.favKey, String(it.id)), width: 156)
                             }
                             .buttonStyle(LiftStyle())
                         }
                     }
-                    .padding(.vertical, 14)
+                    .padding(.vertical, 18).frame(maxWidth: .infinity)   // zapas na powiększenie zaznaczonej okładki
                 }
-                .scrollClipDisabled()
+                .clipShape(Rectangle())
             }
         }
     }
