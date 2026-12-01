@@ -94,8 +94,8 @@ struct HomeView: View {
             }
             .padding(.bottom, W.marginV)
         }
-        .sheet(item: $movieOpen) { m in MovieDetail(m: m).environmentObject(store) }
-        .sheet(item: $seriesOpen) { s in SeriesDetail(s: s).environmentObject(store) }
+        .fullScreenCover(item: $movieOpen) { m in MovieDetail(m: m).environmentObject(store) }
+        .fullScreenCover(item: $seriesOpen) { s in SeriesDetail(s: s).environmentObject(store) }
         .task(id: heroMovie?.id) {
             heroInfo = VodInfo()
             if let m = heroMovie, let p = store.profile { heroInfo = await Xtream(p: p).vodInfo(m.id) }
@@ -170,116 +170,8 @@ struct HomeView: View {
     }
 }
 
-// MARK: - Filmy i seriale (wspólny układ: kategorie | siatka)
-
-struct VodView: View {
-    @EnvironmentObject var store: Store
-    @ObservedObject var lib = Library.shared
-    @State private var cat = "*all"
-    @State private var q = ""
-    @State private var editMode = false
-    @State private var shown: [Movie] = []
-    @State private var open: Movie?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            SectionBar(placeholder: "Szukaj filmu…", query: $q, editMode: $editMode)
-            HStack(alignment: .top, spacing: 30) {
-                CategoryColumn(sec: "vod", cats: lib.vodCats, counts: lib.vodCounts, total: lib.movies.count, selected: $cat, editMode: editMode).frame(width: 420)
-                ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 240, maximum: 280), spacing: 40)], spacing: 44) {
-                        ForEach(shown) { m in
-                            Button { open = m } label: {
-                                Poster(title: m.name, icon: m.icon, rating: m.rating, kind: "m", fav: store.isFav("vod", String(m.id)),
-                                       progress: progress("m\(m.id)"))
-                            }
-                            .buttonStyle(LiftStyle())
-                            .contextMenu { Button(store.isFav("vod", String(m.id)) ? "Usuń z ulubionych" : "♥ Dodaj do ulubionych") { store.toggleFav("vod", String(m.id)) } }
-                        }
-                    }
-                    .padding(26)
-                    if shown.isEmpty { if lib.loading { ProgressView().padding(40) } else { EmptyState(icon: "film", text: "Brak filmów") } }
-                }
-                .focusSection()
-            }
-        }
-        .padding(.horizontal, W.marginH - 20)
-        .sheet(item: $open) { m in MovieDetail(m: m).environmentObject(store) }
-        .task(id: "\(cat)|\(q)|\(lib.movies.count)|\(store.editsVersion)") { await rebuild() }
-    }
-
-    private func progress(_ k: String) -> Double { store.progress(k) }
-
-    private func rebuild() async {
-        let hc = store.edit(store.editKey("vod", "cats")).hidden
-        let base: [Movie]
-        switch cat {
-        case "*all": base = lib.movies
-        case "*fav": base = (store.favs[store.key("vod")] ?? []).compactMap { Int($0).flatMap { lib.movieById[$0] } }
-        default: base = lib.moviesByCat[cat] ?? []
-        }
-        let qq = fold(q.trimmingCharacters(in: .whitespaces)), c = cat
-        let r: [Movie] = await Task.detached(priority: .userInitiated) {
-            var l = base
-            if c == "*all" && !hc.isEmpty { l = l.filter { !hc.contains($0.catId) } }
-            if !qq.isEmpty { l = l.filter { fold($0.name).contains(qq) } }
-            return l
-        }.value
-        if !Task.isCancelled { let cut = Array(r.prefix(1200)); if cut != shown { shown = cut } }
-    }
-}
-
-struct SeriesView: View {
-    @EnvironmentObject var store: Store
-    @ObservedObject var lib = Library.shared
-    @State private var cat = "*all"
-    @State private var q = ""
-    @State private var editMode = false
-    @State private var shown: [Series] = []
-    @State private var open: Series?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            SectionBar(placeholder: "Szukaj serialu…", query: $q, editMode: $editMode)
-            HStack(alignment: .top, spacing: 30) {
-                CategoryColumn(sec: "series", cats: lib.seriesCats, counts: lib.seriesCounts, total: lib.series.count, selected: $cat, editMode: editMode).frame(width: 420)
-                ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 240, maximum: 280), spacing: 40)], spacing: 44) {
-                        ForEach(shown) { s in
-                            Button { open = s } label: { Poster(title: s.name, icon: s.icon, rating: s.rating, kind: "s", fav: store.isFav("series", String(s.id))) }
-                                .buttonStyle(LiftStyle())
-                                .contextMenu { Button(store.isFav("series", String(s.id)) ? "Usuń z ulubionych" : "♥ Dodaj do ulubionych") { store.toggleFav("series", String(s.id)) } }
-                        }
-                    }
-                    .padding(26)
-                    if shown.isEmpty { if lib.loading { ProgressView().padding(40) } else { EmptyState(icon: "rectangle.stack", text: "Brak seriali") } }
-                }
-                .focusSection()
-            }
-        }
-        .padding(.horizontal, W.marginH - 20)
-        .sheet(item: $open) { s in SeriesDetail(s: s).environmentObject(store) }
-        .task(id: "\(cat)|\(q)|\(lib.series.count)|\(store.editsVersion)") { await rebuild() }
-    }
-
-    private func rebuild() async {
-        let hc = store.edit(store.editKey("series", "cats")).hidden
-        let base: [Series]
-        switch cat {
-        case "*all": base = lib.series
-        case "*fav": let f = Set(store.favs[store.key("series")] ?? []); base = lib.series.filter { f.contains(String($0.id)) }
-        default: base = lib.seriesByCat[cat] ?? []
-        }
-        let qq = fold(q.trimmingCharacters(in: .whitespaces)), c = cat
-        let r: [Series] = await Task.detached(priority: .userInitiated) {
-            var l = base
-            if c == "*all" && !hc.isEmpty { l = l.filter { !hc.contains($0.catId) } }
-            if !qq.isEmpty { l = l.filter { fold($0.name).contains(qq) } }
-            return l
-        }.value
-        if !Task.isCancelled { let cut = Array(r.prefix(1200)); if cut != shown { shown = cut } }
-    }
-}
+struct VodView: View { var body: some View { MediaBrowser(sec: "vod") } }
+struct SeriesView: View { var body: some View { MediaBrowser(sec: "series") } }
 
 /// Oceny: Filmweb i IMDb (gdy dostępne), w ostateczności ocena od dostawcy.
 struct RatingsRow: View {
@@ -289,157 +181,6 @@ struct RatingsRow: View {
         HStack(spacing: 14) {
             ForEach(ext.chips(provider: provider), id: \.0) { c in RatingChip(source: c.0, value: c.1) }
         }
-    }
-}
-
-// MARK: - Szczegóły filmu
-
-struct MovieDetail: View {
-    let m: Movie
-    @EnvironmentObject var store: Store
-    @Environment(\.dismiss) var dismiss
-    @State private var info = VodInfo()
-    @State private var ext = ExtMeta()
-
-    var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            W.canvasTop.ignoresSafeArea()
-            if let b = info.backdrop { CachedImage(url: b, maxPixel: 1920, fill: true).opacity(0.4).ignoresSafeArea() }
-            LinearGradient(colors: [W.canvasTop.opacity(0.2), W.canvasTop], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
-            HStack(alignment: .bottom, spacing: 56) {
-                Poster(title: m.name, icon: m.icon, rating: m.rating, kind: "m", width: 300, chips: ext.chips(provider: m.rating))
-                VStack(alignment: .leading, spacing: 18) {
-                    RubyLabel(info.genre.isEmpty ? "Film" : "Film · " + info.genre)
-                    Text(m.name).font(.system(size: 58, weight: .heavy)).lineLimit(2)
-                    Text([info.year, info.duration].filter { !$0.isEmpty }.joined(separator: " · ")).font(.system(size: 26)).monospacedDigit().foregroundStyle(W.textSecondary)
-                    RatingsRow(ext: ext, provider: m.rating)
-                    if let p = ext.plot ?? (info.plot.isEmpty ? nil : info.plot) { Text(p).font(.system(size: 26)).foregroundStyle(W.textSecondary).lineLimit(6) }
-                    if !info.director.isEmpty { Text("Reżyseria: \(info.director)").font(.system(size: 22)).foregroundStyle(W.textTertiary).lineLimit(1) }
-                    if !info.cast.isEmpty { Text("Obsada: \(info.cast)").font(.system(size: 22)).foregroundStyle(W.textTertiary).lineLimit(2) }
-                    HStack(spacing: 22) {
-                        let r = store.resume["m\(m.id)"] ?? 0
-                        if r > 60 {
-                            Button { play(resume: true) } label: { Label("Wznów od \(Int(r) / 60) min", systemImage: "play.fill") }.buttonStyle(PillStyle(primary: true))
-                            Button { play(resume: false) } label: { Label("Od początku", systemImage: "arrow.counterclockwise") }.buttonStyle(PillStyle())
-                        } else {
-                            Button { play(resume: false) } label: { Label("Odtwórz", systemImage: "play.fill") }.buttonStyle(PillStyle(primary: true))
-                        }
-                        Button { store.toggleFav("vod", String(m.id)) } label: {
-                            Label("Moja lista", systemImage: store.isFav("vod", String(m.id)) ? "checkmark" : "plus")
-                        }.buttonStyle(PillStyle())
-                    }
-                    .padding(.top, 10)
-                }
-            }
-            .padding(W.marginH)
-        }
-        .task { if let p = store.profile { info = await Xtream(p: p).vodInfo(m.id) } }
-        .task { ext = await MetaService.shared.get(name: m.name, series: false, omdbKey: store.settings.omdbKey) }
-    }
-
-    private func play(resume: Bool) {
-        guard let p = store.profile else { return }
-        if !resume { store.resume["m\(m.id)"] = 0 }
-        dismiss()
-        PlayerModel.shared.playVOD(url: Xtream(p: p).movieURL(m), title: m.name, key: "m\(m.id)", image: m.icon)
-    }
-}
-
-// MARK: - Szczegóły serialu
-
-struct SeriesDetail: View {
-    let s: Series
-    @EnvironmentObject var store: Store
-    @Environment(\.dismiss) var dismiss
-    @State private var eps: [Episode] = []
-    @State private var season = 1
-    @State private var loading = true
-    @State private var ext = ExtMeta()
-
-    var body: some View {
-        ZStack(alignment: .topLeading) {
-            Backdrop()
-            HStack(alignment: .top, spacing: 56) {
-                VStack(alignment: .leading, spacing: 24) {
-                    Poster(title: s.name, icon: s.icon, rating: s.rating, kind: "s", width: 300, chips: ext.chips(provider: s.rating))
-                    Button { store.toggleFav("series", String(s.id)) } label: {
-                        Label("Moja lista", systemImage: store.isFav("series", String(s.id)) ? "checkmark" : "plus")
-                    }.buttonStyle(PillStyle())
-                }
-                .focusSection()
-                VStack(alignment: .leading, spacing: 20) {
-                    RubyLabel("Serial")
-                    Text(s.name).font(.system(size: 52, weight: .heavy)).lineLimit(2)
-                    RatingsRow(ext: ext, provider: s.rating)
-                    if let p = ext.plot ?? s.plot { Text(p).font(.system(size: 24)).foregroundStyle(W.textSecondary).lineLimit(3) }
-                    if loading { ProgressView() }
-                    let seasons = Array(Set(eps.map { $0.season })).sorted()
-                    if seasons.count > 1 {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 14) {
-                                ForEach(seasons, id: \.self) { n in
-                                    Button("Sezon \(n)") { season = n }.buttonStyle(PillStyle(primary: n == season))
-                                }
-                            }.padding(.vertical, 20).padding(.horizontal, 10)
-                        }
-                        .scrollClipDisabled()
-                        .focusSection()
-                    }
-                    if !loading && eps.isEmpty { EmptyState(icon: "rectangle.stack", text: "Brak odcinków") }
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 12) {
-                            ForEach(eps.filter { $0.season == season || seasons.count <= 1 }) { e in
-                                Button { play(e) } label: {
-                                    VStack(alignment: .leading, spacing: 8) {
-                                        HStack(spacing: 18) {
-                                            EpisodeThumb(e: e, series: s.name).frame(width: 192, height: 108)
-                                            VStack(alignment: .leading, spacing: 4) {
-                                                Text("\(e.num). \(e.title)").font(.system(size: 26, weight: .semibold)).lineLimit(1)
-                                                if let p = e.plot { Text(p).font(.system(size: 20)).foregroundStyle(.secondary).lineLimit(2) }
-                                            }
-                                            Spacer()
-                                        }
-                                        if store.progress("e\(e.id)") > 0 { ThinProgress(value: store.progress("e\(e.id)")) }
-                                    }
-                                }
-                                .buttonStyle(CardStyle(radius: 16, padH: 20, padV: 14))
-                            }
-                        }
-                        .padding(16)
-                    }
-                    .focusSection()
-                }
-            }
-            .padding(W.marginH)
-        }
-        .task {
-            guard let p = store.profile else { return }
-            eps = (try? await Xtream(p: p).episodes(s.id)) ?? []
-            season = eps.first?.season ?? 1
-            loading = false
-        }
-        .task { ext = await MetaService.shared.get(name: s.name, series: true, omdbKey: store.settings.omdbKey) }
-    }
-
-    private func play(_ e: Episode) {
-        guard let p = store.profile else { return }
-        dismiss()
-        PlayerModel.shared.playVOD(url: Xtream(p: p).episodeURL(e), title: "\(s.name) – S\(e.season)E\(e.num) \(e.title)", key: "e\(e.id)", name: s.name, season: e.season, episode: e.num, image: s.icon,
-                                   series: s, episodes: eps)
-    }
-}
-
-/// Kadr odcinka 16:9; bez kadru – numer odcinka.
-struct EpisodeThumb: View {
-    let e: Episode
-    let series: String
-    var body: some View {
-        ZStack {
-            Color(hex: "#2C3646")
-            Text("O\(e.num)").font(.system(size: 24, weight: .heavy)).foregroundStyle(Color(hex: "#DDE3EC"))
-            ArtImage(url: e.image, name: series, kind: "s", season: e.season, episode: e.num, maxPixel: 400)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 }
 
@@ -484,8 +225,8 @@ struct FavsView: View {
             }
             .padding(.bottom, W.marginV)
         }
-        .sheet(item: $movieOpen) { m in MovieDetail(m: m).environmentObject(store) }
-        .sheet(item: $seriesOpen) { s in SeriesDetail(s: s).environmentObject(store) }
+        .fullScreenCover(item: $movieOpen) { m in MovieDetail(m: m).environmentObject(store) }
+        .fullScreenCover(item: $seriesOpen) { s in SeriesDetail(s: s).environmentObject(store) }
     }
 }
 
@@ -522,8 +263,8 @@ struct SearchView: View {
             }
             .padding(.bottom, W.marginV)
         }
-        .sheet(item: $movieOpen) { m in MovieDetail(m: m).environmentObject(store) }
-        .sheet(item: $seriesOpen) { s in SeriesDetail(s: s).environmentObject(store) }
+        .fullScreenCover(item: $movieOpen) { m in MovieDetail(m: m).environmentObject(store) }
+        .fullScreenCover(item: $seriesOpen) { s in SeriesDetail(s: s).environmentObject(store) }
         .task(id: q) {
             let qq = fold(q.trimmingCharacters(in: .whitespaces))
             guard qq.count >= 2 else { chans = []; movies = []; series = []; return }

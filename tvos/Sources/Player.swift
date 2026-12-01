@@ -662,9 +662,9 @@ final class PlayerModel: NSObject, ObservableObject {
                  series: Series? = nil, episodes: [Episode] = []) {
         stopAll(keepKind: true)
         vodSeries = series; vodEpisodes = episodes; vodImage = image ?? Store.shared.recentVod.first { $0.key == key }?.image; rate = 1
-        if series == nil, season != nil, let n = name {
-            // odcinek włączony z „Ostatnio oglądane” – serial i listę odcinków dobieramy sami
-            let s = MainActor.assumeIsolated { Library.shared.series.first { $0.name == n } }
+        if episodes.isEmpty, season != nil, let n = name {
+            // odcinek włączony z „Ostatnio oglądane” albo przyciskiem Play – serial i listę odcinków dobieramy sami
+            let s = series ?? MainActor.assumeIsolated { Library.shared.series.first { $0.name == n } }
             if let s = s, let p = Store.shared.profile {
                 vodSeries = s
                 if vodImage == nil { vodImage = s.icon }

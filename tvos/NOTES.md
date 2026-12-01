@@ -1,8 +1,6 @@
-Wersja 3.3.0.
+Wersja 3.4.0.
 
-- Nowy odtwarzacz filmów i seriali w stylu odtwarzacza Live TV: dolny pasek z okładką, tytułem, sezonem i odcinkiem, ocenami IMDb / Filmweb, postępem, godziną zakończenia, jakością obrazu, dźwiękiem i napisami. Nad paskiem – następny odcinek.
-- Pilot: ◀▶ przewija 10 / 30 s, OK pauza, ▲ dźwięk i napisy, ▼ odcinki, Wstecz wyjście.
-- Panel odcinków (▼): sezony ◀▶, kadry odcinków, postęp oglądania, opis zaznaczonego odcinka.
-- Panel dźwięku i napisów (▲): ścieżka dźwięku, napisy, przesunięcie napisów ◀▶ co 0,5 s, wielkość i tło napisów, szybkość odtwarzania, automatyczny następny odcinek.
-- Koniec odcinka: karta „Następny odcinek za N s” (Oglądaj teraz / Zostań przy napisach); następny odcinek włącza się sam.
-- Okładki filmów i seriali oraz kadry odcinków: gdy dostawca ich nie podaje albo jego obrazek nie działa, aplikacja sama je dobiera (okładka z OMDb razem z oceną IMDb, seriale i kadry odcinków z TVmaze). Tylko dla widocznych pozycji, wynik zapamiętany na urządzeniu.
+- Nowe zakładki Filmy i Seriale (wariant A): panel kategorii, siatka okładek z nagłówkiem kategorii i sortowaniem (domyślnie, najnowsze, A–Z, ocena), po prawej zaznaczony tytuł – kadr, oceny, opis, postęp oglądania, Wznów / Moja lista.
+- Play na okładce włącza od razu: film od miejsca, w którym skończyłeś, serial – ostatnio oglądany odcinek.
+- Szczegóły filmu na pełnym ekranie: kadr w tle, okładka, oceny, lektor / napisy (gdy dostawca je oznacza w nazwie), opis, reżyseria i obsada, postęp, Wznów / Od początku / Moja lista oraz „Więcej z kategorii”.
+- Szczegóły serialu na pełnym ekranie: opis i oceny po lewej, sezony i odcinki z kadrami i postępem po prawej, przycisk „Wznów S… · O…” (albo następny odcinek, gdy poprzedni obejrzany do końca).
