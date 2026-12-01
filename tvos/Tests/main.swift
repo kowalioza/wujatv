@@ -76,7 +76,8 @@ var gen = 1
 func feedAll(_ s: [UInt8], chunks: Bool) {
     var i = 0
     while i < s.count {
-        let n = chunks ? 1 + rng.int(20_000) : s.count
+        // jak w aplikacji: LiveSource podaje zawsze pełne pakiety po 188 bajtów
+        let n = chunks ? 188 * (1 + rng.int(100)) : s.count
         let e = min(s.count, i + n)
         h.feed(Data(s[i..<e]), gen: gen)
         i = e
@@ -103,7 +104,7 @@ for r in 0..<rounds {
     case 1: for _ in 0..<(1 + rng.int(60)) { let p = rng.int(s.count / 188) * 188; if p + 5 < s.count { s[p + 3] |= 0x20; s[p + 4] = 0xFF } } // długość adaptacji 255
     case 2: for _ in 0..<(1 + rng.int(60)) { let p = rng.int(s.count / 188) * 188; if p + 188 <= s.count { for k in 4..<188 { s[p + k] = UInt8(rng.int(256)) } } } // całe pakiety śmieci
     case 3: s = (0..<(188 * 500)).map { _ in UInt8(rng.int(256)) }; for k in stride(from: 0, to: s.count, by: 188) { s[k] = 0x47 } // same nagłówki 0x47
-    case 4: let cut = rng.int(s.count); s.removeSubrange(cut..<min(s.count, cut + rng.int(5000)))                 // wycięte fragmenty
+    case 4: let cut = rng.int(s.count / 188) * 188; s.removeSubrange(cut..<min(s.count, cut + 188 * rng.int(30)))  // wycięte pakiety
     default: for _ in 0..<(1 + rng.int(80)) { let p = rng.int(s.count / 188) * 188; if p + 20 < s.count { s[p + 1] |= 0x40; s[p + 12] = 0xFF; s[p + 13] = 0xFF } } // nagłówki PES z dużymi długościami
     }
     feedAll(s, chunks: true)
