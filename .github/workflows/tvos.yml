@@ -34,6 +34,13 @@ jobs:
           sed -i '' "s/MARKETING_VERSION: \".*\"/MARKETING_VERSION: \"$V\"/; s/CURRENT_PROJECT_VERSION: \".*\"/CURRENT_PROJECT_VERSION: \"$B\"/" project.yml
           xcodegen generate
           pod install --repo-update > ../pod.log 2>&1 || { tail -40 ../pod.log; exit 1; }
+      - name: Test odporności parsera strumienia
+        run: |
+          set -o pipefail
+          echo "test parsera:" >> status.txt
+          xcrun swiftc -O tvos/Sources/HLS.swift tvos/Tests/main.swift -o hlsfuzz > test.log 2>&1 || { grep -E "error" test.log | head -40 >> status.txt; exit 1; }
+          ./hlsfuzz >> test.log 2>&1 || { echo "TEST PRZERWANY (awaria parsera), kod $?" >> test.log; tail -40 test.log >> status.txt; exit 1; }
+          tail -5 test.log >> status.txt
       - name: Budowanie
         working-directory: tvos
         run: |

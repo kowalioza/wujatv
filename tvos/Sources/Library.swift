@@ -21,6 +21,10 @@ final class Library: ObservableObject {
     @Published var seriesCounts: [String: Int] = [:]
     @Published var newMovies: [Movie] = []
     @Published var newSeries: [Series] = []
+    /// filmy i seriale wczytywane dopiero, gdy są potrzebne (zakładki, szukanie, ulubione) – mniej pamięci podczas Live TV
+    @Published var vodLoaded = false
+    @Published var vodLoading = false
+    private var vodTask: Task<Void, Never>?
     var chById: [Int: Channel] = [:]
     /// te same kanały w różnych wersjach (HD/RAW/4K…) – do zapasowych źródeł i pożyczania programu TV
     private var altIndex: [String: [Channel]] = [:]
@@ -79,6 +83,12 @@ final class Library: ObservableObject {
         loading = true; error = nil
         let api = Xtream(p: p)
         dlog("biblioteka", "wczytuję listy konta „\(p.name)”")
+        // start z listy zapamiętanej na urządzeniu – kanały są od razu, a świeża lista od dostawcy podmienia ją w tle
+        if channels.isEmpty || loadedFor != p.id, let c = await ChannelCache.load(p.id), !c.channels.isEmpty {
+            await applyLive(c.cats, c.channels, p.id)
+            loading = false
+            dlog("biblioteka", "kanały z pamięci urządzenia: \(c.channels.count) (lista sprzed \(Int(Date().timeIntervalSince(c.at) / 60)) min) – odświeżam w tle")
+        }
         do {
             let ui = try await api.login()
             dlog("biblioteka", "konto: limit połączeń \(ui["max_connections"] ?? "?"), aktywne teraz \(ui["active_cons"] ?? "?"), stan \(ui["status"] ?? "?")")
@@ -89,44 +99,76 @@ final class Library: ObservableObject {
             async let lc = api.categories("live")
             async let ch = api.liveStreams()
             async let vc = api.categories("vod")
-            async let mv = api.movies()
             async let sc = api.categories("series")
-            async let se = api.series()
             let (a, b) = try await (lc, ch)
-            liveCats = a; channels = b
-            PlayerModel.shared.allChannels = b
-            let (g, byId) = await Task.detached(priority: .userInitiated) {
-                (Dictionary(grouping: b, by: { $0.catId }), Dictionary(b.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }))
-            }.value
-            chByCat = g; liveCounts = g.mapValues { $0.count }; chById = byId
-            loadedFor = p.id
+            await applyLive(a, b, p.id)
             loading = false
             dlog("biblioteka", "kanały: \(b.count) w \(a.count) kategoriach")
-            let (ai, ak) = await Task.detached(priority: .utility) { () -> ([String: [Channel]], [Int: String]) in
-                var idx: [String: [Channel]] = [:], keys: [Int: String] = [:]
-                for c in b { let k = altKey(c.name); keys[c.id] = k; if !k.isEmpty { idx[k, default: []].append(c) } }
-                return (idx, keys)
-            }.value
-            altIndex = ai; altKeyOf = ak
             Task { await self.loadForeign() }
             vodCats = (try? await vc) ?? []
+            seriesCats = (try? await sc) ?? []
+            vodLoaded = false
+            CatsCache.shared.set(catsJSON())
+            Task { await ChannelCache.save(p.id, cats: a, channels: b) }
+        } catch {
+            loading = false
+            self.error = error.localizedDescription
+            dlog("biblioteka", "błąd: \(error.localizedDescription)")
+        }
+    }
+
+    private func applyLive(_ a: [Category], _ b: [Channel], _ pid: String) async {
+        liveCats = a; channels = b
+        PlayerModel.shared.allChannels = b
+        let (g, byId) = await Task.detached(priority: .userInitiated) {
+            (Dictionary(grouping: b, by: { $0.catId }), Dictionary(b.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }))
+        }.value
+        chByCat = g; liveCounts = g.mapValues { $0.count }; chById = byId
+        loadedFor = pid
+        let (ai, ak) = await Task.detached(priority: .utility) { () -> ([String: [Channel]], [Int: String]) in
+            var idx: [String: [Channel]] = [:], keys: [Int: String] = [:]
+            for c in b { let k = altKey(c.name); keys[c.id] = k; if !k.isEmpty { idx[k, default: []].append(c) } }
+            return (idx, keys)
+        }.value
+        altIndex = ai; altKeyOf = ak
+        CatsCache.shared.set(catsJSON())
+    }
+
+    /// Filmy i seriale: wczytywane raz, przy pierwszej potrzebie.
+    func ensureVOD() async {
+        if vodLoaded { return }
+        if let t = vodTask { await t.value; return }
+        guard let p = Store.shared.profile else { return }
+        let t = Task { await self.loadVOD(p) }
+        vodTask = t
+        await t.value
+        vodTask = nil
+    }
+
+    private func loadVOD(_ p: Profile) async {
+        vodLoading = true; defer { vodLoading = false }
+        let api = Xtream(p: p)
+        let t0 = Date()
+        async let mv = api.movies()
+        async let se = api.series()
+        do {
             let m = (try? await mv) ?? []
+            guard Store.shared.profile?.id == p.id else { return }
             let (mg, mid, mnew) = await Task.detached(priority: .utility) {
                 (Dictionary(grouping: m, by: { $0.catId }), Dictionary(m.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }),
                  Array(m.sorted { $0.added > $1.added }.prefix(30)))
             }.value
             movies = m; moviesByCat = mg; vodCounts = mg.mapValues { $0.count }; movieById = mid; newMovies = mnew
-            seriesCats = (try? await sc) ?? []
             let sr = (try? await se) ?? []
+            guard Store.shared.profile?.id == p.id else { return }
             let (sg, snew) = await Task.detached(priority: .utility) {
                 (Dictionary(grouping: sr, by: { $0.catId }), Array(sr.sorted { $0.modified > $1.modified }.prefix(30)))
             }.value
             series = sr; seriesByCat = sg; seriesCounts = sg.mapValues { $0.count }; newSeries = snew
-            dlog("biblioteka", "filmy: \(movies.count), seriale: \(series.count)")
-        } catch {
-            loading = false
-            self.error = error.localizedDescription
-            dlog("biblioteka", "błąd: \(error.localizedDescription)")
+            vodLoaded = !m.isEmpty || !sr.isEmpty
+            CatsCache.shared.set(catsJSON())
+            let mem = Diag.memory()
+            dlog("biblioteka", "filmy: \(movies.count), seriale: \(series.count) – wczytane na żądanie w \(Date().timeIntervalSince(t0).s1) s, pamięć \(Int(mem.used)) MB")
         }
     }
 
@@ -138,7 +180,8 @@ final class Library: ObservableObject {
     }
 
     func reset() {
-        loadedFor = nil; liveCats = []; channels = []; vodCats = []; movies = []; seriesCats = []; series = []
+        loadedFor = nil; liveCats = []; channels = []; vodCats = []; movies = []; seriesCats = []; series = []; vodLoaded = false; vodTask?.cancel(); vodTask = nil
+        movieById = [:]; vodCounts = [:]; seriesCounts = [:]
         chByCat = [:]; moviesByCat = [:]; seriesByCat = [:]; newMovies = []; newSeries = []
     }
 }
@@ -200,4 +243,35 @@ actor NowEpg {
         if cache.count > 3000 { cache.removeAll() }
         return e
     }
+}
+
+/// Lista kanałów zapamiętana na urządzeniu (start aplikacji bez czekania na dostawcę).
+enum ChannelCache {
+    private struct Box: Codable { var at: Date; var cats: [Category]; var channels: [Channel] }
+    private static func url(_ pid: String) -> URL {
+        let safe = pid.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }.map(String.init).joined()
+        return FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("kanaly_\(safe).plist")
+    }
+    static func save(_ pid: String, cats: [Category], channels: [Channel]) async {
+        await Task.detached(priority: .background) {
+            let e = PropertyListEncoder(); e.outputFormat = .binary
+            if let d = try? e.encode(Box(at: Date(), cats: cats, channels: channels)) { try? d.write(to: url(pid), options: .atomic) }
+        }.value
+    }
+    static func load(_ pid: String) async -> (at: Date, cats: [Category], channels: [Channel])? {
+        await Task.detached(priority: .userInitiated) {
+            guard let d = try? Data(contentsOf: url(pid)), let b = try? PropertyListDecoder().decode(Box.self, from: d),
+                  Date().timeIntervalSince(b.at) < 7 * 86400 else { return nil }
+            return (b.at, b.cats, b.channels)
+        }.value
+    }
+}
+
+/// Kategorie dla strony ustawień – przygotowane zawczasu, żeby serwer nie czekał na główny wątek aplikacji.
+final class CatsCache {
+    static let shared = CatsCache()
+    private let lock = NSLock()
+    private var data = Data("{}".utf8)
+    func set(_ d: Data) { lock.lock(); data = d; lock.unlock() }
+    func get() -> Data { lock.lock(); defer { lock.unlock() }; return data }
 }

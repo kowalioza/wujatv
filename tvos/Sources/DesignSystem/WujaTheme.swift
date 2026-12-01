@@ -1,4 +1,5 @@
 import SwiftUI
+import ImageIO
 import UIKit
 
 // MARK: - Tokeny „BynioTV — tvOS Liquid Glass”
@@ -329,10 +330,12 @@ final class ImageCache {
     private let mem = NSCache<NSURL, UIImage>()
     private let session: URLSession
     private var inflight: [URL: [(UIImage?) -> Void]] = [:]
+    /// ostrzeżenie o pamięci: okładki w pamięci wyrzucamy (zostają na dysku i wczytają się ponownie)
+    func purgeMemory() { mem.removeAllObjects() }
     private let lock = NSLock()
     init() {
-        mem.countLimit = 600
-        mem.totalCostLimit = 120 << 20
+        mem.countLimit = 800
+        mem.totalCostLimit = 80 << 20   // limit w bajtach rozpakowanych obrazków (liczonych w pikselach)
         let c = URLSessionConfiguration.default
         c.urlCache = URLCache(memoryCapacity: 16 << 20, diskCapacity: 300 << 20)
         c.requestCachePolicy = .returnCacheDataElseLoad
@@ -349,13 +352,14 @@ final class ImageCache {
         inflight[u] = [done]; lock.unlock()
         session.dataTask(with: u) { [weak self] d, _, _ in
             var img: UIImage?
-            if let d = d, let i = UIImage(data: d) {
-                let scale = min(1, maxPixel / max(i.size.width, i.size.height, 1))
-                if scale < 1 {
-                    let sz = CGSize(width: i.size.width * scale, height: i.size.height * scale)
-                    img = UIGraphicsImageRenderer(size: sz).image { _ in i.draw(in: CGRect(origin: .zero, size: sz)) }
-                } else { img = i }
-                if let im = img { self?.mem.setObject(im, forKey: u as NSURL, cost: Int(im.size.width * im.size.height * 4)) }
+            // zmniejszanie od razu przy dekodowaniu (ImageIO): duża okładka nie jest najpierw rozpakowywana w pełnym rozmiarze
+            if let d = d, let src = CGImageSourceCreateWithData(d as CFData, nil) {
+                let opts: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                                             kCGImageSourceShouldCacheImmediately: true, kCGImageSourceThumbnailMaxPixelSize: Int(maxPixel)]
+                if let cg = CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary) {
+                    img = UIImage(cgImage: cg)
+                    self?.mem.setObject(img!, forKey: u as NSURL, cost: cg.width * cg.height * 4)
+                }
             }
             guard let self = self else { return }
             self.lock.lock(); let cbs = self.inflight.removeValue(forKey: u) ?? []; self.lock.unlock()

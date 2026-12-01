@@ -113,7 +113,7 @@ struct MediaBrowser: View {
                     }
                     .padding(.horizontal, 14).padding(.vertical, 22)
                     if shown.isEmpty {
-                        if lib.loading { ProgressView().padding(40) }
+                        if lib.loading || lib.vodLoading || !lib.vodLoaded { VStack(spacing: 14) { ProgressView(); Text("Wczytuję \(movies ? "filmy" : "seriale")…").foregroundStyle(DK.soft) }.padding(40) }
                         else { EmptyState(icon: movies ? "film" : "rectangle.stack", text: movies ? "Brak filmów" : "Brak seriali") }
                     }
                 }
@@ -127,7 +127,12 @@ struct MediaBrowser: View {
         .padding(.horizontal, W.marginH - 20).padding(.bottom, 16)
         .fullScreenCover(item: $movieOpen) { m in MovieDetail(m: m).environmentObject(store) }
         .fullScreenCover(item: $seriesOpen) { s in SeriesDetail(s: s).environmentObject(store) }
-        .task(id: "\(cat)|\(q)|\(sort)|\(movies ? lib.movies.count : lib.series.count)|\(store.editsVersion)") { await rebuild() }
+        .task { await lib.ensureVOD() }
+        .task(id: "\(cat)|\(q)|\(sort)|\(movies ? lib.movies.count : lib.series.count)|\(store.editsVersion)") {
+            // szukanie: lista przelicza się dopiero, gdy przestaniesz pisać (186 tys. tytułów)
+            if !q.isEmpty { try? await Task.sleep(nanoseconds: 300_000_000); if Task.isCancelled { return } }
+            await rebuild()
+        }
         .onChange(of: focusId) { id in if let id = id, let it = shown.first(where: { $0.id == id }) { focusedItem = it } }
     }
 

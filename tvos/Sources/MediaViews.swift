@@ -96,6 +96,8 @@ struct HomeView: View {
         }
         .fullScreenCover(item: $movieOpen) { m in MovieDetail(m: m).environmentObject(store) }
         .fullScreenCover(item: $seriesOpen) { s in SeriesDetail(s: s).environmentObject(store) }
+        // filmy i seriale na półki ekranu Start – dopiero po chwili i tylko, gdy nic nie gra (mniej pamięci przy Live TV)
+        .task { try? await Task.sleep(nanoseconds: 20_000_000_000); if PlayerModel.shared.kind == .none { await lib.ensureVOD() } }
         .task(id: heroMovie?.id) {
             heroInfo = VodInfo()
             if let m = heroMovie, let p = store.profile { heroInfo = await Xtream(p: p).vodInfo(m.id) }
@@ -227,6 +229,7 @@ struct FavsView: View {
         }
         .fullScreenCover(item: $movieOpen) { m in MovieDetail(m: m).environmentObject(store) }
         .fullScreenCover(item: $seriesOpen) { s in SeriesDetail(s: s).environmentObject(store) }
+        .task { await lib.ensureVOD() }
     }
 }
 
@@ -265,6 +268,7 @@ struct SearchView: View {
         }
         .fullScreenCover(item: $movieOpen) { m in MovieDetail(m: m).environmentObject(store) }
         .fullScreenCover(item: $seriesOpen) { s in SeriesDetail(s: s).environmentObject(store) }
+        .task { await lib.ensureVOD() }
         .task(id: q) {
             let qq = fold(q.trimmingCharacters(in: .whitespaces))
             guard qq.count >= 2 else { chans = []; movies = []; series = []; return }

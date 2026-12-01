@@ -648,13 +648,15 @@ final class LocalServer {
         case "/probka.ts":
             respond(c, 200, "video/mp2t", Hub.shared.tail(20 << 20), download: "probka.ts")
         case "/logo.png":
-            let d: Data = DispatchQueue.main.sync { UIImage(named: "Logo")?.pngData() ?? Data() }
+            let d = UIImage(named: "Logo")?.pngData() ?? Data()
             respond(c, d.isEmpty ? 404 : 200, "image/png", d)
+        case "/api/stats":
+            respond(c, 200, "application/json; charset=utf-8", Diag.stats())
         case "/ping":
             respond(c, 200, "text/plain", Data("ok".utf8))
         case "/api/cats":
             guard q("k") == code else { respond(c, 403, "text/plain; charset=utf-8", Data("Nieprawidłowy kod".utf8)); return }
-            let d: Data = DispatchQueue.main.sync { MainActor.assumeIsolated { Library.shared.catsJSON() } }
+            let d = CatsCache.shared.get()   // bez czekania na główny wątek (groziło zawieszeniem obrazu)
             respond(c, 200, "application/json; charset=utf-8", d)
         case "/api/ostest":
             guard q("k") == code else { respond(c, 403, "text/plain; charset=utf-8", Data("Nieprawidłowy kod".utf8)); return }

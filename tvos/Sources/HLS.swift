@@ -9,6 +9,7 @@ final class HLS {
 
     private let lock = NSLock()
     private var segs: [Seg] = []
+    private var heldDur = 0.0
     private var bytes = 0
     private var gen = -1
     private var nextSeq = 0
@@ -120,7 +121,7 @@ final class HLS {
 
     func reset(gen g: Int) {
         lock.lock(); defer { lock.unlock() }
-        interlaced = nil; spsLogged = false; floorSeq = nil; audioPid = -1; lastVideoTs = -1; audioChecked = 0; audioOffCount = 0; audioBrokenFlag = false; probe = []; probeLeft = 0; idrCount = 0; softKeyCount = 0; kindLogged = false; startMode = .normal; segs.removeAll(); bytes = 0; gen = g; nextSeq = 0; discRemoved = 0; targetDur = 2
+        interlaced = nil; spsLogged = false; floorSeq = nil; audioPid = -1; lastVideoTs = -1; audioChecked = 0; audioOffCount = 0; audioBrokenFlag = false; probe = []; probeLeft = 0; idrCount = 0; softKeyCount = 0; kindLogged = false; startMode = .normal; segs.removeAll(); bytes = 0; heldDur = 0; gen = g; nextSeq = 0; discRemoved = 0; targetDur = 2
         cur.removeAll(); pat = nil; pmt = nil; pmtPid = -1; videoPid = -1; videoType = 0; pmtSeen = false
         started = false; segStart = -1; firstAt = nil; pendingDisc = false; info = ""; avOK = nil
     }
@@ -190,8 +191,10 @@ final class HLS {
         segs.append(Seg(seq: nextSeq, data: cur, dur: d, disc: pendingDisc))
         nextSeq += 1; bytes += cur.count; pendingDisc = false; lastCloseAt = Date()
         targetDur = max(targetDur, Int(d.rounded(.up)))
-        while (bytes > 90 << 20 || segs.count > 60), segs.count > 4 {
-            let r = segs.removeFirst(); bytes -= r.data.count
+        // ostatnie ~50 s (więcej niż największy zapas odtwarzacza Apple) i najwyżej 64 MB – wcześniej do 90 MB przy 4K
+        heldDur += d
+        while (bytes > 64 << 20 || segs.count > 60 || heldDur > 50), segs.count > 4 {
+            let r = segs.removeFirst(); bytes -= r.data.count; heldDur -= r.dur
             if r.disc { discRemoved += 1 }
         }
         cur = Data()

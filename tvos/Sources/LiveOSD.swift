@@ -183,9 +183,9 @@ struct LiveOverlay: View {
             }
             HStack(spacing: 0) {
                 // w miejscu numeru: logo stacji dopasowane do całego pola
-                if let ch = p.channel { Logo(url: ch.icon, name: ch.name, inset: 0.14, radius: 0).frame(width: 250) }
+                if let ch = p.zapPreview ?? p.channel { Logo(url: ch.icon, name: ch.name, inset: 0.14, radius: 0).frame(width: 250).id(ch.id) }
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(p.channel?.name ?? p.title).font(.system(size: 28, weight: .bold)).lineLimit(2)
+                    Text((p.zapPreview ?? p.channel)?.name ?? p.title).font(.system(size: 28, weight: .bold)).lineLimit(2)
                     if !st.streamLabel.isEmpty { Text(st.streamLabel).font(.system(size: 20)).foregroundStyle(soft).lineLimit(1) }
                 }
                 .padding(.horizontal, 26).frame(width: 330, alignment: .leading).frame(maxHeight: .infinity)
@@ -193,9 +193,9 @@ struct LiveOverlay: View {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(alignment: .firstTextBaseline, spacing: 16) {
                         Text("TERAZ").font(.system(size: 21, weight: .bold)).tracking(1.5).foregroundStyle(W.accentRuby)
-                        Text(p.epg.first?.title ?? "Brak informacji o programie").font(.system(size: 38, weight: .bold)).lineLimit(1)
+                        Text(p.zapPreview != nil ? "Przełączam…" : (p.epg.first?.title ?? "Brak informacji o programie")).font(.system(size: 38, weight: .bold)).lineLimit(1)
                     }
-                    if let e = p.epg.first {
+                    if p.zapPreview == nil, let e = p.epg.first {
                         HStack(spacing: 16) {
                             Text(hm(e.start)).font(.system(size: 24)).monospacedDigit().foregroundStyle(soft)
                             TimelineView(.periodic(from: .now, by: 15)) { c in
@@ -204,7 +204,7 @@ struct LiveOverlay: View {
                             Text(hm(e.end)).font(.system(size: 24)).monospacedDigit().foregroundStyle(soft)
                         }
                     }
-                    if p.epg.count > 1 {
+                    if p.zapPreview == nil, p.epg.count > 1 {
                         HStack(alignment: .firstTextBaseline, spacing: 16) {
                             Text("POTEM").font(.system(size: 21, weight: .bold)).tracking(1.5).foregroundStyle(Color(hex: "#9A9AA1"))
                             Text("\(hm(p.epg[1].start)) · \(p.epg[1].title)").font(.system(size: 27)).foregroundStyle(Color(hex: "#D2D2D7")).lineLimit(1)

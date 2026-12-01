@@ -7,6 +7,7 @@ struct WujaTVApp: App {
 
     init() {
         dlog("start", "BynioTV dla Apple TV \(appVersion) (budowanie \(appBuild))")
+        Diag.start()
         LocalServer.shared.start()
         ChannelLogos.load()
     }
@@ -19,6 +20,7 @@ struct WujaTVApp: App {
                     // Wyjście na ekran główny / uśpienie: zamykamy połączenie z dostawcą (limit połączeń konta) i zapamiętujemy, co grało.
                     dlog("aplikacja", "przejście w tło")
                     PlayerModel.shared.appBackground()
+                    Diag.markBackground()
                     Log.shared.flush()
                 }
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in

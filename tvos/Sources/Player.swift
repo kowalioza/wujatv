@@ -156,7 +156,14 @@ final class PlayerModel: NSObject, ObservableObject {
         avView.playerLayer.player = av
         avView.playerLayer.videoGravity = .resizeAspect
         av.automaticallyWaitsToMinimizeStalling = true
-        LocalServer.shared.reportProvider = { [weak self] in self?.report() ?? "" }
+        // raport składany na głównym wątku (stan odtwarzacza zmienia się tylko tam); serwer czeka najwyżej 3 s
+        LocalServer.shared.reportProvider = { [weak self] in
+            let sem = DispatchSemaphore(value: 0)
+            var out = ""
+            DispatchQueue.main.async { out = self?.report() ?? ""; sem.signal() }
+            if sem.wait(timeout: .now() + 3) == .timedOut { return "(aplikacja zajęta – sam dziennik)\n\n" + Log.shared.text() }
+            return out
+        }
     }
 
     func attach(_ container: UIView) {
@@ -166,8 +173,31 @@ final class PlayerModel: NSObject, ObservableObject {
     }
 
     // MARK: TV na żywo
-    func playLive(_ ch: Channel, in list: [Channel], source alt: Alt? = nil) {
+    /// klucz jakości konkretnego źródła (konto + kanał), żeby zacięcia źródła zapasowego nie obciążały głównego
+    private var qKey: String { "\(srcProfile?.id ?? Store.shared.currentId ?? "-"):\((srcCh ?? channel)?.id ?? -1)" }
+    private var autoPicking = false
+    var sessionStalls: Int { stalls.count }
+
+    /// Źródło, które ostatnio działało wyraźnie lepiej niż wybrany kanał (historia zacięć z 3 dni).
+    private func betterSource(for ch: Channel) -> Alt? {
+        let st = Store.shared, cur = st.currentId ?? "-"
+        guard st.qLevel("\(cur):\(ch.id)") == 3 else { return nil }
+        let cands = MainActor.assumeIsolated {
+            Library.shared.siblings(of: ch).map { Alt(ch: $0, profile: nil) } + Library.shared.foreignSiblings(of: ch).map { Alt(ch: $1, profile: $0) }
+        }
+        return cands.first { st.qLevel("\($0.profile?.id ?? cur):\($0.ch.id)") == 1 }
+    }
+
+    func playLive(_ ch: Channel, in list: [Channel], source alt0: Alt? = nil) {
         guard api != nil else { return }
+        var alt = alt0
+        if alt == nil, !autoPicking, Store.shared.settings.autoAlt, let b = betterSource(for: ch) {
+            dlog("odtwarzacz", "„\(ch.name)” ostatnio często się zacinał – zaczynam od źródła, które działało lepiej: „\(b.ch.name)”\(b.profile.map { " (konto „\($0.name)”)" } ?? "")")
+            flash("Ten kanał ostatnio się zacinał – włączam źródło, które działało lepiej", 5)
+            if b.profile == nil { autoPicking = true; playLive(b.ch, in: list); autoPicking = false; return }
+            alt = b
+        }
+        zapWork?.cancel(); zapWork = nil; zapPreview = nil
         LiveThumbs.shared.cancel()   // podgląd klatki nie może zajmować połączenia z dostawcą
         srcProfile = alt?.profile; srcCh = alt?.profile != nil ? alt?.ch : nil
         stopAll(keepKind: true)
@@ -342,6 +372,7 @@ final class PlayerModel: NSObject, ObservableObject {
     }
     private var placeholder = false
     private var vlcReopenAt = Date.distantPast
+    private var rescueAt = Date.distantPast
     private var avLogAt = Date()
 
     private func dropAV() {
@@ -485,6 +516,7 @@ final class PlayerModel: NSObject, ObservableObject {
     private var listAnchor: Channel?
     /// pozycja oglądanego kanału na bieżącej liście
     var listIndex: Int? {
+        if let z = zapPreview, let i = list.firstIndex(of: z) { return i }
         if let c = channel, let i = list.firstIndex(of: c) { return i }
         if let a = listAnchor, let i = list.firstIndex(of: a) { return i }
         return nil
@@ -501,13 +533,27 @@ final class PlayerModel: NSObject, ObservableObject {
         playLive(ch, in: list.contains(ch) ? list : MainActor.assumeIsolated { Library.shared.chByCat[ch.catId] ?? [ch] })
     }
 
+    /// kanał wybrany ▲▼, który włączy się, gdy pilot na chwilę się zatrzyma (pasek pokazuje go od razu)
+    @Published var zapPreview: Channel?
+    private var zapWork: DispatchWorkItem?
+
+    /// ▲▼: przy szybkim przełączaniu odtwarzacz i połączenie z dostawcą otwierają się dopiero na kanale,
+    /// na którym pilot się zatrzymał (0,35 s) – wcześniej każde wciśnięcie zamykało i otwierało odtwarzacz
+    /// (VLC bywa niestabilny przy zamykaniu w trakcie buforowania), a konto z limitem 1 połączenia dostawało serię połączeń.
     func zap(_ d: Int) {
         guard kind == .live, !list.isEmpty else { return }
         // gdy gra zapasowe źródło spoza listy (inny kanał-bliźniak albo inne konto), liczymy od miejsca, z którego je włączono
-        guard let i = listIndex else { altTried = []; playLive(list[0], in: list); return }
-        let n = list[(i + d + list.count) % list.count]
-        altTried = []
-        playLive(n, in: list)
+        let n: Channel
+        if let i = listIndex { n = list[(i + d + list.count) % list.count] } else { n = list[0] }
+        zapPreview = n
+        zapWork?.cancel()
+        let w = DispatchWorkItem { [weak self] in
+            guard let self = self, self.zapPreview == n, self.kind == .live else { return }
+            self.altTried = []
+            self.playLive(n, in: self.list)
+        }
+        zapWork = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: w)
     }
 
     func switchAlt(auto: Bool = false) {
@@ -751,7 +797,7 @@ final class PlayerModel: NSObject, ObservableObject {
     func setAudio(_ i: Int32) { vlc.currentAudioTrackIndex = i }
     func setSub(_ i: Int32) { vlc.currentVideoSubTitleIndex = i }
 
-    func stop() { stopAll(keepKind: false) }
+    func stop() { zapWork?.cancel(); zapWork = nil; zapPreview = nil; stopAll(keepKind: false) }
 
     private func stopAll(keepKind: Bool) {
         saveSession()
@@ -777,7 +823,7 @@ final class PlayerModel: NSObject, ObservableObject {
                 UserDefaults.standard.set(d, forKey: "provGap")
                 dlog("odtwarzacz", "dostawca: największa przerwa w tej sesji \(g.s1) s, typowa dla konta \((d[provKey] ?? 0).s1) s")
             }
-            Store.shared.qAdd(chKey, minutes: Date().timeIntervalSince(minuteAt) / 60)
+            Store.shared.qAdd(qKey, minutes: Date().timeIntervalSince(minuteAt) / 60)
             let total = stalls.reduce(0) { $0 + $1.dur }
             dlog("odtwarzacz", "koniec oglądania „\(title)”: \(Int(Date().timeIntervalSince(sessionAt))) s, zacięcia: \(stalls.count) (\(total.s1) s)")
         }
@@ -825,6 +871,17 @@ final class PlayerModel: NSObject, ObservableObject {
             flash("Ten kanał nie odpowiada u dostawcy", 8)
         }
         if kind == .live && !vlcOpened && !Hub.shared.hasData { return }
+        // Strażnik ostatniej szansy: obraz stoi od 15 s, choć dane od dostawcy płyną – żadna z wcześniejszych reakcji nie pomogła.
+        // Kanał uruchamiamy od nowa (najwyżej raz na minutę), zamiast zostawiać zamrożony obraz.
+        if kind == .live, !paused, let s = stallStart, now.timeIntervalSince(s) > 15, now.timeIntervalSince(rescueAt) > 60,
+           (source?.recentGap(within: 6) ?? 99) < 3, let ch = channel {
+            rescueAt = now
+            dlog("odtwarzacz", "strażnik: obraz stoi od \(Int(now.timeIntervalSince(s))) s, choć dane od dostawcy płyną – uruchamiam kanał od nowa")
+            let alt: Alt? = srcProfile.flatMap { pr in srcCh.map { Alt(ch: $0, profile: pr) } }
+            playLive(ch, in: list, source: alt)
+            rescueAt = now
+            return
+        }
         if kind == .live {
             if firstDataAt == nil, Hub.shared.hasData { firstDataAt = now }
             // wybór odtwarzacza, gdy znana jest tabela strumieni kanału (albo po 3 s bez niej)
@@ -862,7 +919,7 @@ final class PlayerModel: NSObject, ObservableObject {
                     openVLC(back: target)
                 }
             }
-            if now.timeIntervalSince(minuteAt) >= 60 { Store.shared.qAdd(chKey, minutes: now.timeIntervalSince(minuteAt) / 60); minuteAt = now }
+            if now.timeIntervalSince(minuteAt) >= 60 { Store.shared.qAdd(qKey, minutes: now.timeIntervalSince(minuteAt) / 60); minuteAt = now }
         }
         if useAV && kind == .live { tickAV(now); return }
         guard vlcOpened else { return }
@@ -971,7 +1028,7 @@ final class PlayerModel: NSObject, ObservableObject {
         let prov = gap >= 1.2
         let why = prov ? "dostawca (przerwa w dostawie danych \(gap.s1) s)" : "odtwarzacz lub sieć (dane od dostawcy płynęły)"
         stalls.append((s, dur, prov, why))
-        Store.shared.qAdd(chKey, stall: true, provider: prov)
+        Store.shared.qAdd(qKey, stall: true, provider: prov)
         dlog("odtwarzacz", "zacięcie \(dur.s1) s – przyczyna: \(why); zapas był \(cushionNow.s1) s")
         if prov {
             gapRemember(gap)

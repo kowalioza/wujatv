@@ -57,6 +57,9 @@ final class LiveThumbs: NSObject, ObservableObject, URLSessionDataDelegate, VLCM
         next()
     }
 
+    /// ostrzeżenie o pamięci: podglądy w pamięci wyrzucamy (zostają na dysku)
+    func purge() { DispatchQueue.main.async { self.images.removeAll(); self.stamps.removeAll() } }
+
     /// Przerywa wszystko – wołane przed włączeniem kanału, żeby zwolnić połączenie z dostawcą.
     func cancel() { queue = []; cancelDownload(); loading = nil }
 
