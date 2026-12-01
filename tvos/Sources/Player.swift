@@ -100,9 +100,12 @@ final class PlayerModel: NSObject, ObservableObject {
         var t = mode.base
         if let g = Store.shared.gapMem[chKey], Date().timeIntervalSince(g.at) < 3 * 3600 { t = max(t, min(g.s + 1.5, cap)) }
         else if let pg = (UserDefaults.standard.dictionary(forKey: "provGap") as? [String: Double])?[provKey], pg >= 1.5 {
-            // kanał bez własnej historii: zaczynamy z zapasem typowym dla tego dostawcy (część serwerów nadaje porcjami co kilka–kilkanaście sekund)
-            t = max(t, min(pg + 1.5, cap))
+            // kanał bez własnej historii: zapas na dwie typowe przerwy dostawcy (serwery nadające porcjami co ~2 s
+            // przy zapasie na jedną porcję co chwilę dochodziły do zera – mikroprzycinki)
+            t = max(t, min(pg * 2 + 1, cap))
         }
+        // obraz HEVC / 4K (przez VLC, duża przepływność): mniejszy zapas kończył się zacięciami już przy zwykłym wahaniu dostawy
+        if mode != .stable, HLS.shared.codecName == "HEVC" || videoSize.height >= 2000 { t = max(t, 8) }
         t = max(t, min(mode.base + (Store.shared.latExtra[chKey] ?? 0), cap))
         return t
     }
@@ -231,7 +234,8 @@ final class PlayerModel: NSObject, ObservableObject {
     private var avTarget: Double {
         // odtwarzacz Apple odrzuca start bliżej nadawania niż długość odcinka („too close to live”) – zostawiamy odcinek + 1,5 s
         let td = Double(HLS.shared.targetDuration)
-        let base = max(mode == .stable ? max(target, 14) : max(target, 3), td + 1.5)
+        // dwa odcinki + 1 s: przy jednym odcinku zapas co kilka sekund spadał do zera (krawędź listy przesuwa się skokami)
+        let base = max(mode == .stable ? max(target, 14) : max(target, 3), td * 2 + 1)
         return avSafeNow ? max(base, td * 3) : base
     }
 
@@ -247,7 +251,7 @@ final class PlayerModel: NSObject, ObservableObject {
         item.audioTimePitchAlgorithm = .timeDomain
         av.replaceCurrentItem(with: item)
         av.play()
-        avOpened = true; avPlayed = false; avWait = nil; avStatus = ""; rateNow = 1; avSeeked = false; avDirect = false
+        avOpened = true; avPlayed = false; avWait = nil; avStatus = ""; rateNow = 1; avSeeked = false; avDirect = false; cHist = []; rateAt = Date()
         openedAt = Date(); pictureLogged = false; avLogAt = Date()
         avView.isHidden = false; videoView.isHidden = true; engineName = "Apple"
     }
@@ -283,7 +287,7 @@ final class PlayerModel: NSObject, ObservableObject {
         let asset = AVURLAsset(url: u, options: ["AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": playerUserAgent]])
         let item = AVPlayerItem(asset: asset)
         av.replaceCurrentItem(with: item); av.play()
-        useAV = true; avOpened = true; avPlayed = false; avWait = nil; avStatus = ""; rateNow = 1; avSeeked = true
+        useAV = true; avOpened = true; avPlayed = false; avWait = nil; avStatus = ""; rateNow = 1; avSeeked = true; cHist = []; rateAt = Date()
         openedAt = Date(); pictureLogged = false; avLogAt = Date()
         avView.isHidden = false; videoView.isHidden = true; engineName = "Apple (HLS dostawcy)"
     }
@@ -293,6 +297,9 @@ final class PlayerModel: NSObject, ObservableObject {
     private var avReopenAt = Date.distantPast
     private var avBlackAt: Date?
     private var avJumpAt = Date.distantPast
+    /// zapas z ostatnich sekund – tempo zmieniamy według szczytu/dołka, nie według chwilowej wartości (ta skacze piłokształtnie)
+    private var cHist: [(Date, Double)] = []
+    private var rateAt = Date.distantPast
 
     /// Ponowne otwarcie odtwarzacza Apple na tym samym kanale (najwyżej 2 razy na kanał, nie częściej niż co 10 s).
     private func reopenAV(_ why: String) -> Bool {
@@ -454,12 +461,19 @@ final class PlayerModel: NSObject, ObservableObject {
                 av.seek(to: CMTime(seconds: edge - tg, preferredTimescale: 600), toleranceBefore: tol, toleranceAfter: tol)
                 return
             }
-        } else if rateNow == 1 {
-            if c < tg - 4 { want = 0.95 } else if mode != .stable && c > tg + 5 { want = 1.05 }
-        } else if rateNow < 1 {
-            if c >= tg - 1 { want = 1 }
-        } else if c <= tg + 2 { want = 1 }
-        if want != rateNow { rateNow = want; av.rate = want; dlog("apple", "tempo \(want) (zapas \(c.s1) s, docelowy \(tg.s1) s)") }
+        } else {
+            cHist.append((now, c)); cHist.removeAll { now.timeIntervalSince($0.0) > 6 }
+            let span = cHist.first.map { now.timeIntervalSince($0.0) } ?? 0
+            let peak = cHist.map { $0.1 }.max() ?? c, dip = cHist.map { $0.1 }.min() ?? c
+            if span >= 5, now.timeIntervalSince(rateAt) > 8 {
+                if rateNow == 1 {
+                    if peak < tg - 1.5 { want = 0.97 } else if mode != .stable && dip > tg + 4 { want = 1.03 }
+                } else if rateNow < 1 {
+                    if peak >= tg { want = 1 }
+                } else if dip <= tg + 1 { want = 1 }
+            }
+        }
+        if want != rateNow { rateNow = want; rateAt = now; av.rate = want; dlog("apple", "tempo \(want) (zapas \(c.s1) s, docelowy \(tg.s1) s)") }
         if c > tg + 20 {
             dlog("apple", "zapas \(c.s1) s – przeskok bliżej nadawania")
             let tol = CMTime(seconds: 1.5, preferredTimescale: 600)

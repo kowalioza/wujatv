@@ -250,7 +250,10 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
         }
         let sil = now.timeIntervalSince(lastByte)
         // szybkie ponowne połączenie: serwer zamilkł w trakcie poprawnego odbioru
-        if sil >= 2.5, probeAt == nil, let g = goodAt, now.timeIntervalSince(g) > 20, now.timeIntervalSince(lastQuick) > 20, QuickStats.shared.allowed(qkey), QuickStats.shared.allowed(hostKey) {
+        // próg zależny od tego, jak ten serwer zwykle nadaje: przy porcjach co 2–3 s cisza 2,5 s to norma, nie awaria
+        let usual = gaps.filter { now.timeIntervalSince($0.at) < 180 }.map { $0.len }.max() ?? 0
+        let quickAfter = min(6, max(2.5, usual + 1.2))
+        if sil >= quickAfter, probeAt == nil, let g = goodAt, now.timeIntervalSince(g) > 20, now.timeIntervalSince(lastQuick) > 20, QuickStats.shared.allowed(qkey), QuickStats.shared.allowed(hostKey) {
             lastQuick = now; probeAt = now; probeNew = 0
             probeNeed = max(200_000, Int(Hub.shared.rate))   // ok. 1 s obrazu
             dlog("źródło", "serwer milczy od \(sil.s1) s – szybkie ponowne połączenie")
