@@ -44,8 +44,12 @@ struct LiveView: View {
         .task(id: focusCh?.id) {
             // klatka dopiero, gdy fokus chwilę postoi na kanale – przewijanie listy nie łączy się z dostawcą
             guard let c = focusCh else { return }
-            try? await Task.sleep(nanoseconds: 1_000_000_000)
-            if !Task.isCancelled { LiveThumbs.shared.request(c) }
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            if Task.isCancelled { return }
+            // zawczasu także sąsiednie kanały – przejście o wiersz pokazuje klatkę od razu
+            var more: [Channel] = []
+            if let i = shown.firstIndex(of: c) { more = [i + 1, i - 1, i + 2].filter { $0 >= 0 && $0 < shown.count }.map { shown[$0] } }
+            LiveThumbs.shared.request(c, more: more)
         }
         .editDialogs($editTarget)
         .task(id: "\(cat)|\(q)|\(editMode)|\(lib.channels.count)|\(store.editsVersion)") { await rebuild() }
@@ -257,7 +261,7 @@ struct PreviewColumn: View {
                         .padding(.horizontal, 14).padding(.vertical, 8).background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(panelBg)).padding(16)
                 }
             }
-            .overlay { if let c = ch, thumbs.loading == c.id, thumbs.images[c.id] == nil { ProgressView().offset(y: 120) } }
+
 
             if let c = ch {
                 let cur = epg.first { $0.start <= Date() && $0.end > Date() } ?? epg.first

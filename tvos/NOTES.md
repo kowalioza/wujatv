@@ -1,7 +1,5 @@
-Wersja 3.2.0.
+Wersja 3.2.1.
 
-- Ekran Live TV w wyglądzie odtwarzacza (wariant A): panel kategorii, wiersze kanałów z dużym logo, audycją i postępem, po prawej karta TERAZ / POTEM i program kanału.
-- OK na kanale od razu włącza go na pełnym ekranie. Wstecz w odtwarzaczu wraca do listy i kończy odtwarzanie.
-- W miejscu podglądu: klatka pobrana z zaznaczonego kanału (po sekundzie postoju na kanale; pobieranie jest przerywane, gdy włączasz kanał).
-- Odtwarzacz: pierwsze OK pokazuje pasek kanału, drugie – listę kanałów.
-- Zmiana kanału ▲▼ działa także przy zapasowym źródle (od 3.1.1).
+- Klatki kanałów w podglądzie Live TV pojawiają się dużo szybciej. Aplikacja czyta transmisję tylko do pierwszej klatki kluczowej, od razu zamyka połączenie i dekoduje tę jedną klatkę sprzętowo, w małym rozmiarze (480×270).
+- Raz pobrana klatka jest zapamiętana (także po ponownym uruchomieniu) – pokazuje się natychmiast i odświeża w tle.
+- Klatki sąsiednich kanałów pobierają się zawczasu.
