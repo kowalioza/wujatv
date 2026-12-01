@@ -122,10 +122,7 @@ struct VodOverlay: View {
     }
     private var title: String { cleanTitle(p.vodShowName).title }
     private var episodeTitle: String? {
-        if let e = p.vodEpisode { return e.title }
-        // tytuł bez listy odcinków: to, co po „SxEy ”
-        guard let r = p.title.range(of: #"S\d+E\d+\s*"#, options: .regularExpression) else { return nil }
-        let t = String(p.title[r.upperBound...]).trimmingCharacters(in: .whitespaces)
+        let t = episodeName(p.vodEpisode?.title ?? p.title)
         return t.isEmpty ? nil : t
     }
     private func poster(_ w: CGFloat, _ h: CGFloat) -> some View {
@@ -165,7 +162,7 @@ struct VodOverlay: View {
                 HStack(spacing: 16) {
                     Text("▼").font(.system(size: 20, weight: .heavy)).foregroundStyle(W.accentRuby)
                     Text("NASTĘPNY").font(.system(size: 20, weight: .bold)).tracking(1.5).foregroundStyle(Color(hex: "#9A9AA1"))
-                    Text("O\(n.num) · \(n.title)" + (mins(n.secs).map { " · \($0)" } ?? "")).font(.system(size: 24, weight: .semibold)).foregroundStyle(Color(hex: "#D2D2D7")).lineLimit(1)
+                    Text("O\(n.num) · \(episodeName(n.title))" + (mins(n.secs).map { " · \($0)" } ?? "")).font(.system(size: 24, weight: .semibold)).foregroundStyle(Color(hex: "#D2D2D7")).lineLimit(1)
                 }
                 .padding(.horizontal, 20).padding(.vertical, 12)
                 .frame(maxWidth: 760, alignment: .leading)
@@ -266,7 +263,7 @@ struct VodOverlay: View {
                                             EpisodeThumb(e: e, series: p.vodShowName).frame(width: 144, height: 81)
                                             VStack(alignment: .leading, spacing: 8) {
                                                 HStack(alignment: .firstTextBaseline, spacing: 12) {
-                                                    Text("\(e.num). \(e.title)").font(.system(size: 26, weight: .bold)).lineLimit(1)
+                                                    Text("\(e.num). \(episodeName(e.title).isEmpty ? "Odcinek \(e.num)" : episodeName(e.title))").font(.system(size: 26, weight: .bold)).lineLimit(1)
                                                     Text(cur ? "oglądasz" : (prog > 0.9 ? "obejrzany" : "")).font(.system(size: 19)).foregroundStyle(.secondary)
                                                 }
                                                 ThinProgress(value: cur ? (st.duration > 0 ? st.position / st.duration : 0) : prog).frame(height: 5).opacity(cur || prog > 0 ? 1 : 0)
@@ -298,7 +295,7 @@ struct VodOverlay: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("O\(e.num)" + (e.id == p.vodEpisode?.id ? " · OGLĄDASZ · \(ts(st.position))" : "") + (mins(e.secs).map { " · \($0.uppercased())" } ?? ""))
                         .font(.system(size: 20, weight: .bold)).tracking(2).foregroundStyle(W.accentRuby)
-                    Text(e.title).font(.system(size: 34, weight: .bold)).lineLimit(1)
+                    Text(episodeName(e.title)).font(.system(size: 34, weight: .bold)).lineLimit(1)
                     if let pl = e.plot, !pl.isEmpty { Text(pl).font(.system(size: 23)).foregroundStyle(soft).lineLimit(3) }
                 }
                 .padding(.horizontal, 30).padding(.vertical, 24)
@@ -383,7 +380,7 @@ struct VodOverlay: View {
                 EpisodeThumb(e: n, series: p.vodShowName).frame(width: 256, height: 144)
                 VStack(alignment: .leading, spacing: 8) {
                     Text("NASTĘPNY ODCINEK ZA \(Int(remaining.rounded(.up))) S").font(.system(size: 20, weight: .heavy)).tracking(2).foregroundStyle(W.accentRuby)
-                    Text(n.title).font(.system(size: 32, weight: .heavy)).lineLimit(2)
+                    Text(episodeName(n.title)).font(.system(size: 32, weight: .heavy)).lineLimit(2)
                     Text("\(title) · S\(n.season) · O\(n.num)" + (mins(n.secs).map { " · \($0)" } ?? "")).font(.system(size: 21)).foregroundStyle(soft).lineLimit(1)
                 }
             }

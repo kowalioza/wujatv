@@ -25,6 +25,16 @@ enum DK {
     static let row = Color(hex: "#17171D")
 }
 
+/// Tytuł odcinka bez dopisków dostawcy: „4K-A+ - Dope Thief (2025) (US) - S01E01 - Jolly Ranchers” → „Jolly Ranchers”.
+func episodeName(_ raw: String) -> String {
+    var t = raw
+    if let r = raw.range(of: #"[Ss]\d{1,2}\s?[EeOo]\d{1,3}"#, options: [.regularExpression, .backwards]) { t = String(raw[r.upperBound...]) }
+    t = t.trimmingCharacters(in: CharacterSet(charactersIn: " -–—:|.").union(.whitespaces))
+    if t.isEmpty { return "" }
+    let c = cleanTitle(t).title
+    return c.isEmpty ? t : c
+}
+
 /// „Lektor PL”, „Napisy PL”, „4K” – z nazwy od dostawcy (tylko gdy dostawca to w niej oznacza).
 func nameTags(_ raw: String) -> [String] {
     let n = fold(raw)
@@ -523,7 +533,7 @@ struct SeriesDetail: View {
                                             EpisodeThumb(e: e, series: s.name).frame(width: 160, height: 90)
                                             VStack(alignment: .leading, spacing: 7) {
                                                 HStack(alignment: .firstTextBaseline, spacing: 12) {
-                                                    Text("\(e.num). \(e.title)").font(.system(size: 26, weight: .bold)).lineLimit(1)
+                                                    Text("\(e.num). \(episodeName(e.title).isEmpty ? "Odcinek \(e.num)" : episodeName(e.title))").font(.system(size: 26, weight: .bold)).lineLimit(1)
                                                     let r = store.resume[key] ?? 0
                                                     Text(prog > 0.95 ? "obejrzany" : (r > 60 ? "wznów od \(clock(r))" : "")).font(.system(size: 19)).foregroundStyle(.secondary)
                                                 }

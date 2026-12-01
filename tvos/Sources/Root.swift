@@ -120,7 +120,7 @@ struct RootView: View {
 
     @ViewBuilder private var content: some View {
         switch nav.section {
-        case .home: HomeView()
+        case .home: HomeView().padding(.top, 170)
         case .live: LiveView().padding(.top, 170)
         case .events: EventsView().padding(.top, 170)
         case .vod: VodView().padding(.top, 170)
