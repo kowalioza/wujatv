@@ -270,15 +270,13 @@ struct Poster: View {
                 if progress > 0 { ThinProgress(value: progress).padding(.horizontal, 12).padding(.bottom, 10) }
             }
             .overlay(alignment: .topTrailing) {
-                HStack(spacing: 6) {
-                    if fav { Image(systemName: "heart.fill").font(.system(size: 18)).foregroundStyle(W.accentRuby) }
-                    if shown.isEmpty, let r = rating, let v = Double(r), v > 0 { Badge("★ " + String(format: "%.1f", v)) }
-                }.padding(10)
+                if fav { Image(systemName: "heart.fill").font(.system(size: 18)).foregroundStyle(W.accentRuby).padding(10) }
             }
-            .overlay(alignment: .bottomLeading) {
+            // oceny IMDb i Filmweb w lewym górnym rogu okładki (ocena od dostawcy tylko, gdy nie ma żadnej z nich)
+            .overlay(alignment: .topLeading) {
                 if !shown.isEmpty {
                     VStack(alignment: .leading, spacing: 6) { ForEach(shown, id: \.0) { c in RatingChip(source: c.0, value: c.1, compact: true) } }.padding(10)
-                }
+                } else if let r = rating, let v = Double(r), v > 0 { Badge("★ " + String(format: "%.1f", v)).padding(10) }
             }
             .task(id: title) {
                 guard let k = kind, chips.isEmpty else { return }
