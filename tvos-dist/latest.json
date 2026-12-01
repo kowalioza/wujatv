@@ -1,12 +1,9 @@
 {
- "version": "3.4.0",
- "url": "https://github.com/kowalioza/wujatv/releases/download/tv-3.4.0/WujaTV.ipa",
- "sha256": "62bfa08efc0d76c12b845ee2f58bd9e62874843fff1a1c17b1af2e662a28ba07",
- "size": 20265018,
+ "version": "3.4.1",
+ "url": "https://github.com/kowalioza/wujatv/releases/download/tv-3.4.1/WujaTV.ipa",
+ "sha256": "d7bbfaa5501b80d003a5eddf5d210144626a2498f4be04c3aec77216e946411d",
+ "size": 20265384,
  "notes": [
-  "Nowe zakładki Filmy i Seriale (wariant A): panel kategorii, siatka okładek z nagłówkiem kategorii i sortowaniem (domyślnie, najnowsze, A–Z, ocena), po prawej zaznaczony tytuł – kadr, oceny, opis, postęp oglądania, Wznów / Moja lista.",
-  "Play na okładce włącza od razu: film od miejsca, w którym skończyłeś, serial – ostatnio oglądany odcinek.",
-  "Szczegóły filmu na pełnym ekranie: kadr w tle, okładka, oceny, lektor / napisy (gdy dostawca je oznacza w nazwie), opis, reżyseria i obsada, postęp, Wznów / Od początku / Moja lista oraz „Więcej z kategorii”.",
-  "Szczegóły serialu na pełnym ekranie: opis i oceny po lewej, sezony i odcinki z kadrami i postępem po prawej, przycisk „Wznów S… · O…” (albo następny odcinek, gdy poprzedni obejrzany do końca)."
+  "Oceny IMDb i Filmweb na okładkach przeniesione do lewego górnego rogu (ulubione – w prawym)."
  ]
 }
