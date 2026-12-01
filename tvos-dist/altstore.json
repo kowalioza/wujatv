@@ -10,18 +10,18 @@
    "iconURL": "https://raw.githubusercontent.com/kowalioza/wujatv/main/tvos-dist/icon.png",
    "versions": [
     {
-     "version": "3.2.1",
+     "version": "3.2.2",
      "date": "2026-12-01",
-     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.2.1/WujaTV.ipa",
-     "size": 20078908,
-     "localizedDescription": "Klatki kanałów w podglądzie Live TV pojawiają się dużo szybciej. Aplikacja czyta transmisję tylko do pierwszej klatki kluczowej, od razu zamyka połączenie i dekoduje tę jedną klatkę sprzętowo, w małym rozmiarze (480×270).\nRaz pobrana klatka jest zapamiętana (także po ponownym uruchomieniu) – pokazuje się natychmiast i odświeża w tle.\nKlatki sąsiednich kanałów pobierają się zawczasu.",
+     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.2.2/WujaTV.ipa",
+     "size": 20079929,
+     "localizedDescription": "Przewodnik: audycje nie nachodzą już na siebie. Gdy dostawca podaje tę samą audycję dwa razy albo pozycje o pokrywających się godzinach, aplikacja układa je w jedną oś czasu.",
      "minOSVersion": "17.0"
     }
    ],
-   "version": "3.2.1",
+   "version": "3.2.2",
    "versionDate": "2026-12-01",
-   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.2.1/WujaTV.ipa",
-   "size": 20078908
+   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.2.2/WujaTV.ipa",
+   "size": 20079929
   }
  ]
 }
