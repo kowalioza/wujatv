@@ -309,11 +309,12 @@ final class PlayerModel: NSObject, ObservableObject {
     // MARK: tło / powrót aplikacji
     private var bgLive: (Channel, [Channel], Bool)?
     private var bgVod: (URL, String, String, String, (Int, Int)?)?
+    private var bgVodSeries: (Series?, [Episode], String?) = (nil, [], nil)
 
     func appBackground() {
         bgLive = nil; bgVod = nil
         if kind == .live, let ch = channel { bgLive = (ch, list, fullscreen) }
-        else if kind == .vod, let u = vodURL, let k = vodKey { bgVod = (u, vodTitle, k, vodName, vodSE) }
+        else if kind == .vod, let u = vodURL, let k = vodKey { bgVod = (u, vodTitle, k, vodName, vodSE); bgVodSeries = (vodSeries, vodEpisodes, vodImage) }
         if kind != .none {
             dlog("odtwarzacz", "aplikacja w tle – zatrzymuję odtwarzanie i zwalniam połączenie z dostawcą")
             stopAll(keepKind: false)
@@ -329,7 +330,7 @@ final class PlayerModel: NSObject, ObservableObject {
         } else if let (u, t, k, n, se) = bgVod {
             bgVod = nil
             dlog("odtwarzacz", "powrót do aplikacji – wznawiam film/odcinek")
-            playVOD(url: u, title: t, key: k, name: n, season: se?.0, episode: se?.1)
+            playVOD(url: u, title: t, key: k, name: n, season: se?.0, episode: se?.1, image: bgVodSeries.2, series: bgVodSeries.0, episodes: bgVodSeries.1)
         }
     }
     private var placeholder = false
@@ -625,8 +626,55 @@ final class PlayerModel: NSObject, ObservableObject {
     }
     func subsOff() { vlc.currentVideoSubTitleIndex = -1; subs.clear(); subsInfo = "" }
 
-    func playVOD(url: URL, title: String, key: String, name: String? = nil, season: Int? = nil, episode: Int? = nil, image: String? = nil) {
+    // MARK: serial w odtwarzaczu (panel odcinków, następny odcinek)
+    @Published var vodSeries: Series?
+    @Published var vodEpisodes: [Episode] = []
+    @Published var vodImage: String?
+    @Published var rate: Float = 1
+    var vodShowName: String { vodName }
+    var vodSeasonEp: (Int, Int)? { vodSE }
+    var vodEpisode: Episode? { guard let k = vodKey, k.hasPrefix("e") else { return nil }; let id = String(k.dropFirst()); return vodEpisodes.first { $0.id == id } }
+    var nextEpisode: Episode? {
+        guard let c = vodEpisode, let i = vodEpisodes.firstIndex(of: c), i + 1 < vodEpisodes.count else { return nil }
+        return vodEpisodes[i + 1]
+    }
+    var subShiftNow: Double { subs.active ? subShift : Double(vlc.currentVideoSubTitleDelay) / 1_000_000 }
+    var audioName: String { audioTracks.first { $0.0 == vlc.currentAudioTrackIndex }?.1 ?? "" }
+    var subName: String {
+        if subs.active { return "polskie (\(subsInfo.components(separatedBy: ":").first ?? "pobrane"))" }
+        let i = vlc.currentVideoSubTitleIndex
+        return i < 0 ? "wyłączone" : (subTracks.first { $0.0 == i }?.1 ?? "włączone")
+    }
+
+    func playEpisode(_ e: Episode) {
+        guard let s = vodSeries, let p = Store.shared.profile else { return }
+        playVOD(url: Xtream(p: p).episodeURL(e), title: "\(s.name) – S\(e.season)E\(e.num) \(e.title)", key: "e\(e.id)", name: s.name, season: e.season, episode: e.num,
+                image: s.icon, series: s, episodes: vodEpisodes)
+    }
+
+    func setRate(_ r: Float) {   // rateLabel – niżej, poza klasą
+        rate = r
+        vlc.rate = r
+        flash("Szybkość " + rateLabel(r), 2)
+    }
+
+    func playVOD(url: URL, title: String, key: String, name: String? = nil, season: Int? = nil, episode: Int? = nil, image: String? = nil,
+                 series: Series? = nil, episodes: [Episode] = []) {
         stopAll(keepKind: true)
+        vodSeries = series; vodEpisodes = episodes; vodImage = image ?? Store.shared.recentVod.first { $0.key == key }?.image; rate = 1
+        if series == nil, season != nil, let n = name {
+            // odcinek włączony z „Ostatnio oglądane” – serial i listę odcinków dobieramy sami
+            let s = MainActor.assumeIsolated { Library.shared.series.first { $0.name == n } }
+            if let s = s, let p = Store.shared.profile {
+                vodSeries = s
+                if vodImage == nil { vodImage = s.icon }
+                let g = vodGen + 1
+                Task { [weak self] in
+                    let eps = (try? await Xtream(p: p).episodes(s.id)) ?? []
+                    await MainActor.run { [weak self] in if let self = self, self.vodGen == g { self.vodEpisodes = eps } }
+                }
+            }
+        }
         let old = Store.shared.recentVod.first { $0.key == key }
         Store.shared.touchVod(Store.RecentVod(key: key, title: title, image: image ?? old?.image, url: url.absoluteString, name: name ?? title, season: season, episode: episode))
         vodGen += 1
@@ -653,6 +701,7 @@ final class PlayerModel: NSObject, ObservableObject {
     }
 
     private func openVOD(_ url: URL) {
+        vlc.rate = rate
         let m = VLCMedia(url: url)
         m.addOption(":network-caching=3000")
         m.addOption(":http-reconnect")
@@ -835,7 +884,14 @@ final class PlayerModel: NSObject, ObservableObject {
             // koniec filmu tylko wtedy, gdy naprawdę jesteśmy przy końcu; inaczej to zerwane połączenie – wznawiamy od tego samego miejsca
             if now.timeIntervalSince(openedAt) > 1.5, st == .ended || st == .error || (st == .stopped && now.timeIntervalSince(openedAt) > 4) {
                 let nearEnd = duration > 0 && vodLastPos > duration - 90
-                if st == .ended && (nearEnd || (duration == 0 && vodLastPos > 0 && vodRetries >= 3)) { saveSession(); stop(); return }
+                if st == .ended && (nearEnd || (duration == 0 && vodLastPos > 0 && vodRetries >= 3)) {
+                    saveSession()
+                    if Store.shared.settings.autoNext, let n = nextEpisode {
+                        dlog("odtwarzacz", "koniec odcinka – włączam następny: S\(n.season)E\(n.num)")
+                        playEpisode(n); return
+                    }
+                    stop(); return
+                }
                 if vodRetries < 3, let u = vodURL {
                     vodRetries += 1
                     dlog("odtwarzacz", "film przerwany (\(stateName(st))) w \(Int(vodLastPos)) s z \(Int(duration)) s – ponowne otwarcie (próba \(vodRetries))")

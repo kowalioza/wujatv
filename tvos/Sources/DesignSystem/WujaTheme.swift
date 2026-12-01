@@ -264,7 +264,7 @@ struct Poster: View {
                 ZStack {
                     LinearGradient(colors: [Color(hex: "#2A2B33"), Color(hex: "#1A1B22")], startPoint: .top, endPoint: .bottom)
                     Text(title).font(.system(size: 22, weight: .semibold)).foregroundStyle(W.textSecondary).multilineTextAlignment(.center).padding(14)
-                    if let u = icon, !u.isEmpty { CachedImage(url: u, maxPixel: 500, fill: true) }
+                    ArtImage(url: icon, name: title, kind: kind, maxPixel: 500)   // brak okładki od dostawcy – aplikacja szuka jej sama
                 }
                 .frame(width: width, height: width * 1.5).clipped()
                 if progress > 0 { ThinProgress(value: progress).padding(.horizontal, 12).padding(.bottom, 10) }

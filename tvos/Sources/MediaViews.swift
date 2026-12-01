@@ -392,10 +392,10 @@ struct SeriesDetail: View {
                                 Button { play(e) } label: {
                                     VStack(alignment: .leading, spacing: 8) {
                                         HStack(spacing: 18) {
-                                            Text("\(e.num)").font(.system(size: 26, weight: .bold)).monospacedDigit().frame(width: 54)
+                                            EpisodeThumb(e: e, series: s.name).frame(width: 192, height: 108)
                                             VStack(alignment: .leading, spacing: 4) {
-                                                Text(e.title).font(.system(size: 26, weight: .semibold)).lineLimit(1)
-                                                if let p = e.plot { Text(p).font(.system(size: 20)).foregroundStyle(.secondary).lineLimit(1) }
+                                                Text("\(e.num). \(e.title)").font(.system(size: 26, weight: .semibold)).lineLimit(1)
+                                                if let p = e.plot { Text(p).font(.system(size: 20)).foregroundStyle(.secondary).lineLimit(2) }
                                             }
                                             Spacer()
                                         }
@@ -424,7 +424,22 @@ struct SeriesDetail: View {
     private func play(_ e: Episode) {
         guard let p = store.profile else { return }
         dismiss()
-        PlayerModel.shared.playVOD(url: Xtream(p: p).episodeURL(e), title: "\(s.name) – S\(e.season)E\(e.num) \(e.title)", key: "e\(e.id)", name: s.name, season: e.season, episode: e.num, image: s.icon)
+        PlayerModel.shared.playVOD(url: Xtream(p: p).episodeURL(e), title: "\(s.name) – S\(e.season)E\(e.num) \(e.title)", key: "e\(e.id)", name: s.name, season: e.season, episode: e.num, image: s.icon,
+                                   series: s, episodes: eps)
+    }
+}
+
+/// Kadr odcinka 16:9; bez kadru – numer odcinka.
+struct EpisodeThumb: View {
+    let e: Episode
+    let series: String
+    var body: some View {
+        ZStack {
+            Color(hex: "#2C3646")
+            Text("O\(e.num)").font(.system(size: 24, weight: .heavy)).foregroundStyle(Color(hex: "#DDE3EC"))
+            ArtImage(url: e.image, name: series, kind: "s", season: e.season, episode: e.num, maxPixel: 400)
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 }
 

@@ -52,6 +52,7 @@ struct AppSettings: Codable, Equatable {
         osPass = (try? c.decode(String.self, forKey: .osPass)) ?? ""
         omdbKey = (try? c.decode(String.self, forKey: .omdbKey)) ?? ""
         autoSubs = (try? c.decode(Bool.self, forKey: .autoSubs)) ?? true
+        autoNext = (try? c.decode(Bool.self, forKey: .autoNext)) ?? true
         extEpg = (try? c.decode(Bool.self, forKey: .extEpg)) ?? true
         evKeywords = (try? c.decode([String].self, forKey: .evKeywords)) ?? EventRules.defaultKeywords
         evCats = (try? c.decode([String: [String]].self, forKey: .evCats)) ?? [:]
@@ -65,6 +66,8 @@ struct AppSettings: Codable, Equatable {
     var osKey = "", osUser = "", osPass = "", omdbKey = ""
     /// polskie napisy automatycznie, gdy dźwięk nie jest po polsku
     var autoSubs = true
+    /// seriale: następny odcinek włącza się sam po zakończeniu bieżącego
+    var autoNext = true
     /// Centrum wydarzeń: słowa kluczowe, kategorie Live TV (dla każdego konta osobno; puste = dobór automatyczny), pomijanie powtórek
     var evKeywords: [String] = EventRules.defaultKeywords
     var evCats: [String: [String]] = [:]

@@ -71,7 +71,7 @@ actor MetaService {
     }
 
     /// Jedno zapytanie do OMDb. `error` = serwis odrzucił klucz albo limit; brak filmu to nie błąd.
-    private func omdb(_ k: String, _ title: String, _ year: Int?, _ series: Bool) async -> (rating: String?, error: String?) {
+    private func omdb(_ k: String, _ title: String, _ year: Int?, _ series: Bool) async -> (rating: String?, error: String?, poster: String?, id: String?) {
         let q = title.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? title
         var u = "https://www.omdbapi.com/?apikey=\(k)&t=\(q)&type=\(series ? "series" : "movie")"
         if let y = year { u += "&y=\(y)" }
@@ -79,18 +79,19 @@ actor MetaService {
         var got: (Data, URLResponse)?
         for attempt in 0..<2 {   // jedna ponowna próba przy chwilowym błędzie sieci
             do { got = try await session.data(from: url); break }
-            catch { if attempt == 1 { return (nil, "brak połączenia z omdbapi.com (\((error as NSError).code))") }; try? await Task.sleep(nanoseconds: 600_000_000) }
+            catch { if attempt == 1 { return (nil, "brak połączenia z omdbapi.com (\((error as NSError).code))", nil, nil) }; try? await Task.sleep(nanoseconds: 600_000_000) }
         }
-        guard let (d, resp) = got else { return (nil, "brak połączenia z omdbapi.com") }
+        guard let (d, resp) = got else { return (nil, "brak połączenia z omdbapi.com", nil, nil) }
         let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] ?? [:]
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
         if code == 200, (o["Response"] as? String) == "True" {
             let r = o["imdbRating"] as? String
-            return ((r == nil || r == "N/A") ? nil : r, nil)
+            let pst = o["Poster"] as? String
+            return ((r == nil || r == "N/A") ? nil : r, nil, (pst?.hasPrefix("http") == true) ? pst : nil, o["imdbID"] as? String)
         }
         let e = o["Error"] as? String ?? "HTTP \(code)"
-        if e.lowercased().contains("not found") { return (nil, nil) }
-        return (nil, e)
+        if e.lowercased().contains("not found") { return (nil, nil, nil, nil) }
+        return (nil, e, nil, nil)
     }
 
     /// Sprawdzenie klucza z ustawień w przeglądarce.
@@ -123,6 +124,21 @@ actor MetaService {
         _ = await lookup(name: name, series: series, omdbKey: omdbKey, full: false)
         release()
         return RatingCache.shared.get(key, wantImdb: want)
+    }
+
+    /// Okładka i numer IMDb z OMDb – przy okazji ocen, więc zwykle bez żadnego nowego zapytania.
+    func artInfo(name: String, series: Bool, omdbKey: String?) async -> (poster: String?, imdbId: String?) {
+        let key = (series ? "s:" : "m:") + name
+        keyChanged(omdbKey)
+        if let r = RatingCache.shared.raw(key), r.pc == true, Date().timeIntervalSince1970 - r.at < 30 * 86400 { return (r.poster, r.iid) }
+        guard !MetaService.omdbClean(omdbKey ?? "").isEmpty, omdbError == nil else { return (nil, nil) }
+        await acquire()
+        if Task.isCancelled { release(); return (nil, nil) }
+        if let r = RatingCache.shared.raw(key), r.pc == true { release(); return (r.poster, r.iid) }
+        _ = await lookup(name: name, series: series, omdbKey: omdbKey, full: false)
+        release()
+        let r = RatingCache.shared.raw(key)
+        return (r?.poster, r?.iid)
     }
 
     func get(name: String, series: Bool, omdbKey: String?) async -> ExtMeta {
@@ -190,6 +206,7 @@ actor MetaService {
             }
         }
         var omdbAnswered = false
+        var poster: String?, iid: String?
         let k = MetaService.omdbClean(omdbKey ?? "")
         if !k.isEmpty, omdbError == nil {
             // tytuł oryginalny (z Filmwebu) trafia w IMDb częściej niż nazwa od dostawcy
@@ -206,11 +223,14 @@ actor MetaService {
                         break search
                     }
                     omdbAnswered = true
+                    if poster == nil { poster = r.poster }
+                    if iid == nil { iid = r.id }
                     if let v = r.rating { m.imdb = v; break search }
                 }
             }
         }
-        RatingCache.shared.put(key, RatingCache.R(fw: m.filmweb, imdb: m.imdb, at: Date().timeIntervalSince1970, hadKey: omdbAnswered))
+        RatingCache.shared.put(key, RatingCache.R(fw: m.filmweb, imdb: m.imdb, at: Date().timeIntervalSince1970, hadKey: omdbAnswered,
+                                                  poster: poster, iid: iid, pc: omdbAnswered ? true : nil))
         if full { dlog("opisy", "„\(title)”\(year.map { " (\($0))" } ?? ""): Filmweb \(m.filmweb.map { String(format: "%.1f", $0) } ?? "brak"), IMDb \(m.imdb ?? "brak"), polski opis: \(m.plot != nil)") }
         return m
     }
@@ -221,6 +241,8 @@ final class RatingCache {
     static let shared = RatingCache()
     struct R: Codable {
         var fw: Double?; var imdb: String?; var at: Double; var hadKey: Bool?
+        /// okładka i numer IMDb z OMDb (pc = już sprawdzone)
+        var poster: String? = nil; var iid: String? = nil; var pc: Bool? = nil
         var chips: [(String, String)] {
             var out: [(String, String)] = []
             if let i = imdb { out.append(("IMDb", i.replacingOccurrences(of: ".", with: ","))) }
@@ -242,6 +264,8 @@ final class RatingCache {
         if wantImdb && r.imdb == nil && (r.hadKey != true || age > 2 * 86400) { return nil }   // klucz OMDb wpisano później – pytamy jeszcze raz
         return r
     }
+    /// wpis bez warunków ważności ocen (do okładek)
+    func raw(_ k: String) -> R? { lock.lock(); defer { lock.unlock() }; return d[k] }
     func put(_ k: String, _ r: R) {
         lock.lock()
         if d.count > 6000 { d.removeAll() }

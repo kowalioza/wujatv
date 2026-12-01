@@ -46,6 +46,9 @@ struct Episode: Identifiable, Hashable {
     let season: Int
     let num: Int
     let plot: String?
+    /// kadr odcinka od dostawcy (bywa pusty) i długość w sekundach
+    var image: String? = nil
+    var secs: Int? = nil
 }
 
 struct EpgItem: Hashable {
@@ -163,7 +166,8 @@ struct Xtream {
                     guard let id = str(e["id"]) else { continue }
                     let info = e["info"] as? [String: Any]
                     out.append(Episode(id: id, title: str(e["title"]) ?? "Odcinek", ext: str(e["container_extension"]) ?? "mp4",
-                                       season: int(e["season"]) ?? Int(s) ?? 1, num: int(e["episode_num"]) ?? 0, plot: str(info?["plot"])))
+                                       season: int(e["season"]) ?? Int(s) ?? 1, num: int(e["episode_num"]) ?? 0, plot: str(info?["plot"]),
+                                       image: str(info?["movie_image"]) ?? str(info?["cover_big"]), secs: int(info?["duration_secs"])))
                 }
             }
         }

@@ -89,7 +89,7 @@ struct RootView: View {
                 }
                 if full {
                     if player.kind == .live { LiveOverlay().frame(width: geo.size.width, height: geo.size.height) }
-                    else { FullscreenOverlay().frame(width: geo.size.width, height: geo.size.height) }
+                    else { VodOverlay().frame(width: geo.size.width, height: geo.size.height) }
                 }
                 ReminderBanner(inPlayer: full).frame(width: geo.size.width, height: geo.size.height)
             }
