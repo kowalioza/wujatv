@@ -74,6 +74,13 @@ final class LiveThumbs: NSObject, ObservableObject, URLSessionDataDelegate, VLCM
 
     private func next() {
         guard current == nil, thumbnailer == nil, PlayerModel.shared.kind == .none, !queue.isEmpty, let p = Store.shared.profile else { return }
+        // podglądy też jedno połączenie naraz: po zamkniętym przed chwilą (poprzedni podgląd) dajemy dostawcy chwilę
+        let acct = Store.shared.currentId ?? "-"
+        let since = ConnGate.shared.sinceClose(acct)
+        if ConnGate.shared.limit(acct) <= 1 && since < 0.8 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + (0.8 - since)) { [weak self] in self?.next() }
+            return
+        }
         let ch = queue.removeFirst()
         current = ch.id; loading = ch.id; startedAt = Date()
         raw = []; raw.reserveCapacity(1_500_000); pos = 0; pmtPid = -1; videoPid = -1; videoType = 0; au = []; auStarted = false
@@ -90,6 +97,7 @@ final class LiveThumbs: NSObject, ObservableObject, URLSessionDataDelegate, VLCM
     }
 
     private func cancelDownload() {
+        if task != nil { ConnGate.shared.closed(Store.shared.currentId ?? "-") }
         deadline?.cancel(); deadline = nil
         task?.cancel(); task = nil
         session?.invalidateAndCancel(); session = nil

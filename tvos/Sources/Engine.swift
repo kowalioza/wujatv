@@ -173,6 +173,9 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
     private var attemptNew = 0
     private var headersLogged = false
     var onEvent: ((String) -> Void)?
+    /// konto, z którego pochodzi strumień, i sprawdzenie liczby aktywnych połączeń u dostawcy (active_cons)
+    var acct = "-"
+    var slotCheck: (() async -> Int?)?
 
     init(url: URL, name: String, gen: Int) {
         self.url = url; self.name = name; self.gen = gen
@@ -195,7 +198,7 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
     func start() {
         q.async {
             dlog("źródło", "łączę z kanałem „\(self.name)” (\(self.url.absoluteString))")
-            self.connect()
+            self.gatedConnect()
             let t = DispatchSource.makeTimerSource(queue: self.q)
             t.schedule(deadline: .now() + 0.25, repeating: 0.25)
             t.setEventHandler { [weak self] in self?.tick() }
@@ -204,16 +207,37 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
     }
 
     func stop() {
+        // od razu (nie w kolejce): następne połączenie, otwierane zaraz potem przez nowy kanał, musi o tym wiedzieć
+        ConnGate.shared.closed(acct)
         q.async {
             self.stopped = true
             self.timer?.cancel(); self.timer = nil
+            if self.task != nil { ConnGate.shared.closed(self.acct) }
             self.task?.cancel(); self.task = nil
             self.session.invalidateAndCancel()
         }
     }
 
+    /// Konto z limitem 1 połączenia: zanim połączymy się ze strumieniem, upewniamy się, że dostawca zwolnił poprzednie
+    /// połączenie (nasze własne – poprzedni kanał, podgląd klatki albo zerwane połączenie). Bez tego dostawca widział przez
+    /// chwilę dwa połączenia, uznawał to za drugie urządzenie i zrywał transmisję.
+    private func gatedConnect() {
+        guard !stopped else { return }
+        guard let chk = slotCheck, ConnGate.shared.needsWait(acct) else { connect(); return }
+        let a = acct
+        Task { [weak self] in
+            let w = await ConnGate.shared.waitFree(a, check: chk)
+            self?.q.async { [weak self] in
+                guard let self = self else { return }
+                if w.waited > 0.25 { dlog("źródło", "czekałem \(w.waited.s1) s, aż dostawca zwolni poprzednie połączenie (\(w.how))") }
+                self.connect()
+            }
+        }
+    }
+
     private func connect() {
         guard !stopped else { return }
+        if probeAt != nil { probeAt = Date() }   // czas próby szybkiego połączenia liczymy od faktycznego połączenia
         var r = URLRequest(url: url)
         r.timeoutInterval = 20
         task = session.dataTask(with: r)
@@ -228,6 +252,7 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
         guard !stopped, !reconnecting else { return }
         reconnecting = true
         if countFail { fails += 1 }
+        if task != nil { ConnGate.shared.closed(acct) }
         task?.cancel(); task = nil
         if fails >= 6 {
             dlog("źródło", "rezygnuję po \(fails) nieudanych próbach: \(why)")
@@ -237,7 +262,7 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
             return
         }
         dlog("źródło", "\(why) – ponowne połączenie" + (delay > 0 ? " za \(delay.s1) s" : ""))
-        q.asyncAfter(deadline: .now() + delay) { [weak self] in self?.connect() }
+        q.asyncAfter(deadline: .now() + delay) { [weak self] in self?.gatedConnect() }
     }
 
     private func tick() {
@@ -310,6 +335,7 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
         guard t === task, !stopped else { return }
         let ns = error as NSError?
         if ns?.code == NSURLErrorCancelled { return }
+        ConnGate.shared.closed(acct)
         reconnecting = false
         if fileMode && error == nil {
             dlog("źródło", "serwer wysłał plik (\(gotThisAttempt / 1024) KB) zamiast transmisji na żywo – nie ponawiam")
@@ -720,3 +746,33 @@ func localIPAddress() -> String? {
 }
 
 final class TextBox: @unchecked Sendable { var text = "" }
+
+/// Pilnuje, żeby aplikacja nie miała u dostawcy dwóch połączeń ze strumieniem naraz na koncie z limitem 1.
+/// Zapamiętuje, kiedy na danym koncie zamknęliśmy ostatnie połączenie; nowe czeka, aż dostawca pokaże 0 aktywnych
+/// połączeń (sprawdzenie przez API konta, nie liczy się jako połączenie ze strumieniem), najwyżej ok. 4 s.
+final class ConnGate {
+    static let shared = ConnGate()
+    private let lock = NSLock()
+    private var closedAt: [String: Date] = [:]
+    private var limits: [String: Int] = [:]
+    func setLimit(_ acct: String, _ n: Int) { lock.lock(); limits[acct] = n; lock.unlock() }
+    /// nieznany limit traktujemy ostrożnie jak 1
+    func limit(_ acct: String) -> Int { lock.lock(); defer { lock.unlock() }; return limits[acct] ?? 1 }
+    func closed(_ acct: String) { lock.lock(); closedAt[acct] = Date(); lock.unlock() }
+    func sinceClose(_ acct: String) -> Double { lock.lock(); defer { lock.unlock() }; return closedAt[acct].map { Date().timeIntervalSince($0) } ?? 999 }
+    /// czekamy tylko na kontach z limitem 1 i tylko, gdy połączenie zamknęliśmy przed chwilą
+    func needsWait(_ acct: String) -> Bool { limit(acct) <= 1 && sinceClose(acct) < 5 }
+
+    func waitFree(_ acct: String, check: () async -> Int?) async -> (waited: Double, how: String) {
+        let t0 = Date()
+        while Date().timeIntervalSince(t0) < 4 {
+            if let a = await check() {
+                if a < limit(acct) { return (Date().timeIntervalSince(t0), "aktywne połączenia: \(a)") }
+            } else if sinceClose(acct) > 1.5 {
+                return (Date().timeIntervalSince(t0), "brak odpowiedzi API konta – minęło 1,5 s")
+            }
+            try? await Task.sleep(nanoseconds: 350_000_000)
+        }
+        return (Date().timeIntervalSince(t0), "limit czasu 4 s")
+    }
+}

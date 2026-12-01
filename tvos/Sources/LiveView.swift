@@ -48,7 +48,7 @@ struct LiveView: View {
             if Task.isCancelled { return }
             // zawczasu także sąsiednie kanały – przejście o wiersz pokazuje klatkę od razu
             var more: [Channel] = []
-            if let i = shown.firstIndex(of: c) { more = [i + 1, i - 1, i + 2].filter { $0 >= 0 && $0 < shown.count }.map { shown[$0] } }
+            if let i = shown.firstIndex(of: c) { more = [i + 1, i - 1].filter { $0 >= 0 && $0 < shown.count }.map { shown[$0] } }
             LiveThumbs.shared.request(c, more: more)
         }
         .editDialogs($editTarget)

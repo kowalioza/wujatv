@@ -91,6 +91,7 @@ final class Library: ObservableObject {
         }
         do {
             let ui = try await api.login()
+            if let mx = Int("\(ui["max_connections"] ?? "")"), mx > 0 { ConnGate.shared.setLimit(p.id, mx) }
             dlog("biblioteka", "konto: limit połączeń \(ui["max_connections"] ?? "?"), aktywne teraz \(ui["active_cons"] ?? "?"), stan \(ui["status"] ?? "?")")
             if let exp = ui["exp_date"] as? String, let t = Double(exp) {
                 let d = DateFormatter(); d.dateFormat = "dd.MM.yyyy"

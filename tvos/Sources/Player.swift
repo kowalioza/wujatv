@@ -221,6 +221,10 @@ final class PlayerModel: NSObject, ObservableObject {
         guard let url = liveURL() else { return }
         if let p = srcProfile, let c = srcCh { title = "\(ch.name) · konto „\(p.name)”"; dlog("odtwarzacz", "źródło z konta „\(p.name)”: „\(c.name)”") }
         let src = LiveSource(url: url, name: (srcCh ?? ch).name, gen: gen)
+        src.acct = (srcProfile ?? Store.shared.profile)?.id ?? "-"
+        if let api = liveApi {
+            src.slotCheck = { (try? await api.login()).flatMap { Int("\($0["active_cons"] ?? "")") } }
+        }
         src.onFatal = { [weak self] why in self?.sourceFailed(why) }
         src.onChunky = { [weak self] in self?.chunky(ch) }
         src.onFile = { [weak self] in
@@ -293,9 +297,14 @@ final class PlayerModel: NSObject, ObservableObject {
         source?.stop(); source = nil
         let g = gen
         Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 1_500_000_000)
-            let ui = try? await api.login()
-            let act = Int("\(ui?["active_cons"] ?? "")") ?? -1, mx = Int("\(ui?["max_connections"] ?? "")") ?? -1
+            // nasze własne połączenie dostawca zwalnia z opóźnieniem – sprawdzamy kilka razy, zanim uznamy, że to inne urządzenie
+            var act = -1, mx = -1
+            for _ in 0..<3 {
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                let ui = try? await api.login()
+                act = Int("\(ui?["active_cons"] ?? "")") ?? -1; mx = Int("\(ui?["max_connections"] ?? "")") ?? -1
+                if mx <= 0 || act < mx { break }
+            }
             await MainActor.run { [weak self] in
                 guard let self = self, self.kind == .live, self.channel?.id == ch.id, self.gen == g else { return }
                 dlog("odtwarzacz", "serwer zamyka połączenie zaraz po wysłaniu danych; konto: aktywne połączenia \(act), limit \(mx)")
