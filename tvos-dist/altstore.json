@@ -10,18 +10,18 @@
    "iconURL": "https://raw.githubusercontent.com/kowalioza/wujatv/main/tvos-dist/icon.png",
    "versions": [
     {
-     "version": "3.1.0",
-     "date": "2026-11-30",
-     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.1.0/WujaTV.ipa",
-     "size": 20032083,
-     "localizedDescription": "Nowy odtwarzacz Live TV w stylu dekodera. Pilot działa od razu, bez wchodzenia w menu: ▲▼ – kanał w górę / w dół, OK – lista kanałów, ◀ – przewodnik, ▶ – opcje kanału, Wstecz – zamyka panel, a bez panelu wraca do aplikacji.\nPasek kanału przy każdej zmianie: logo stacji w całym polu po lewej, nazwa, audycja TERAZ z postępem, POTEM, rozdzielczość, źródła zapasowe, zegar i opóźnienie. Znika sam po kilku sekundach.\nLista kanałów (OK): panel z lewej, obraz gra dalej; ◀▶ zmienia kategorię, przy kanale bieżąca audycja z postępem.\nPrzewodnik (◀): siatka kanały × godziny z czerwoną linią „teraz”, obraz kanału w okienku, ◀▶ przesuwa godziny.\nOpcje kanału (▶): źródło, dźwięk, napisy, ulubione, opóźnienie, poprzedni kanał, program kanału.\nFilmy i seriale: odtwarzacz bez zmian.",
+     "version": "3.1.1",
+     "date": "2026-12-01",
+     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.1.1/WujaTV.ipa",
+     "size": 20031992,
+     "localizedDescription": "Zmiana kanału ▲▼ działa także wtedy, gdy gra zapasowe źródło (inny kanał-bliźniak albo kanał z drugiego konta) – aplikacja pamięta miejsce na liście, z którego włączono źródło.",
      "minOSVersion": "17.0"
     }
    ],
-   "version": "3.1.0",
-   "versionDate": "2026-11-30",
-   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.1.0/WujaTV.ipa",
-   "size": 20032083
+   "version": "3.1.1",
+   "versionDate": "2026-12-01",
+   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.1.1/WujaTV.ipa",
+   "size": 20031992
   }
  ]
 }
