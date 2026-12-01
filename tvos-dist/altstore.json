@@ -10,18 +10,18 @@
    "iconURL": "https://raw.githubusercontent.com/kowalioza/wujatv/main/tvos-dist/icon.png",
    "versions": [
     {
-     "version": "3.1.1",
+     "version": "3.2.0",
      "date": "2026-12-01",
-     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.1.1/WujaTV.ipa",
-     "size": 20031992,
-     "localizedDescription": "Zmiana kanału ▲▼ działa także wtedy, gdy gra zapasowe źródło (inny kanał-bliźniak albo kanał z drugiego konta) – aplikacja pamięta miejsce na liście, z którego włączono źródło.",
+     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.2.0/WujaTV.ipa",
+     "size": 20064742,
+     "localizedDescription": "Ekran Live TV w wyglądzie odtwarzacza (wariant A): panel kategorii, wiersze kanałów z dużym logo, audycją i postępem, po prawej karta TERAZ / POTEM i program kanału.\nOK na kanale od razu włącza go na pełnym ekranie. Wstecz w odtwarzaczu wraca do listy i kończy odtwarzanie.\nW miejscu podglądu: klatka pobrana z zaznaczonego kanału (po sekundzie postoju na kanale; pobieranie jest przerywane, gdy włączasz kanał).\nOdtwarzacz: pierwsze OK pokazuje pasek kanału, drugie – listę kanałów.\nZmiana kanału ▲▼ działa także przy zapasowym źródle (od 3.1.1).",
      "minOSVersion": "17.0"
     }
    ],
-   "version": "3.1.1",
+   "version": "3.2.0",
    "versionDate": "2026-12-01",
-   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.1.1/WujaTV.ipa",
-   "size": 20031992
+   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.2.0/WujaTV.ipa",
+   "size": 20064742
   }
  ]
 }
