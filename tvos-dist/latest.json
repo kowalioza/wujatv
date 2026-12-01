@@ -1,9 +1,13 @@
 {
- "version": "3.4.2",
- "url": "https://github.com/kowalioza/wujatv/releases/download/tv-3.4.2/WujaTV.ipa",
- "sha256": "cda96e0ee6a410bcdb3ac0f1aa801bfaf056cca2ce6aac91d1849a4d48b1320c",
- "size": 20326074,
+ "version": "3.4.3",
+ "url": "https://github.com/kowalioza/wujatv/releases/download/tv-3.4.3/WujaTV.ipa",
+ "sha256": "e3cffbbbab1cbb0044c77950dea60edb4c7dd00297a1cf2326d3858a14269741",
+ "size": 20337900,
  "notes": [
-  "Oceny na okładkach i w szczegółach z oryginalnymi logotypami IMDb i Filmweb."
+  "Oceny IMDb i Filmweb w opisie po prawej i w szczegółach są te same co na okładce. Wcześniej przerwane wczytywanie (szybkie przewijanie pilotem) potrafiło zapamiętać pusty wynik i zostawić samą ocenę od dostawcy.",
+  "Pasek narzędzi w jednej linii: szukanie, sortowanie i „Edytuj” – ta sama wysokość i styl.",
+  "Legenda pilota przeniesiona pod opis po prawej, na własne tło (wcześniej leżała na okładkach).",
+  "Okładki nie wchodzą już pod pasek narzędzi przy przewijaniu.",
+  "Czytelniejsze tytuły: bez dopisków dostawcy („TOP - ”, „PL | ”, jakość), rok obok tytułu; czas trwania jako „2 h 12 min”."
  ]
 }
