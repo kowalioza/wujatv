@@ -1,4 +1,4 @@
-Wersja 3.6.3.
+Wersja 3.6.4.
 
-- Live TV: zawór pamięci odtwarzacza. Przy długim oglądaniu jednego kanału odtwarzacz Apple potrafił zajmować coraz więcej pamięci (zmierzone: ok. 45 MB na minutę przez pół godziny), aż system zaczynał ostrzegać – stąd przycięcia obrazu i w skrajnym przypadku zamknięcie aplikacji. Gdy odtwarzacz zajmie ponad 450 MB więcej niż na początku kanału (albo do limitu zostanie mniej niż 500 MB), aplikacja otwiera go na nowo i pamięć wraca (krótkie, ok. 1 s mignięcie, najwyżej raz na 2 min).
-- Dziennik pamięci pokazuje też bufory aplikacji (kanał, odcinki dla odtwarzacza Apple, dziennik), żeby odróżnić pamięć aplikacji od pamięci odtwarzacza.
+- Naprawiona przyczyna rosnącej pamięci przy Live TV: bufor wejściowy strumienia zachowywał całą odebraną transmisję (przy długim oglądaniu jednego kanału ok. 45 MB na minutę, do 1,8 GB). Skutkiem były ostrzeżenia systemu o pamięci, przycięcia obrazu i zamykanie aplikacji. Teraz bufor zawsze trzyma tylko niepełną końcówkę pakietu (< 188 bajtów).
+- Usunięty „zawór pamięci” z 3.6.3 – nie otwiera już odtwarzacza na nowo (żadnych mignięć). Zostaje tylko zapis w dzienniku, gdyby pamięć jednak rosła.

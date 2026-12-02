@@ -382,8 +382,8 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
                     i += 1
                 }
             }
-            if found < 0 { if carry.count > 1_000_000 { carry.removeFirst(carry.count - 400) }; return }
-            if found > 0 { carry.removeFirst(found) }
+            if found < 0 { if carry.count > 1_000_000 { carry = Data(carry.suffix(400)) }; return }
+            if found > 0 { carry = Data(carry.dropFirst(found)) }
             synced = true
         }
         let n = carry.count / 188 * 188
@@ -449,8 +449,11 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
                 out.append(contentsOf: p)
             }
         }
-        carry.removeFirst(n)
-        if !synced { carry.removeAll() }
+        // Reszta po pełnych pakietach (< 188 bajtów) jako NOWE, zwarte dane. Wcześniej było tu carry.removeFirst(n):
+        // na typie Data to tylko przesuwa początek, a cała dotychczasowa pamięć zostaje – przy długim oglądaniu jednego
+        // kanału bufor rósł o przepływność kanału (zmierzone ok. 45 MB na minutę, do 1,8 GB), aż system zaczynał
+        // ostrzegać o pamięci (przycięcia obrazu) i w końcu zamykał aplikację. Zwalniało się tylko przy ponownym połączeniu.
+        carry = (synced && n < carry.count) ? Data(carry.dropFirst(n)) : Data()
         guard !out.isEmpty else { return }
         if !started { started = true; dlog("źródło", "pierwsze dane po \(Date().timeIntervalSince(attemptAt).s1) s") }
         if let p = probeAt {
