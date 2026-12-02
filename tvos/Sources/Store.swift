@@ -157,7 +157,16 @@ final class Store: ObservableObject {
         guard let d = ud.data(forKey: k) else { return nil }
         return try? JSONDecoder().decode(T.self, from: d)
     }
+    private var runtimeWork: DispatchWorkItem?
+    /// Zapis za chwilę (jeden na serię zmian kanału) – przy szybkim przełączaniu nie zapisujemy wszystkiego przy każdym kanale.
+    func saveRuntimeSoon() {
+        runtimeWork?.cancel()
+        let w = DispatchWorkItem { [weak self] in self?.saveRuntime() }
+        runtimeWork = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: w)
+    }
     func saveRuntime() {
+        runtimeWork?.cancel(); runtimeWork = nil
         put("gapMem", gapMem); put("latExtra", latExtra); put("resume", resume)
         put("qhist", qhist); put("lastChannel", lastChannel); put("lengths", lengths)
     }

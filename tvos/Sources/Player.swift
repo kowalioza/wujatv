@@ -229,6 +229,8 @@ final class PlayerModel: NSObject, ObservableObject {
         stopAll(keepKind: true)
         LocalServer.shared.ensureAlive()   // odtwarzacz pobiera obraz z lokalnego serwera – najpierw pewność, że odpowiada
         avReopens = 0; avBlackAt = nil
+        starting = true; startLogged = false; engineAt = nil; epgLoaded = false; zapEpg = nil
+        if !deadRetry { noSignal = nil; deadTries = 0 }
         kind = .live; channel = ch; self.list = list; title = ch.name; fullscreen = true   // kanał zawsze gra na pełnym ekranie
         if list.contains(ch) { listAnchor = ch }
         // kanał z innego konta wybrany wprost (np. w Wydarzeniach): numer kanału należy do tamtego konta, więc zapasowe
@@ -486,6 +488,7 @@ final class PlayerModel: NSObject, ObservableObject {
         let noSeek = !avDirect && HLS.shared.noIDR == true
         if !pictureLogged && sz.width > 0 {
             pictureLogged = true
+            startDone(now)
             dlog("apple", "obraz \(Int(sz.width))x\(Int(sz.height)) po \(el.s1) s" + (noSeek ? " (tryb startu „\(avMode.rawValue)”)" : ""))
             if noSeek { UserDefaults.standard.set(avMode.rawValue, forKey: "noIdrMode") }
         } else if !pictureLogged && noSeek && avMode == .head && el > 5 {
@@ -511,6 +514,7 @@ final class PlayerModel: NSObject, ObservableObject {
         if abs(shown - stats.cushion) >= 0.5 { stats.cushion = shown }
         if tcs == .playing {
             avPlayed = true; avWait = nil
+            if starting, el > 3 { starting = false }
             if let s = stallStart { endStall(now.timeIntervalSince(s)); avCatchAt = now }
         } else if tcs == .waitingToPlayAtSpecifiedRate && avPlayed && !paused {
             if avWait == nil { avWait = now }
@@ -697,6 +701,41 @@ final class PlayerModel: NSObject, ObservableObject {
 
     /// kanał wybrany ▲▼, który włączy się, gdy pilot na chwilę się zatrzyma (pasek pokazuje go od razu)
     @Published var zapPreview: Channel?
+    /// audycja „teraz” kanału wybranego ▲▼ (z pamięci listy kanałów)
+    @Published var zapEpg: EpgItem?
+    /// kanał się włącza: od wciśnięcia do pierwszego obrazu
+    @Published var starting = false
+    /// program bieżącego kanału został już pobrany (pusty = naprawdę brak informacji)
+    @Published var epgLoaded = false
+    /// kanał nie odpowiada i nie ma czym go zastąpić – stała plansza zamiast czarnego ekranu; aplikacja ponawia sama
+    @Published var noSignal: String?
+    private var deadAt = Date.distantPast
+    private var deadTries = 0
+    private var deadRetry = false
+    // pomiar startu kanału
+    private var engineAt: Date?
+    private var startLogged = false
+    private var starts: [(name: String, total: Double, text: String)] = []
+
+    private func markDead(_ why: String) {
+        guard kind == .live else { return }
+        if noSignal == nil { dlog("odtwarzacz", "brak sygnału: \(why) – plansza na ekranie, ponawiam sam co \(deadTries < 6 ? 20 : 60) s") }
+        noSignal = why; starting = false; deadAt = Date()
+    }
+
+    /// Pierwszy obraz kanału: koniec stanu „włączam” i zapis, ile trwały kolejne etapy startu.
+    private func startDone(_ now: Date) {
+        guard kind == .live else { return }
+        starting = false; noSignal = nil; deadTries = 0
+        guard !startLogged else { return }
+        startLogged = true
+        let total = now.timeIntervalSince(sessionAt)
+        let gate = source?.gateWaited ?? 0
+        func since(_ d: Date?) -> String { d.map { "\($0.timeIntervalSince(sessionAt).s1) s" } ?? "–" }
+        let text = "obraz po \(total.s1) s (czekanie na zwolnienie połączenia \(gate.s1) s, pierwsze dane po \(since(firstDataAt)), wybór odtwarzacza po \(since(engineAt)), odtwarzacz otwarty po \(since(openedAt)); \(engineName))"
+        dlog("odtwarzacz", "start kanału „\(title)”: " + text)
+        starts.append((title, total, text)); if starts.count > 15 { starts.removeFirst() }
+    }
     private var zapWork: DispatchWorkItem?
 
     /// ▲▼: przy szybkim przełączaniu odtwarzacz i połączenie z dostawcą otwierają się dopiero na kanale,
@@ -707,7 +746,11 @@ final class PlayerModel: NSObject, ObservableObject {
         // gdy gra zapasowe źródło spoza listy (inny kanał-bliźniak albo inne konto), liczymy od miejsca, z którego je włączono
         let n: Channel
         if let i = listIndex { n = list[(i + d + list.count) % list.count] } else { n = list[0] }
-        zapPreview = n
+        zapPreview = n; zapEpg = nil
+        Task { [weak self] in
+            let e = await NowEpg.shared.cached(n.id)
+            await MainActor.run { [weak self] in if self?.zapPreview == n { self?.zapEpg = e } }
+        }
         zapWork?.cancel()
         let w = DispatchWorkItem { [weak self] in
             guard let self = self, self.zapPreview == n, self.kind == .live else { return }
@@ -756,10 +799,11 @@ final class PlayerModel: NSObject, ObservableObject {
             let u = URL(string: lu.absoluteString.replacingOccurrences(of: ".ts", with: ".m3u8"))!
             let m = VLCMedia(url: u)
             m.addOption(":network-caching=\(Int(target * 1000))")
-            vlc.media = m; vlc.play(); vlcOpened = true
+            vlc.media = m; vlc.play(); vlcOpened = true; openedAt = Date(); pictureLogged = false
             return
         }
         flash("Kanał nie odpowiada: \(why)", 8)
+        markDead(why)
     }
 
     // MARK: filmy i seriale
@@ -971,8 +1015,9 @@ final class PlayerModel: NSObject, ObservableObject {
         if avOpened { av.pause(); av.replaceCurrentItem(with: nil) }
         avOpened = false; useAV = false; paused = false
         source?.stop(); source = nil
-        if !keepKind { kind = .none; channel = nil; fullscreen = false; _ = Hub.shared.reset(); resetDisplay() }
-        Store.shared.saveRuntime()
+        if !keepKind { kind = .none; channel = nil; fullscreen = false; _ = Hub.shared.reset(); resetDisplay(); starting = false; noSignal = nil }
+        // przy przełączaniu kanałów zapis jest odkładany (jeden na serię zmian); przy wyjściu – od razu
+        if keepKind { Store.shared.saveRuntimeSoon() } else { Store.shared.saveRuntime() }
     }
 
     private func saveSession() {
@@ -1011,6 +1056,18 @@ final class PlayerModel: NSObject, ObservableObject {
     private func tick() {
         let now = Date()
         if !notice.isEmpty && now > noticeUntil { notice = "" }
+        // stan „włączam” nie może wisieć bez końca (np. kanał radiowy bez obrazu)
+        if starting, now.timeIntervalSince(sessionAt) > 20 { starting = false }
+        // brak sygnału: ciche ponawianie – co 20 s, po sześciu próbach co minutę; co trzecią próbę także źródła zapasowe
+        if kind == .live, noSignal != nil, let ch = channel, now.timeIntervalSince(deadAt) > (deadTries < 6 ? 20 : 60) {
+            deadTries += 1; deadAt = now
+            dlog("odtwarzacz", "brak sygnału – ponowna próba \(deadTries)")
+            if deadTries % 3 == 0 { altTried = [] }
+            deadRetry = true
+            playLive(ch, in: list)
+            deadRetry = false
+            return
+        }
         // napis „Buforowanie” dopiero po 2,5 s faktycznego postoju – krótkie przestoje odtwarzacza nie przeszkadzają w oglądaniu
         if let s = stallStart, !stalled, now.timeIntervalSince(s) > 2.5 { setStalled(true) }
         // Uszkodzony dźwięk u dostawcy: od razu zapasowe źródło, a gdy go nie ma – obraz przez VLC i jasny komunikat.
@@ -1036,6 +1093,7 @@ final class PlayerModel: NSObject, ObservableObject {
             dlog("odtwarzacz", "źródło „\(title)” nie przysłało danych przez \(noDataLimit.s1) s")
             if alts.contains(where: { !altTried.contains($0.id) }) { switchAlt(auto: true, why: "Kanał nie odpowiada u dostawcy"); return }
             flash("Ten kanał nie odpowiada u dostawcy", 8)
+            markDead("kanał nie odpowiada u dostawcy")
         }
         if kind == .live && !vlcOpened && !Hub.shared.hasData { return }
         memoryWatch(now)
@@ -1060,7 +1118,7 @@ final class PlayerModel: NSObject, ObservableObject {
                 // rodzaj klatek kluczowych znamy po dwóch pierwszych (serwer wysyła je od razu w pierwszej porcji) – czekamy najwyżej 0,6 s
                 let waitKind = compat == true && (HLS.shared.noIDR == nil && HLS.shared.codecName == "H.264" || !HLS.shared.audioKnown || HLS.shared.longGop == nil) && now.timeIntervalSince(f) < 0.6
                 if (compat != nil && !waitKind) || now.timeIntervalSince(f) > 3 {
-                    engineDecided = true
+                    engineDecided = true; engineAt = now
                     stats.codec = HLS.shared.codecName + (il == true ? " · przeplot" : "")
                     // Obraz z przeplotem zostaje w odtwarzaczu Apple (sprzętowe dekodowanie), ale bez zmian tempa – patrz tickAV.
                     // Strumień bez pełnych klatek kluczowych (IDR): odtwarzacz Apple gra na nim sam dźwięk na czarnym ekranie
@@ -1112,6 +1170,7 @@ final class PlayerModel: NSObject, ObservableObject {
         }
         if !pictureLogged && sz.width > 0 {
             pictureLogged = true
+            startDone(now)
             dlog("vlc", "obraz \(Int(sz.width))x\(Int(sz.height)) po \(now.timeIntervalSince(openedAt).s1) s")
         } else if !pictureLogged && now.timeIntervalSince(openedAt) > 12 && now.timeIntervalSince(openedAt) < 12.26 {
             dlog("vlc", "brak obrazu po 12 s (stan: \(stateName(st)), dane w buforze: \(Hub.shared.bufferedSeconds.s1) s)")
@@ -1121,6 +1180,8 @@ final class PlayerModel: NSObject, ObservableObject {
             directPlay("VLC nie odtwarza z bufora (stan: \(stateName(st)))")
             return
         }
+        // awaryjne odtwarzanie bezpośrednie też nie ruszyło (ani obrazu, ani dźwięku przez 15 s) – plansza i ponawianie
+        if kind == .live, directFallback, !pictureLogged, noSignal == nil, t <= 0, now.timeIntervalSince(openedAt) > 15 { markDead("źródło nie odpowiada także przy połączeniu bezpośrednim") }
         if kind == .vod {
             let pos = Double(t) / 1000
             if abs(pos - stats.position) >= 0.5 { stats.position = pos }
@@ -1162,6 +1223,7 @@ final class PlayerModel: NSObject, ObservableObject {
         if t != lastT && t > 0 {
             lastT = t; lastMove = now
             if let s = stallStart { endStall(now.timeIntervalSince(s) + 0.5) }
+            if starting, kind == .live, now.timeIntervalSince(openedAt) > 3 { starting = false; noSignal = nil }   // sam dźwięk (radio)
         } else if !paused && st != .paused && lastT > 0 && stallStart == nil && now.timeIntervalSince(lastMove) > 1.5 {
             stallStart = lastMove
         }
@@ -1249,11 +1311,18 @@ final class PlayerModel: NSObject, ObservableObject {
         epgTask?.cancel()
         guard let ch = channel, let api = api else { return }
         let prof = epgProfile
+        // zanim przyjdzie pełny program: audycja „teraz” zapamiętana przy liście kanałów – pasek nie zaczyna od pustego
+        if prof == nil {
+            Task { [weak self] in
+                guard let e = await NowEpg.shared.cached(ch.id) else { return }
+                await MainActor.run { [weak self] in if let s = self, s.channel?.id == ch.id, s.epg.isEmpty { s.epg = [e] } }
+            }
+        }
         epgTask = Task { [weak self] in
             while !Task.isCancelled {
                 _ = api
                 let e = await EpgService.epg(for: ch, limit: 8, allowDownload: true, profile: prof)
-                await MainActor.run { [weak self] in if self?.channel?.id == ch.id { self?.epg = e } }
+                await MainActor.run { [weak self] in if self?.channel?.id == ch.id { self?.epg = e; self?.epgLoaded = true } }
                 try? await Task.sleep(nanoseconds: 300 * 1_000_000_000)
             }
         }
@@ -1274,6 +1343,11 @@ final class PlayerModel: NSObject, ObservableObject {
             r += "Ekran: \(UIScreen.main.maximumFramesPerSecond) Hz, obraz \(stats.fps) kl/s\(HLS.shared.isInterlaced == true ? " z przeplotem" : "")\(dispNote.isEmpty ? "" : " – " + dispNote)\n"
             r += "Zacięcia w tej sesji: \(stalls.count)\n"
             for x in stalls { r += "  \(x.at): \(x.dur.s1) s – \(x.why)\n" }
+        }
+        if !starts.isEmpty {
+            let sorted = starts.map { $0.total }.sorted()
+            r += "Start kanałów (ostatnie \(starts.count)): mediana \(sorted[sorted.count / 2].s1) s, najdłuższy \(sorted[sorted.count - 1].s1) s\n"
+            for x in starts.suffix(8) { r += "  „\(x.name)”: \(x.text)\n" }
         }
         r += LogoStore.shared.report + EpgStats.shared.report
         r += "\n--- dziennik ---\n" + Log.shared.text()

@@ -280,6 +280,12 @@ actor NowEpg {
     private var running = 0
     private var waiters: [CheckedContinuation<Void, Never>] = []
 
+    /// tylko z pamięci (bez pytania dostawcy) – do paska kanału w chwili przełączania
+    func cached(_ id: Int) -> EpgItem? {
+        guard let p = Store.shared.profile, let c = cache["\(p.id):\(id)"], let e = c.0, e.end > Date() else { return nil }
+        return e
+    }
+
     func get(_ id: Int) async -> EpgItem? {
         guard let p = Store.shared.profile else { return nil }
         let key = "\(p.id):\(id)"   // numery kanałów na różnych kontach się powtarzają

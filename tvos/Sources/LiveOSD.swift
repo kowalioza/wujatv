@@ -88,7 +88,16 @@ struct LiveOverlay: View {
                     }
                 }
 
-                if st.stalled { ProgressView().scaleEffect(1.6) }
+                if let why = p.noSignal { noSignalCard(why) }
+                else if p.starting, let ch = p.channel {
+                    // kanał się włącza: logo i kółko zamiast pustego czarnego ekranu
+                    VStack(spacing: 26) {
+                        Logo(url: ch.icon, name: ch.name, inset: 0.1, radius: 0).frame(width: 300, height: 170).id(ch.id)
+                        ProgressView().scaleEffect(1.4)
+                    }
+                    .allowsHitTesting(false)
+                }
+                else if st.stalled { ProgressView().scaleEffect(1.6) }
                 if !p.notice.isEmpty {
                     Text(p.notice).font(.system(size: 24, weight: .medium)).multilineTextAlignment(.center)
                         .padding(.horizontal, 30).padding(.vertical, 14)
@@ -138,6 +147,20 @@ struct LiveOverlay: View {
         withAnimation(.easeOut(duration: 0.2)) { panel = .banner }
         touched = Date()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { focus = .catcher }
+    }
+
+    /// Kanał nie odpowiada: stała plansza (zamiast czarnego ekranu) – aplikacja ponawia sama, a pilot działa jak zwykle.
+    private func noSignalCard(_ why: String) -> some View {
+        VStack(spacing: 14) {
+            Image(systemName: "antenna.radiowaves.left.and.right.slash").font(.system(size: 54)).foregroundStyle(soft)
+            Text("Brak sygnału").font(.system(size: 40, weight: .heavy))
+            Text(why).font(.system(size: 24)).foregroundStyle(soft).multilineTextAlignment(.center).lineLimit(3)
+            Text("Ponawiam automatycznie. ▲▼ inny kanał · ▶ opcje (zapasowe źródło)").font(.system(size: 22)).foregroundStyle(Color(hex: "#D2D2D7"))
+        }
+        .padding(.horizontal, 48).padding(.vertical, 34).frame(maxWidth: 900)
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(panelBg.opacity(0.94)))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(line, lineWidth: 1))
+        .allowsHitTesting(false)
     }
 
     // MARK: pasek kanału
@@ -194,7 +217,7 @@ struct LiveOverlay: View {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack(alignment: .firstTextBaseline, spacing: 16) {
                         Text("TERAZ").font(.system(size: 21, weight: .bold)).tracking(1.5).foregroundStyle(W.accentRuby)
-                        Text(p.zapPreview != nil ? "Przełączam…" : (p.epg.first?.title ?? "Brak informacji o programie")).font(.system(size: 38, weight: .bold)).lineLimit(1)
+                        Text(p.zapPreview != nil ? (p.zapEpg?.title ?? "Przełączam…") : (p.epg.first?.title ?? (p.epgLoaded ? "Brak informacji o programie" : "Wczytuję program…"))).font(.system(size: 38, weight: .bold)).lineLimit(1)
                     }
                     if p.zapPreview == nil, let e = p.epg.first {
                         HStack(spacing: 16) {

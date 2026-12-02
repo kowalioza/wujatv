@@ -1,5 +1,7 @@
-Wersja 3.10.0.
+Wersja 3.11.0 – przełączanie kanałów (etap 1 planu).
 
-- Wydarzenia – więcej źródeł meczu: aplikacja sprawdza teraz w programie TV, co faktycznie nadają kanały sportowe wszystkich kont. Kanał trafia do źródeł meczu, gdy jego audycja wymienia obie drużyny; kanałom nazwanym ligą („La Liga TV”) wystarcza jedna. Kanał ligi bez programu TV jest dopisywany jako „niepotwierdzony”, gdy w tej lidze trwa akurat tylko ten jeden mecz. Poprawione też rozpoznawanie nazwy ligi pisanej z odstępem („La Liga” = „LaLiga”).
-- Wydarzenia – nowa lista źródeł zamiast okienka wyboru, z przyciskiem „Porównaj jakość i opóźnienie źródeł”. Aplikacja włącza każde źródło na kilka sekund, mierzy rozdzielczość, liczbę klatek i przepływność, a w meczach piłkarskich odczytuje z obrazu zegar meczu i wylicza, o ile sekund każde źródło jest za najszybszym. Lista układa się od najlepszego źródła (opóźnienie + jakość) i ta kolejność zostaje przy meczu.
-- Porównanie działa, gdy nic nie gra (zajmuje połączenie z dostawcą), i przerywa się samo po wybraniu źródła.
+- Włączanie kanału: zamiast pustego czarnego ekranu widać logo kanału i kółko, aż pojawi się obraz. Pasek kanału od razu pokazuje audycję zapamiętaną przy liście (także przy ▲▼), a „Brak informacji o programie” dopiero wtedy, gdy programu naprawdę nie ma.
+- Brak sygnału: gdy kanał nie odpowiada i nie ma zapasowego źródła, zostaje plansza „Brak sygnału”, a aplikacja sama ponawia połączenie (co 20 s, potem co minutę) – wcześniej po 8 s komunikatu zostawał czarny ekran.
+- Lista Live TV na koncie z limitem 1 połączenia: klatka podglądu pobiera się dopiero po dłuższym postoju na kanale i bez sąsiednich kanałów, żeby nie zajmować połączenia tuż przed włączeniem kanału.
+- Raport: pomiar etapów startu każdego kanału (czekanie na zwolnienie połączenia, pierwsze dane, wybór odtwarzacza, pierwszy obraz).
+- Zapis danych przy szybkim przełączaniu kanałów: raz na serię zmian zamiast przy każdym kanale.

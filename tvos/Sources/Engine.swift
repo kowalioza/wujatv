@@ -85,6 +85,9 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
     private func busy(_ s: Double) { busyLock.lock(); busyUntil = Date().addingTimeInterval(s); busyLock.unlock() }
     private var earlyRetries = 0
     var slotCheck: (() async -> Int?)?
+    /// ile łącznie czekaliśmy na zwolnienie poprzedniego połączenia u dostawcy (do pomiaru startu kanału)
+    private var gateTotal = 0.0
+    var gateWaited: Double { busyLock.lock(); defer { busyLock.unlock() }; return gateTotal }
 
     init(url: URL, name: String, gen: Int) {
         self.url = url; self.name = name; self.gen = gen
@@ -142,6 +145,7 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
             self?.q.async { [weak self] in
                 guard let self = self else { return }
                 if w.waited > 0.25 { dlog("źródło", "czekałem \(w.waited.s1) s, aż dostawca zwolni poprzednie połączenie (\(w.how))") }
+                self.busyLock.lock(); self.gateTotal += w.waited; self.busyLock.unlock()
                 self.lagProbe = w.timedOut
                 self.connect()
             }
