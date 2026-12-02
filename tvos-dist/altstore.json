@@ -10,18 +10,18 @@
    "iconURL": "https://raw.githubusercontent.com/kowalioza/wujatv/main/tvos-dist/icon.png",
    "versions": [
     {
-     "version": "3.10.0",
+     "version": "3.11.0",
      "date": "2026-12-02",
-     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.10.0/WujaTV.ipa",
-     "size": 20636399,
-     "localizedDescription": "Wydarzenia – więcej źródeł meczu: aplikacja sprawdza teraz w programie TV, co faktycznie nadają kanały sportowe wszystkich kont. Kanał trafia do źródeł meczu, gdy jego audycja wymienia obie drużyny; kanałom nazwanym ligą („La Liga TV”) wystarcza jedna. Kanał ligi bez programu TV jest dopisywany jako „niepotwierdzony”, gdy w tej lidze trwa akurat tylko ten jeden mecz. Poprawione też rozpoznawanie nazwy ligi pisanej z odstępem („La Liga” = „LaLiga”).\nWydarzenia – nowa lista źródeł zamiast okienka wyboru, z przyciskiem „Porównaj jakość i opóźnienie źródeł”. Aplikacja włącza każde źródło na kilka sekund, mierzy rozdzielczość, liczbę klatek i przepływność, a w meczach piłkarskich odczytuje z obrazu zegar meczu i wylicza, o ile sekund każde źródło jest za najszybszym. Lista układa się od najlepszego źródła (opóźnienie + jakość) i ta kolejność zostaje przy meczu.\nPorównanie działa, gdy nic nie gra (zajmuje połączenie z dostawcą), i przerywa się samo po wybraniu źródła.",
+     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.11.0/WujaTV.ipa",
+     "size": 20656502,
+     "localizedDescription": "Włączanie kanału: zamiast pustego czarnego ekranu widać logo kanału i kółko, aż pojawi się obraz. Pasek kanału od razu pokazuje audycję zapamiętaną przy liście (także przy ▲▼), a „Brak informacji o programie” dopiero wtedy, gdy programu naprawdę nie ma.\nBrak sygnału: gdy kanał nie odpowiada i nie ma zapasowego źródła, zostaje plansza „Brak sygnału”, a aplikacja sama ponawia połączenie (co 20 s, potem co minutę) – wcześniej po 8 s komunikatu zostawał czarny ekran.\nLista Live TV na koncie z limitem 1 połączenia: klatka podglądu pobiera się dopiero po dłuższym postoju na kanale i bez sąsiednich kanałów, żeby nie zajmować połączenia tuż przed włączeniem kanału.\nRaport: pomiar etapów startu każdego kanału (czekanie na zwolnienie połączenia, pierwsze dane, wybór odtwarzacza, pierwszy obraz).\nZapis danych przy szybkim przełączaniu kanałów: raz na serię zmian zamiast przy każdym kanale.",
      "minOSVersion": "17.0"
     }
    ],
-   "version": "3.10.0",
+   "version": "3.11.0",
    "versionDate": "2026-12-02",
-   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.10.0/WujaTV.ipa",
-   "size": 20636399
+   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.11.0/WujaTV.ipa",
+   "size": 20656502
   }
  ]
 }
