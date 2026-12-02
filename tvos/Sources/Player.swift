@@ -496,7 +496,8 @@ final class PlayerModel: NSObject, ObservableObject {
         }
         if stats.fps == 0, pictureLogged, let f = item.tracks.map({ $0.currentVideoFrameRate }).max(), f > 1 {
             let r = Int(f.rounded()); stats.fps = [24, 25, 30, 50, 60].min { abs($0 - r) < abs($1 - r) } ?? r
-            matchDisplay(fps: f, size: sz, hevc: HLS.shared.codecName == "HEVC")
+            // dopasowanie trybu ekranu wyłączone w 3.7.4: w 3.7.3 aplikacja zamykała się zaraz po starcie kanału
+            dlog("ekran", String(format: "obraz %.2f kl/s, ekran %d Hz", f, UIScreen.main.maximumFramesPerSecond))
         }
         if now.timeIntervalSince(avLogAt) >= 15 {
             avLogAt = now
@@ -899,7 +900,7 @@ final class PlayerModel: NSObject, ObservableObject {
         if avOpened { av.pause(); av.replaceCurrentItem(with: nil) }
         avOpened = false; useAV = false; paused = false
         source?.stop(); source = nil
-        if !keepKind { kind = .none; channel = nil; fullscreen = false; _ = Hub.shared.reset(); resetDisplay() }
+        if !keepKind { kind = .none; channel = nil; fullscreen = false; _ = Hub.shared.reset() }
         Store.shared.saveRuntime()
     }
 
@@ -1175,8 +1176,7 @@ final class PlayerModel: NSObject, ObservableObject {
             r += "Obraz: \(Int(videoSize.width))x\(Int(videoSize.height)), przepływność ok. \(Int(Hub.shared.rate * 8 / 1000)) kb/s\n"
             let gi = HLS.shared.gopInfo
             if !gi.isEmpty { r += "Strumień: \(gi)\n" }
-            let di = displayInfo
-            if !di.isEmpty { r += "Ekran: \(di), obraz \(stats.fps) kl/s\n" }
+            r += "Ekran: \(UIScreen.main.maximumFramesPerSecond) Hz, obraz \(stats.fps) kl/s\n"
             r += "Zacięcia w tej sesji: \(stalls.count)\n"
             for x in stalls { r += "  \(x.at): \(x.dur.s1) s – \(x.why)\n" }
         }
