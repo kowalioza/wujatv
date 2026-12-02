@@ -159,6 +159,8 @@ final class PlayerModel: NSObject, ObservableObject {
         avView.playerLayer.videoGravity = .resizeAspect
         av.automaticallyWaitsToMinimizeStalling = true
         // raport składany na głównym wątku (stan odtwarzacza zmienia się tylko tam); serwer czeka najwyżej 3 s
+        NetWatch.shared.onChange = { [weak self] in self?.source?.networkChanged() }
+        NetWatch.shared.start()
         LocalServer.shared.reportProvider = { [weak self] in
             let sem = DispatchSemaphore(value: 0)
             var out = ""
@@ -1113,6 +1115,8 @@ final class PlayerModel: NSObject, ObservableObject {
             r += "Odtwarzacz: \(engineName). \(HLS.shared.describe)\n"
             r += "Kanał: \(ch.name) (id \(ch.id)), zapas docelowy \(target.s1) s, zapas teraz \(cushionNow.s1) s" + (useAV ? " (rzeczywisty \(realNow.map { "\($0.s1) s" } ?? "?"))" : "") + ", tempo \(rateNow)\n"
             r += "Obraz: \(Int(videoSize.width))x\(Int(videoSize.height)), przepływność ok. \(Int(Hub.shared.rate * 8 / 1000)) kb/s\n"
+            let gi = HLS.shared.gopInfo
+            if !gi.isEmpty { r += "Strumień: \(gi)\n" }
             r += "Zacięcia w tej sesji: \(stalls.count)\n"
             for x in stalls { r += "  \(x.at): \(x.dur.s1) s – \(x.why)\n" }
         }

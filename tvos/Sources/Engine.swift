@@ -1,97 +1,6 @@
 import Foundation
 import UIKit
-
-// MARK: - Hub: bufor ostatnich danych kanału (odtwarzacz czyta go przez lokalny serwer)
-
-/// Trzyma ostatnie ~48 MB strumienia na żywo. Odtwarzacz (VLC) czyta z niego przez http://127.0.0.1,
-/// więc po zmianie zapasu można go uruchomić ponownie od dowolnego miejsca bez utraty obrazu.
-final class Hub {
-    static let shared = Hub()
-    private let lock = NSLock()
-    private var chunks: [(off: Int64, data: Data)] = []
-    private(set) var start: Int64 = 0
-    private(set) var end: Int64 = 0
-    private(set) var gen = 0
-    /// do którego miejsca odtwarzacz już pobrał dane – reszta to zapas czekający w buforze
-    private(set) var readOff: Int64 = 0
-    private var waiters: [() -> Void] = []
-    private let cap: Int64 = 48 << 20
-    /// szacowana przepływność strumienia (bajty/s) – do zamiany sekund zapasu na bajty
-    private(set) var rate: Double = 1_000_000
-    private var rateBytes: Int64 = 0
-    private var rateAt = Date()
-
-    func reset() -> Int {
-        lock.lock()
-        chunks.removeAll(); start = 0; end = 0; readOff = 0; gen += 1; rateBytes = 0; rateAt = Date(); rate = 1_000_000
-        let w = waiters; waiters.removeAll()
-        let g = gen
-        lock.unlock()
-        w.forEach { $0() }
-        return g
-    }
-
-    func append(_ d: Data, gen g: Int) {
-        guard !d.isEmpty else { return }
-        lock.lock()
-        guard g == gen else { lock.unlock(); return }
-        chunks.append((end, d)); end += Int64(d.count); rateBytes += Int64(d.count)
-        while end - start > cap, chunks.count > 1 { chunks.removeFirst(); start = chunks[0].off }
-        let w = waiters; waiters.removeAll()
-        lock.unlock()
-        w.forEach { $0() }
-    }
-
-    /// Aktualizacja szacunku przepływności (wywoływana co kilka sekund, tylko gdy dane płyną w tempie na żywo).
-    func sampleRate(realtime: Bool) {
-        lock.lock(); defer { lock.unlock() }
-        let dt = Date().timeIntervalSince(rateAt)
-        guard dt >= 4 else { return }
-        if realtime && rateBytes > 0 { rate = rate * 0.7 + (Double(rateBytes) / dt) * 0.3 }
-        rateBytes = 0; rateAt = Date()
-    }
-
-    func read(from off: Int64, max: Int, gen g: Int) -> (Data?, Int64, Bool) {
-        lock.lock(); defer { lock.unlock() }
-        if g != gen { return (nil, off, true) }
-        var o = off < start ? start : off
-        if o >= end { return (nil, o, false) }
-        var out = Data()
-        for c in chunks where c.off + Int64(c.data.count) > o {
-            let s = Int(o - c.off)
-            let n = Swift.min(c.data.count - s, max - out.count)
-            out.append(c.data.subdata(in: s..<(s + n)))
-            o += Int64(n)
-            if out.count >= max { break }
-        }
-        readOff = o
-        return (out, o, false)
-    }
-    /// zapas w sekundach: dane w buforze, których odtwarzacz jeszcze nie pobrał
-    var cushion: Double { lock.lock(); defer { lock.unlock() }; return Double(Swift.max(0, end - readOff)) / rate }
-    var hasData: Bool { lock.lock(); defer { lock.unlock() }; return end > 0 }
-
-    func wait(_ f: @escaping () -> Void) { lock.lock(); waiters.append(f); lock.unlock() }
-
-    func offset(backSeconds: Double) -> Int64 {
-        lock.lock(); defer { lock.unlock() }
-        if backSeconds < 0 { return start }
-        return Swift.max(start, end - Int64(backSeconds * rate))
-    }
-
-    func tail(_ bytes: Int) -> Data {
-        lock.lock(); defer { lock.unlock() }
-        var out = Data()
-        let from = Swift.max(start, end - Int64(bytes))
-        for c in chunks where c.off + Int64(c.data.count) > from {
-            let s = Swift.max(0, Int(from - c.off))
-            out.append(c.data.subdata(in: s..<c.data.count))
-        }
-        return out
-    }
-    var bufferedSeconds: Double { lock.lock(); defer { lock.unlock() }; return Double(end - start) / rate }
-    var heldMB: Double { lock.lock(); defer { lock.unlock() }; return Double(end - start) / 1_048_576 }
-}
+import Network
 
 // MARK: - Statystyki szybkiego ponownego połączenia (na kanał)
 
@@ -361,6 +270,22 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
         attemptNew += out.count
         Hub.shared.append(out, gen: gen)
         HLS.shared.feed(out, gen: gen)
+    }
+
+    /// System zgłosił zmianę sieci (powrót łącza, zmiana Wi-Fi/kabel). Jeśli dane od dostawcy stoją – łączymy się od razu,
+    /// zamiast czekać, aż cisza serwera dojdzie do progu (do 14 s). Gdy dane płyną, nic nie robimy.
+    func networkChanged() {
+        q.async {
+            guard !self.stopped, !self.reconnecting else { return }
+            let now = Date()
+            if self.started && self.gotThisAttempt > 0 {
+                let sil = now.timeIntervalSince(self.lastByte)
+                if sil >= 1.0 { self.reconnect("zmiana sieci, serwer milczy od \(sil.s1) s", delay: 0, countFail: false) }
+                else { dlog("źródło", "zmiana sieci – dane płyną dalej, bez ponownego łączenia") }
+            } else if self.task != nil, now.timeIntervalSince(self.attemptAt) > 2 {
+                self.reconnect("zmiana sieci w trakcie łączenia", delay: 0, countFail: false)
+            }
+        }
     }
 
     func recentGap(within s: Double) -> Double {
@@ -697,5 +622,35 @@ final class ConnGate {
             let t = Task { let v = await check(); if once.claim() { k.resume(returning: (true, v)) } }
             DispatchQueue.global().asyncAfter(deadline: .now() + secs) { if once.claim() { t.cancel(); k.resume(returning: (false, nil)) } }
         }
+    }
+}
+
+// MARK: - Zmiany sieci
+
+/// Obserwacja łącza (NWPathMonitor): zapis w dzienniku i natychmiastowa reakcja źródła kanału po powrocie/zmianie sieci.
+final class NetWatch {
+    static let shared = NetWatch()
+    private let mon = NWPathMonitor()
+    private let q = DispatchQueue(label: "wujatv.net", qos: .userInitiated)
+    private var last: (ok: Bool, ifs: String)?
+    private var started = false
+    /// wywoływane na głównym wątku po powrocie lub zmianie łącza
+    var onChange: (() -> Void)?
+
+    func start() {
+        guard !started else { return }
+        started = true
+        mon.pathUpdateHandler = { [weak self] path in
+            guard let self = self else { return }
+            let ok = path.status == .satisfied
+            let ifs = path.availableInterfaces.map { $0.name }.joined(separator: ",")
+            let prev = self.last
+            self.last = (ok, ifs)
+            guard let p = prev else { return }                 // pierwszy odczyt zaraz po starcie – nic się nie zmieniło
+            if p.ok == ok && p.ifs == ifs { return }
+            dlog("sieć", ok ? "łącze dostępne (\(ifs.isEmpty ? "?" : ifs))" + (p.ok ? " – zmiana interfejsu" : " – powrót po przerwie") : "brak łącza")
+            if ok { DispatchQueue.main.async { self.onChange?() } }
+        }
+        mon.start(queue: q)
     }
 }

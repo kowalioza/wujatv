@@ -1,8 +1,6 @@
-Wersja 3.7.0.
+Wersja 3.7.1.
 
-- Odbiór obrazu i lokalny serwer dla odtwarzacza działają z najwyższym priorytetem systemu – miniatury, okładki i przewijanie list nie mogą już opóźniać obrazu.
-- Pomiar prawdziwego zapasu odtwarzacza Apple (znaczniki dat w liście odcinków): w dzienniku i raporcie obok dotychczasowego „zapasu” jest „rzeczywisty”. Na tej podstawie w kolejnej wersji zostanie dostrojona regulacja tempa.
-- Po ponownym połączeniu z dostawcą: gdy serwer od razu nadaje nowy obraz (bez powtórki), nic już nie przepada; powtórka starszego obrazu w innym „opakowaniu” jest pomijana do najbliższej klatki kluczowej; powtarzające się tabele strumienia nie gubią już pojedynczych pakietów obrazu.
-- Sprawdzanie zajętości połączenia u dostawcy ma limit 1,5 s na pytanie (wcześniej przy awarii sieci kanał potrafił czekać 25 s).
-- Cisza serwera w trakcie ponownego łączenia jest liczona jako przerwa u dostawcy – odtwarzacz nie jest już wtedy niepotrzebnie otwierany na nowo.
-- Nowy test przy każdym budowaniu: symulacja dostawcy (zerwania, powtórki bajt w bajt i w innym opakowaniu, nowy obraz od razu, skok czasu obrazu) – obraz bez powtórek i bez dziur.
+- Reakcja na zmianę sieci: po powrocie łącza albo zmianie Wi-Fi/kabel kanał łączy się z dostawcą od razu, jeśli dane stoją (wcześniej czekał, aż cisza serwera dojdzie do 14 s). Gdy dane płyną – nic się nie dzieje.
+- Lżejszy bufor kanału: bez przesuwania całej tablicy przy każdej porcji danych i z szybkim wyszukiwaniem miejsca odczytu (mniej pracy procesora, szczególnie przy 4K/HEVC przez VLC).
+- W dzienniku i raporcie: co ile sekund kanał nadaje klatki kluczowe i jak długie są odcinki – dane do skrócenia odległości od nadawania na kanałach z rzadkimi klatkami kluczowymi.
+- Test przy każdym budowaniu obejmuje teraz także bufor kanału (130 MB danych, zgodność każdego odczytu).

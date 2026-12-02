@@ -20,6 +20,15 @@ final class HLS {
     /// (currentDate), a my wiemy, ile obrazu odebraliśmy już dalej – to jest prawdziwy zapas, niezależny od tego,
     /// jak odtwarzacz liczy koniec swojego zakresu.
     private var base = Date()
+    /// odstępy między klatkami kluczowymi (s) – od nich zależy długość odcinków, a więc i minimalna odległość od nadawania
+    private var lastKeyTs: Int64 = -1
+    private var gops: [Double] = []
+    var gopInfo: String {
+        lock.lock(); defer { lock.unlock() }
+        guard !gops.isEmpty else { return "" }
+        let avg = gops.reduce(0, +) / Double(gops.count)
+        return String(format: "klatki kluczowe co %.1f s (najdłużej %.1f s), odcinki do %d s", avg, gops.max() ?? avg, targetDur)
+    }
     private var mediaPos = 0.0
     private static let pdt: ISO8601DateFormatter = { let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f }()
     /// ile sekund od końca listy ma zacząć odtwarzacz (zapas docelowy)
@@ -128,7 +137,7 @@ final class HLS {
 
     func reset(gen g: Int) {
         lock.lock(); defer { lock.unlock() }
-        interlaced = nil; spsLogged = false; floorSeq = nil; audioPid = -1; lastVideoTs = -1; audioChecked = 0; audioOffCount = 0; audioBrokenFlag = false; probe = []; probeLeft = 0; idrCount = 0; softKeyCount = 0; kindLogged = false; startMode = .normal; segs.removeAll(); bytes = 0; heldDur = 0; gen = g; nextSeq = 0; discRemoved = 0; targetDur = 2; base = Date(); mediaPos = 0
+        interlaced = nil; spsLogged = false; floorSeq = nil; audioPid = -1; lastVideoTs = -1; audioChecked = 0; audioOffCount = 0; audioBrokenFlag = false; probe = []; probeLeft = 0; idrCount = 0; softKeyCount = 0; kindLogged = false; startMode = .normal; segs.removeAll(); bytes = 0; heldDur = 0; gen = g; nextSeq = 0; discRemoved = 0; targetDur = 2; base = Date(); mediaPos = 0; lastKeyTs = -1; gops = []
         cur.removeAll(); pat = nil; pmt = nil; pmtPid = -1; videoPid = -1; videoType = 0; pmtSeen = false
         started = false; segStart = -1; firstAt = nil; pendingDisc = false; info = ""; avOK = nil
     }
@@ -329,6 +338,21 @@ final class HLS {
                         }
                     }
                     if ts >= 0 { lastVideoTs = ts }
+                    if key && ts >= 0 {
+                        if lastKeyTs >= 0 {
+                            var d = ts - lastKeyTs
+                            if d < -(Int64(1) << 32) { d += Int64(1) << 33 }
+                            let g = Double(d) / 90000
+                            if g > 0.2 && g < 30 {
+                                gops.append(g); if gops.count > 12 { gops.removeFirst() }
+                                if gops.count == 3 {
+                                    let avg = gops.reduce(0, +) / 3
+                                    dlog("obraz", String(format: "klatki kluczowe co %.1f s (najdłużej %.1f s)", avg, gops.max() ?? avg) + (avg > 3.5 ? " – długie odcinki: odtwarzacz Apple musi trzymać się dalej od nadawania" : ""))
+                                }
+                            }
+                        }
+                        lastKeyTs = ts
+                    }
                     // klatka kluczowa: sprawdzamy w jej pierwszych pakietach, czy to pełna klatka IDR, czy tylko punkt wejścia bez IDR
                     if key && videoType == 0x1B { probe = Array(p[off...]); probeLeft = 4; probeScan() }
                     if !started {

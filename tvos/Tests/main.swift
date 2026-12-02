@@ -2,7 +2,7 @@ import Foundation
 import Darwin
 
 // Testy silnika na żywo – kompilowane na maszynie budującej razem z HLS.swift i TSFilter.swift:
-//   swiftc -O tvos/Sources/HLS.swift tvos/Sources/TSFilter.swift tvos/Tests/main.swift -o hlsfuzz && ./hlsfuzz
+//   swiftc -O tvos/Sources/HLS.swift tvos/Sources/TSFilter.swift tvos/Sources/Hub.swift tvos/Tests/main.swift -o hlsfuzz && ./hlsfuzz
 // Najpierw poprawny strumień (H.264 + AAC), potem tysiące uszkodzonych wariantów. Każdy błąd zakresu / pustej wartości
 // kończy program błędem – CI wtedy przerywa budowanie, zanim wersja trafi na Apple TV.
 
@@ -296,5 +296,36 @@ do {
     let listed = inf.compactMap { Double($0.dropFirst(8).dropLast()) }.reduce(0, +)
     guard let rc = h.realCushion(playDate: d0, gen: gen), rc >= listed - 0.01, rc <= listed + 1.1 else { fail("zapas rzeczywisty \(String(describing: h.realCushion(playDate: d0, gen: gen))) przy liście \(listed) s") }
     print(String(format: "znaczniki dat w liście: %d odcinków, zapas od początku listy %.1f s (lista %.1f s) – OK", inf.count, rc, listed))
+}
+// 6. Bufor kanału (Hub, z którego czyta VLC): zawartość zawsze zgodna z nadanymi bajtami, także po obcięciu do 48 MB
+do {
+    func byte(_ k: Int64) -> UInt8 { UInt8(truncatingIfNeeded: (k &* 2654435761) >> 13) }
+    let hub = Hub.shared
+    let g = hub.reset()
+    var sent: Int64 = 0
+    var checks = 0
+    while sent < 130 << 20 {
+        let n = 1 + rng.int(200_000)
+        var d = Data(count: n)
+        d.withUnsafeMutableBytes { b in for i in 0..<n { b[i] = byte(sent + Int64(i)) } }
+        hub.append(d, gen: g); sent += Int64(n)
+        guard hub.end == sent, hub.end - hub.start <= (48 << 20) + 200_000 else { fail("Hub: zakres \(hub.start)–\(hub.end), wysłano \(sent)") }
+        if rng.int(3) == 0 {
+            let from = hub.start + Int64(rng.int(Int(hub.end - hub.start)))
+            let (r, next, gone) = hub.read(from: from, max: 1 + rng.int(300_000), gen: g)
+            guard !gone, let r = r, next == from + Int64(r.count) else { fail("Hub: odczyt od \(from) nieudany") }
+            var ok = true
+            r.withUnsafeBytes { b in for i in stride(from: 0, to: b.count, by: 97) where b[i] != byte(from + Int64(i)) { ok = false; break } }
+            guard ok else { fail("Hub: odczytane bajty różnią się od nadanych (od \(from))") }
+            checks += 1
+        }
+    }
+    let t = hub.tail(5 << 20)
+    var ok = t.count == 5 << 20
+    t.withUnsafeBytes { b in for i in stride(from: 0, to: b.count, by: 101) where b[i] != byte(sent - Int64(b.count) + Int64(i)) { ok = false; break } }
+    guard ok else { fail("Hub: końcówka bufora niezgodna") }
+    let (r0, _, _) = hub.read(from: 0, max: 1000, gen: g)   // sprzed początku bufora – czyta od najstarszego trzymanego bajtu
+    guard let r0 = r0, r0.first == byte(hub.start) else { fail("Hub: odczyt sprzed początku bufora") }
+    print(String(format: "bufor kanału: %.0f MB przesłane, trzyma %.0f MB, %d sprawdzonych odczytów – OK", Double(sent) / 1_048_576, hub.heldMB, checks))
 }
 print("WSZYSTKIE TESTY ZALICZONE")
