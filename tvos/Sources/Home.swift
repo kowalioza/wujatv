@@ -23,15 +23,42 @@ struct HomeView: View {
         let next = events.events.filter { $0.start > now && Calendar.current.isDateInToday($0.start) && !$0.channels.isEmpty }.sorted { $0.start < $1.start }
         return Array((live + next).prefix(3))
     }
-    /// nowości: na zmianę film i serial
-    private var newest: [MediaItem] {
-        var out: [MediaItem] = []
-        let m = lib.newMovies.prefix(6).map(MediaItem.init), s = lib.newSeries.prefix(6).map(MediaItem.init)
-        for i in 0..<max(m.count, s.count) {
-            if i < m.count { out.append(m[i]) }
-            if i < s.count { out.append(s[i]) }
-        }
-        return Array(out.prefix(9))
+    /// nowości tylko z „moich” kategorii (tych, które nie są ukryte w edycji list Filmy/Seriale): na zmianę film i serial
+    @State private var newest: [MediaItem] = []
+    @State private var newestReady = false
+    private var hiddenMovieCats: Set<String> { store.edit(store.editKey("vod", "cats")).hidden }
+    private var hiddenSeriesCats: Set<String> { store.edit(store.editKey("series", "cats")).hidden }
+    /// zmienia się, gdy wczytają się filmy/seriale albo zmieni się zestaw ukrytych kategorii
+    private var newestKey: String {
+        "\(lib.vodLoaded)|\(lib.movies.count)|\(lib.series.count)|\(hiddenMovieCats.sorted().joined(separator: ","))|\(hiddenSeriesCats.sorted().joined(separator: ","))"
+    }
+    private func rebuildNewest() async {
+        guard lib.vodLoaded else { newest = []; newestReady = false; return }
+        let hm = hiddenMovieCats, hs = hiddenSeriesCats
+        let mbc = lib.moviesByCat, sbc = lib.seriesByCat
+        // najnowsze 6 filmów i 6 seriali z widocznych kategorii – jedno przejście bez sortowania całej biblioteki, poza głównym wątkiem
+        let out: [MediaItem] = await Task.detached(priority: .utility) {
+            func top<T>(_ groups: [String: [T]], hidden: Set<String>, key: (T) -> Double) -> [T] {
+                var best: [T] = []
+                for (cat, arr) in groups where !hidden.contains(cat) {
+                    for x in arr where best.count < 6 || key(x) > key(best[best.count - 1]) {
+                        let i = best.firstIndex { key(x) > key($0) } ?? best.count
+                        best.insert(x, at: i)
+                        if best.count > 6 { best.removeLast() }
+                    }
+                }
+                return best
+            }
+            let m = top(mbc, hidden: hm, key: { $0.added }).map(MediaItem.init)
+            let s = top(sbc, hidden: hs, key: { $0.modified }).map(MediaItem.init)
+            var mixed: [MediaItem] = []
+            for i in 0..<max(m.count, s.count) {
+                if i < m.count { mixed.append(m[i]) }
+                if i < s.count { mixed.append(s[i]) }
+            }
+            return Array(mixed.prefix(9))
+        }.value
+        newest = out; newestReady = true
     }
 
     var body: some View {
@@ -46,6 +73,7 @@ struct HomeView: View {
         // nowości: filmy i seriale dopiero po chwili i tylko, gdy nic nie gra (mniej pamięci przy Live TV)
         .task { try? await Task.sleep(nanoseconds: 8_000_000_000); if PlayerModel.shared.kind == .none { await lib.ensureVOD() } }
         .task(id: lib.channels.count) { await events.refresh() }
+        .task(id: newestKey) { await rebuildNewest() }
     }
 
     // MARK: panele
@@ -153,8 +181,11 @@ struct HomeView: View {
 
     private var newPanel: some View {
         panel("NOWOŚCI · FILMY I SERIALE", more: "Filmy", action: { nav.section = .vod }) {
-            if !lib.vodLoaded {
+            if !lib.vodLoaded || !newestReady {
                 HStack(spacing: 14) { ProgressView(); Text("Wczytuję nowości…").foregroundStyle(DK.soft) }.padding(.top, 20)
+            } else if newest.isEmpty {
+                Text("Brak nowości w Twoich kategoriach – pokazywane są tylko kategorie, które nie są ukryte w edycji list Filmy i Seriale.")
+                    .font(.system(size: 21)).foregroundStyle(DK.soft).padding(.top, 20)
             } else {
                 ScrollView {
                     LazyVGrid(columns: Array(repeating: GridItem(.fixed(156), spacing: 20), count: 3), spacing: 24) {

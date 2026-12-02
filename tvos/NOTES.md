@@ -1,4 +1,3 @@
-Wersja 3.7.4.
+Wersja 3.7.5.
 
-- Naprawa: w 3.7.3 aplikacja zamykała się zaraz po włączeniu kanału. Dopasowanie trybu ekranu do liczby klatek jest wyłączone do czasu wyjaśnienia przyczyny (w dzienniku zostaje tylko zapis liczby klatek kanału i trybu ekranu).
-- Reszta zmian z 3.7.3 zostaje: rzadsze zmiany tempa, cel zapasu z długości bieżących odcinków.
+- Start → „Nowości · filmy i seriale”: tylko tytuły z Twoich kategorii, czyli tych, które nie są ukryte w edycji list Filmy i Seriale (na telewizorze albo w ustawieniach z przeglądarki). Zmiana ukrytych kategorii od razu odświeża nowości.
