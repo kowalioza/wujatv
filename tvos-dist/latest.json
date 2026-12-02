@@ -1,9 +1,11 @@
 {
- "version": "3.6.1",
- "url": "https://github.com/kowalioza/wujatv/releases/download/tv-3.6.1/WujaTV.ipa",
- "sha256": "6a80f3a66c6a5b9bf6d89c6baf48ece3585afefef58cd638ebef648f9ad3d849",
- "size": 20412174,
+ "version": "3.6.2",
+ "url": "https://github.com/kowalioza/wujatv/releases/download/tv-3.6.2/WujaTV.ipa",
+ "sha256": "3dd8d665816d7c430798cb9adb606c3d0b560e0c6186d6810ecfabef49cd4ade",
+ "size": 20421888,
  "notes": [
-  "Ekran Start: lista kanałów i nowości przewijają się wewnątrz swoich paneli (wcześniej wychodziły poza ramki); okładki nowości nieco mniejsze, żeby zaznaczona mieściła się w panelu."
+  "Live TV: koniec komunikatu „konto jest używane na innym urządzeniu” i zrywania transmisji, które powodowała sama aplikacja. Przy zmianie kanału, ponownym łączeniu albo po podglądzie klatki nowe połączenie ze strumieniem czekało krócej, niż dostawca potrzebował na zwolnienie poprzedniego – przez chwilę widział dwa połączenia na koncie z limitem 1. Teraz aplikacja na takim koncie sprawdza u dostawcy liczbę aktywnych połączeń i łączy się dopiero, gdy poprzednie jest zwolnione (zwykle ułamek sekundy, najwyżej 4 s).",
+  "Komunikat o innym urządzeniu pokazuje się tylko wtedy, gdy po zamknięciu połączenia aplikacji konto nadal jest zajęte (trzy sprawdzenia w ciągu ok. 4,5 s).",
+  "Podglądy klatek: jedno połączenie naraz z odstępem 0,8 s, zawczasu tylko sąsiedni kanał wyżej i niżej."
  ]
 }
