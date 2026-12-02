@@ -3,6 +3,8 @@ import SwiftUI
 import UIKit
 import TVVLCKit
 import AVFoundation
+import AVKit
+import CoreMedia
 
 /// Widok obrazu systemowego odtwarzacza Apple.
 final class PlayerLayerView: UIView {
@@ -494,6 +496,7 @@ final class PlayerModel: NSObject, ObservableObject {
         }
         if stats.fps == 0, pictureLogged, let f = item.tracks.map({ $0.currentVideoFrameRate }).max(), f > 1 {
             let r = Int(f.rounded()); stats.fps = [24, 25, 30, 50, 60].min { abs($0 - r) < abs($1 - r) } ?? r
+            matchDisplay(fps: f, size: sz, hevc: HLS.shared.codecName == "HEVC")
         }
         if now.timeIntervalSince(avLogAt) >= 15 {
             avLogAt = now
@@ -506,10 +509,10 @@ final class PlayerModel: NSObject, ObservableObject {
         // Dotychczasowy „zapas wg odtwarzacza” (od końca jego zakresu przewijania) pomijał rezerwę, którą odtwarzacz Apple
         // zawsze trzyma na końcu listy (ok. 3 odcinki): pokazywał 0–3 s, gdy naprawdę było 8–22 s. Przez to odtwarzacz
         // minutami grał zwolnionym tempem i oddalał się od nadawania (zmierzone w raporcie 3.7.1 na Canal+ Sport).
-        let td = Double(HLS.shared.targetDuration)
+        let seg = HLS.shared.recentSegDur
         let real = realNow
-        // cel: zapas trybu (z pamięcią przerw dostawcy) + odcinek w budowie, nie mniej niż rezerwa odtwarzacza (3 odcinki)
-        let goal = max(6, 3 * td, (mode == .stable ? max(target, 14) : target) + td)
+        // cel: zapas trybu (z pamięcią przerw dostawcy) + odcinek w budowie, co najmniej 6 s
+        let goal = max(6, (mode == .stable ? max(target, 14) : target) + seg)
         let m = real ?? c
         let tg = real != nil ? goal : avTarget
         /// ile „zapasu wg odtwarzacza” odpowiada danemu prawdziwemu zapasowi – do przeskoków po osi odtwarzacza
@@ -545,8 +548,12 @@ final class PlayerModel: NSObject, ObservableObject {
             // przyspieszamy tylko, gdy odtwarzacz ma jeszcze miejsce przed końcem swojego zakresu (nie dobijamy do jego rezerwy)
             let room = real == nil || c >= 1.0
             if span >= 5, now.timeIntervalSince(rateAt) > 8 {
+                // Każda zmiana tempa to nierówny rytm klatek (przy 0,97 co ok. 1,3 s jedna klatka zostaje dłużej na ekranie –
+                // widać to jako drobne przycinanie, choć dźwięk gra równo). Dlatego tempo ruszamy tylko, gdy naprawdę trzeba:
+                // zwalniamy dopiero przy groźnie małym zapasie, przyspieszamy przy wyraźnym nadmiarze.
+                let danger = real != nil ? 4.0 : tg - 1.5
                 if rateNow == 1 {
-                    if peak < tg - 1.5 { want = 0.97 } else if mode != .stable && dip > tg + (real != nil ? 3 : 4) && room { want = 1.03 }
+                    if peak < danger { want = 0.97 } else if mode != .stable && dip > tg + 4 && room { want = 1.03 }
                 } else if rateNow < 1 {
                     if peak >= tg { want = 1 }
                 } else if dip <= tg + 1 || !room { want = 1 }
@@ -558,6 +565,41 @@ final class PlayerModel: NSObject, ObservableObject {
             let tol = CMTime(seconds: 1.5, preferredTimescale: 600)
             av.seek(to: CMTime(seconds: edge - playerCushion(for: tg), preferredTimescale: 600), toleranceBefore: tol, toleranceAfter: tol)
         }
+    }
+
+    // MARK: dopasowanie ekranu do liczby klatek
+    /// Telewizor domyślnie pracuje w 60 Hz, a kanały w Polsce mają 25/50 klatek na sekundę: klatki nie dzielą się
+    /// równo na odświeżenia ekranu i ruch (zwłaszcza w sporcie) lekko „szarpie”. Systemowy odtwarzacz Apple z własnym
+    /// interfejsem przełącza tryb ekranu sam; przy własnym widoku obrazu robi to aplikacja (AVDisplayManager).
+    /// Działa, gdy w ustawieniach Apple TV jest włączone „Dopasuj zawartość → Liczba klatek”.
+    private var dispRate: Float = 0
+    private var dispOffLogged = false
+    private func matchDisplay(fps: Float, size: CGSize, hevc: Bool) {
+        guard fps > 1, let win = avView.window ?? videoView.window else { return }
+        let dm = win.avDisplayManager
+        guard dm.isDisplayCriteriaMatchingEnabled else {
+            if !dispOffLogged { dispOffLogged = true; dlog("ekran", String(format: "obraz %.2f kl/s, ekran %d Hz – dopasowanie liczby klatek jest wyłączone w ustawieniach Apple TV", fps, UIScreen.main.maximumFramesPerSecond)) }
+            return
+        }
+        let rate = (fps * 1000).rounded() / 1000
+        if abs(rate - dispRate) < 0.01 { return }
+        var fd: CMFormatDescription?
+        CMVideoFormatDescriptionCreate(allocator: kCFAllocatorDefault, codecType: hevc ? kCMVideoCodecType_HEVC : kCMVideoCodecType_H264,
+                                       width: Int32(max(size.width, 16)), height: Int32(max(size.height, 16)), extensions: nil, formatDescriptionOut: &fd)
+        guard let f = fd else { return }
+        dm.preferredDisplayCriteria = AVDisplayCriteria(refreshRate: rate, formatDescription: f)
+        dispRate = rate
+        dlog("ekran", String(format: "dopasowanie ekranu do obrazu %.3f kl/s (ekran był %d Hz)", rate, UIScreen.main.maximumFramesPerSecond))
+    }
+    /// po wyjściu z odtwarzacza – ekran wraca do trybu systemowego
+    private func resetDisplay() {
+        guard dispRate > 0 else { return }
+        dispRate = 0
+        (avView.window ?? videoView.window)?.avDisplayManager.preferredDisplayCriteria = nil
+    }
+    var displayInfo: String {
+        guard let win = avView.window ?? videoView.window else { return "" }
+        return "ekran \(UIScreen.main.maximumFramesPerSecond) Hz, dopasowanie liczby klatek: " + (win.avDisplayManager.isDisplayCriteriaMatchingEnabled ? (dispRate > 0 ? String(format: "włączone (%.3f kl/s)", dispRate) : "włączone") : "wyłączone w ustawieniach Apple TV")
     }
 
     /// ostatni kanał z bieżącej listy – miejsce na liście, gdy gra źródło zapasowe spoza niej
@@ -857,7 +899,7 @@ final class PlayerModel: NSObject, ObservableObject {
         if avOpened { av.pause(); av.replaceCurrentItem(with: nil) }
         avOpened = false; useAV = false; paused = false
         source?.stop(); source = nil
-        if !keepKind { kind = .none; channel = nil; fullscreen = false; _ = Hub.shared.reset() }
+        if !keepKind { kind = .none; channel = nil; fullscreen = false; _ = Hub.shared.reset(); resetDisplay() }
         Store.shared.saveRuntime()
     }
 
@@ -1133,6 +1175,8 @@ final class PlayerModel: NSObject, ObservableObject {
             r += "Obraz: \(Int(videoSize.width))x\(Int(videoSize.height)), przepływność ok. \(Int(Hub.shared.rate * 8 / 1000)) kb/s\n"
             let gi = HLS.shared.gopInfo
             if !gi.isEmpty { r += "Strumień: \(gi)\n" }
+            let di = displayInfo
+            if !di.isEmpty { r += "Ekran: \(di), obraz \(stats.fps) kl/s\n" }
             r += "Zacięcia w tej sesji: \(stalls.count)\n"
             for x in stalls { r += "  \(x.at): \(x.dur.s1) s – \(x.why)\n" }
         }

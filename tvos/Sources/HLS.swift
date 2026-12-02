@@ -173,6 +173,9 @@ final class HLS {
     func resetFloor() { lock.lock(); floorSeq = nil; lock.unlock() }
     var heldMB: Double { lock.lock(); defer { lock.unlock() }; return Double(bytes) / 1_048_576 }
     var targetDuration: Int { lock.lock(); defer { lock.unlock() }; return targetDur }
+    /// typowa długość odcinka teraz (najdłuższy z ostatnich 8) – w przeciwieństwie do targetDuration nie rośnie na stałe
+    /// po jednym dłuższym odcinku
+    var recentSegDur: Double { lock.lock(); defer { lock.unlock() }; return segs.suffix(8).map { $0.dur }.max() ?? Double(targetDur) }
     /// Czy lista jest już dość długa, żeby punkt startu (odległość od nadawania) się w niej mieścił.
     var startReady: Bool {
         lock.lock(); defer { lock.unlock() }
