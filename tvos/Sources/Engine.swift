@@ -82,7 +82,11 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
     private var busyUntil = Date.distantPast
     /// Źródło jest w trakcie ponownej próby: czeka na zwolnienie połączenia u dostawcy albo dopiero co się połączyło.
     var retryInProgress: Bool { busyLock.lock(); defer { busyLock.unlock() }; return Date() < busyUntil }
-    private func busy(_ s: Double) { busyLock.lock(); busyUntil = Date().addingTimeInterval(s); busyLock.unlock() }
+    /// nigdy nie skraca wcześniej ustawionego czasu (raport 3.11.1: krótszy wpis po połączeniu kasował dłuższy sprzed czekania)
+    private func busy(_ s: Double) { busyLock.lock(); busyUntil = max(busyUntil, Date().addingTimeInterval(s)); busyLock.unlock() }
+    private var respondedAt: Date?
+    /// ile sekund temu serwer przyjął połączenie (HTTP 200) w bieżącej próbie; nil – jeszcze nie odpowiedział
+    var sinceResponse: Double? { busyLock.lock(); defer { busyLock.unlock() }; return respondedAt.map { Date().timeIntervalSince($0) } }
     private var earlyRetries = 0
     var slotCheck: (() async -> Int?)?
     /// ile łącznie czekaliśmy na zwolnienie poprzedniego połączenia u dostawcy (do pomiaru startu kanału)
@@ -166,6 +170,7 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
         r.timeoutInterval = 20
         task = session.dataTask(with: r)
         gotThisAttempt = 0; attemptNew = 0; attemptAt = Date(); reconnecting = false; gotResponse = false
+        busyLock.lock(); respondedAt = nil; busyLock.unlock()
         if attempt > 0 { filter.reconnected(); busy(4) }
         attempt += 1
         task?.resume()
@@ -264,6 +269,7 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
             reconnect("serwer odpowiedział HTTP \(h.statusCode)", delay: 1.0 * Double(fails + 1), countFail: true)
             return
         }
+        busyLock.lock(); respondedAt = Date(); busyLock.unlock()
         if !headersLogged, let h = response as? HTTPURLResponse {
             headersLogged = true
             if h.expectedContentLength > 0 { fileMode = true; let f = onFile; DispatchQueue.main.async { f?() } }

@@ -160,7 +160,7 @@ final class PlayerModel: NSObject, ObservableObject {
         guard alts.contains(where: { !altTried.contains($0.id) }) else { return 8 }
         // czekanie na zwolnienie połączenia (konto z limitem 1) i jedna ponowna próba tego samego źródła (źródło ponawia,
         // gdy serwer nie odpowie w ok. 3 s – raport: pierwsze połączenie wisiało 8 s, drugie dało obraz po 0,7 s) – nie mniej niż 7 s
-        return min(9, max(7, (ttfb[provKey] ?? 3) * 3))
+        return min(12, max(7, (ttfb[provKey] ?? 3) * 3))
     }
     /// kanały (konto:kanał) z rzadkimi klatkami kluczowymi – od razu przez VLC
     private var longGopChannels: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "longGopCh") ?? []) {
@@ -260,7 +260,9 @@ final class PlayerModel: NSObject, ObservableObject {
         src.acct = (srcProfile ?? Store.shared.profile)?.id ?? "-"
         // typowa przerwa w dostawie u tego dostawcy – cisza krótsza od niej to norma, nie powód do ponownego łączenia
         src.typicalGap = (UserDefaults.standard.dictionary(forKey: "provGap") as? [String: Double])?[provKey] ?? 0
-        src.firstWait = min(4.5, max(3, (ttfb[provKey] ?? 1) * 2.5))
+        // Dostawca uruchamiający kanał dopiero na żądanie odpowiada po 3–5 s (raport 3.11.1): ponowienie po 4,5 s przerywało
+        // start tuż przed pierwszymi danymi i zaczynało go od nowa. Cierpliwość zależy od typowego czasu odpowiedzi konta.
+        src.firstWait = min(7, max(3, (ttfb[provKey] ?? 1) * 2))
         if let api = liveApi {
             src.slotCheck = { (try? await api.login()).flatMap { Int("\($0["active_cons"] ?? "")") } }
         }
@@ -1087,6 +1089,8 @@ final class PlayerModel: NSObject, ObservableObject {
         // dajemy mu dokończyć – najwyżej do 15 s. Raport 3.9.0: ponowne połączenie ruszyło 0,7 s przed limitem i kanał
         // niepotrzebnie przeszedł na inne konto.
         if kind == .live, !vlcOpened, !avOpened, !Hub.shared.hasData, !directFallback, !noDataHandled, !placeholder, source?.gateWaiting != true,
+           // serwer przed chwilą przyjął połączenie (HTTP 200) – kanał właśnie się u niego uruchamia, dane przyjdą za moment
+           !((source?.sinceResponse ?? 99) < 6 && now.timeIntervalSince(sessionAt) < 25),
            now.timeIntervalSince(sessionAt) - (source?.gateWaited ?? 0) > noDataLimit,   // czekanie na zwolnienie połączenia to nie „brak danych”
            !(source?.retryInProgress == true && now.timeIntervalSince(sessionAt) < 15) {
             noDataHandled = true

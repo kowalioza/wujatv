@@ -1,5 +1,4 @@
-Wersja 3.11.1 – poprawki po raporcie z 3.11.0.
+Wersja 3.11.2 – poprawki po raporcie z 3.11.1.
 
-- Zmiana kanału czekała do 8 s na „zwolnienie połączenia”: aplikacja uznała konto za wymagające długiego czekania po trafieniu na kanały wyłączone u dostawcy (zachowują się tak samo jak zawieszone połączenie). Teraz konto jest tak oznaczane dopiero, gdy ponowione połączenie faktycznie da obraz; dotychczasowe oznaczenie zostało skasowane.
-- Fałszywy „Brak sygnału”: czas czekania na zwolnienie połączenia nie liczy się już do limitu „kanał nie przysłał danych”.
-- Kanał odrzucany przez dostawcę (np. HTTP 407): po trzeciej odmowie od razu zapasowe źródło albo plansza, zamiast ponawiania przez kilkanaście sekund.
+- Kanały, które dostawca uruchamia dopiero na żądanie (pierwsze dane po 3–5 s): aplikacja ponawiała połączenie po 4,5 s, czyli tuż przed pierwszymi danymi, i start zaczynał się od nowa, a często kończył przejściem na inne konto. Teraz cierpliwość zależy od typowego czasu odpowiedzi konta (do 7 s), a gdy serwer już przyjął połączenie, aplikacja czeka na dane zamiast zmieniać źródło.
+- Czas przeznaczony na ponowioną próbę nie jest już skracany przez późniejszy, krótszy wpis.
