@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 
 // Test odporności parsera strumienia TS (HLS.swift) – kompilowany na maszynie budującej razem z HLS.swift:
 //   swiftc -O tvos/Sources/HLS.swift tvos/Tests/main.swift -o hlsfuzz && ./hlsfuzz
@@ -110,3 +111,31 @@ for r in 0..<rounds {
     feedAll(s, chunks: true)
 }
 print("uszkodzone strumienie: \(rounds) wariantów – bez awarii")
+
+// 3. Bufor wejściowy strumienia (LiveSource.carry): pamięć nie może rosnąć razem z odebraną transmisją.
+// Porównanie starej metody (removeFirst na Data) z nową (zwarta kopia reszty) – 300 MB „transmisji” w porcjach po ~100 KB.
+func footprintMB() -> Double {
+    var info = task_vm_info_data_t()
+    var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+    let kr = withUnsafeMutablePointer(to: &info) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) } }
+    return kr == KERN_SUCCESS ? Double(info.phys_footprint) / 1_048_576 : 0
+}
+let chunk = Data(repeating: 0x47, count: 100_003)
+func soak(_ old: Bool) -> Double {
+    var carry = Data()
+    let m0 = footprintMB()
+    var peak = m0
+    for i in 0..<3000 {
+        carry.append(chunk)
+        let n = carry.count / 188 * 188
+        if old { carry.removeFirst(n) } else { carry = n < carry.count ? Data(carry.dropFirst(n)) : Data() }
+        if i % 100 == 0 { peak = max(peak, footprintMB()) }
+    }
+    peak = max(peak, footprintMB())
+    precondition(carry.count < 188)
+    return peak - m0
+}
+let grewNew = soak(false)
+let grewOld = soak(true)
+print(String(format: "bufor wejściowy, 300 MB transmisji: nowa metoda +%.0f MB, stara metoda (removeFirst) +%.0f MB", grewNew, grewOld))
+guard grewNew < 30 else { print("BŁĄD: bufor wejściowy rośnie razem z transmisją"); exit(1) }
