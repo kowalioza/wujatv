@@ -10,18 +10,18 @@
    "iconURL": "https://raw.githubusercontent.com/kowalioza/wujatv/main/tvos-dist/icon.png",
    "versions": [
     {
-     "version": "3.11.0",
+     "version": "3.11.1",
      "date": "2026-12-02",
-     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.11.0/WujaTV.ipa",
-     "size": 20656502,
-     "localizedDescription": "Włączanie kanału: zamiast pustego czarnego ekranu widać logo kanału i kółko, aż pojawi się obraz. Pasek kanału od razu pokazuje audycję zapamiętaną przy liście (także przy ▲▼), a „Brak informacji o programie” dopiero wtedy, gdy programu naprawdę nie ma.\nBrak sygnału: gdy kanał nie odpowiada i nie ma zapasowego źródła, zostaje plansza „Brak sygnału”, a aplikacja sama ponawia połączenie (co 20 s, potem co minutę) – wcześniej po 8 s komunikatu zostawał czarny ekran.\nLista Live TV na koncie z limitem 1 połączenia: klatka podglądu pobiera się dopiero po dłuższym postoju na kanale i bez sąsiednich kanałów, żeby nie zajmować połączenia tuż przed włączeniem kanału.\nRaport: pomiar etapów startu każdego kanału (czekanie na zwolnienie połączenia, pierwsze dane, wybór odtwarzacza, pierwszy obraz).\nZapis danych przy szybkim przełączaniu kanałów: raz na serię zmian zamiast przy każdym kanale.",
+     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.11.1/WujaTV.ipa",
+     "size": 20658612,
+     "localizedDescription": "Zmiana kanału czekała do 8 s na „zwolnienie połączenia”: aplikacja uznała konto za wymagające długiego czekania po trafieniu na kanały wyłączone u dostawcy (zachowują się tak samo jak zawieszone połączenie). Teraz konto jest tak oznaczane dopiero, gdy ponowione połączenie faktycznie da obraz; dotychczasowe oznaczenie zostało skasowane.\nFałszywy „Brak sygnału”: czas czekania na zwolnienie połączenia nie liczy się już do limitu „kanał nie przysłał danych”.\nKanał odrzucany przez dostawcę (np. HTTP 407): po trzeciej odmowie od razu zapasowe źródło albo plansza, zamiast ponawiania przez kilkanaście sekund.",
      "minOSVersion": "17.0"
     }
    ],
-   "version": "3.11.0",
+   "version": "3.11.1",
    "versionDate": "2026-12-02",
-   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.11.0/WujaTV.ipa",
-   "size": 20656502
+   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.11.1/WujaTV.ipa",
+   "size": 20658612
   }
  ]
 }
