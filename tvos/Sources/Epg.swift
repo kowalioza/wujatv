@@ -39,6 +39,24 @@ actor ExtEpg {
         return []
     }
 
+    /// Program wielu kanałów naraz, wyłącznie z pamięci (niczego nie pobiera) – do szukania źródeł meczów w Centrum wydarzeń.
+    /// Zwraca: numer kanału na liście → audycje nachodzące na podany przedział.
+    func batch(_ chans: [(String, String?)], from: Date, to: Date) -> [Int: [EpgItem]] {
+        var out: [Int: [EpgItem]] = [:]
+        let loaded = packs.filter { !$0.value.guide.isEmpty }.keys.sorted()
+        guard !loaded.isEmpty else { return out }
+        for (i, c) in chans.enumerated() {
+            let cc = epgCountry(name: c.0, epgId: c.1).flatMap { ExtEpg.sources[$0] != nil ? $0 : nil }
+            var order = [cc ?? "pl"]
+            if cc != nil && cc != "pl" { order.append("pl") }
+            if cc == nil { order.append(contentsOf: loaded.filter { $0 != "pl" }) }
+            for k in order {
+                if let items = packs[k]?.guide.find(name: c.0, epgId: c.1)?.filter({ $0.start < to && $0.end > from }), !items.isEmpty { out[i] = items; break }
+            }
+        }
+        return out
+    }
+
     /// Polski program (nazwa kanału sprowadzona przez altKey → audycje) – dla Centrum wydarzeń.
     func all() async -> [String: [EpgItem]] {
         if !ready("pl") { await ensure("pl") }

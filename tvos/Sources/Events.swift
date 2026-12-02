@@ -14,6 +14,8 @@ struct LiveEvent: Identifiable, Hashable {
     var detail = ""
     /// kanały z innych kont: klucz kanału (EventsModel.ckey) → id konta
     var owners: [String: String] = [:]
+    /// kanały ligi dopisane bez potwierdzenia w programie TV (mogą nadawać inny mecz)
+    var unsure: Set<String> = []
 }
 
 struct EventReminder: Codable, Hashable { var id: String; var title: String; var start: Double; var chId: Int; var chName: String; var pid: String? = nil }
@@ -105,7 +107,23 @@ final class EventsModel: ObservableObject {
         guard let pid = e.owners[EventsModel.ckey(c)], pid != Store.shared.currentId else { return nil }
         return Store.shared.profiles.first { $0.id == pid }?.name
     }
-    func label(_ e: LiveEvent, _ c: Channel) -> String { account(e, c).map { "\(c.name) · konto „\($0)”" } ?? c.name }
+    func label(_ e: LiveEvent, _ c: Channel) -> String {
+        (account(e, c).map { "\(c.name) · konto „\($0)”" } ?? c.name) + (e.unsure.contains(EventsModel.ckey(c)) ? " · kanał ligi (niepotwierdzony)" : "")
+    }
+    /// nowa kolejność źródeł wydarzenia (po porównaniu) – zapamiętana także na kolejne odświeżenia listy
+    private var customOrder: [String: [String]] = [:]
+    func reorder(_ id: String, _ channels: [Channel]) {
+        customOrder[id] = channels.map { EventsModel.ckey($0) }
+        if let i = events.firstIndex(where: { $0.id == id }) { events[i].channels = applyOrder(id, events[i].channels) }
+    }
+    private func applyOrder(_ id: String, _ chans: [Channel]) -> [Channel] {
+        guard let o = customOrder[id] else { return chans }
+        let pos = Dictionary(o.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { a, _ in a })
+        return chans.enumerated().sorted { a, b in
+            let pa = pos[EventsModel.ckey(a.element)] ?? (1000 + a.offset), pb = pos[EventsModel.ckey(b.element)] ?? (1000 + b.offset)
+            return pa < pb
+        }.map { $0.element }
+    }
 
     func play(_ e: LiveEvent, _ ch: Channel? = nil) {
         guard let c = ch ?? e.channels.first else { return }
@@ -256,11 +274,13 @@ final class EventsModel: ObservableObject {
                     var both: [Channel] = [], one: [Channel] = []
                     var cand = Set<Int>()
                     for k in f.homeKeys + f.awayKeys { for i in index[anchor(k)] ?? [] { cand.insert(i) } }
+                    // słowo ligi porównujemy bez odstępów: „La Liga” w nazwie kanału = „laliga”
+                    let lk = f.leagueKey.replacingOccurrences(of: " ", with: "")
                     for i in cand.sorted() {
                         let (c, n, cat) = names[i]
                         let h = f.homeKeys.contains { n.contains($0) }, a = f.awayKeys.contains { n.contains($0) }
                         if h && a { both.append(c) }
-                        else if (h || a), !f.leagueKey.isEmpty, cat.contains(f.leagueKey) || n.contains(f.leagueKey) { one.append(c) }
+                        else if (h || a), !lk.isEmpty, cat.replacingOccurrences(of: " ", with: "").contains(lk) || n.replacingOccurrences(of: " ", with: "").contains(lk) { one.append(c) }
                     }
                     let l = both + one.prefix(10)
                     if !l.isEmpty { out[f.id] = Array(l.prefix(24)) }
@@ -306,6 +326,12 @@ final class EventsModel: ObservableObject {
             }
             dlog("wydarzenia", "terminarze lig: meczów \(live.count), połączone z polską transmisją \(joined), z kanałem nazwanym drużynami \(byName), ze stacją z terminarza \(byNet)")
         }
+        // źródła znalezione wcześniej po programie TV zostają na liście do czasu ponownego sprawdzenia
+        for (k, ex) in extraSrc {
+            guard var e = merged[k] else { continue }
+            for x in ex where !e.channels.contains(x.ch) { e.channels.append(x.ch); if !x.sure { e.unsure.insert(EventsModel.ckey(x.ch)) } }
+            merged[k] = e
+        }
         // oznaczenie kanałów z innych kont (odtwarzane przez tamto konto)
         for (k, var e) in merged {
             var o: [String: String] = [:]
@@ -313,6 +339,7 @@ final class EventsModel: ObservableObject {
             e.owners = o; merged[k] = e
         }
         let viaOther = merged.values.filter { !$0.owners.isEmpty }.count
+        for (k, var e) in merged where customOrder[k] != nil { e.channels = applyOrder(k, e.channels); merged[k] = e }
         events = order.compactMap { merged[$0] }.sorted { a, b in
             if a.start != b.start { return a.start < b.start }
             if a.channels.isEmpty != b.channels.isEmpty { return !a.channels.isEmpty }
@@ -324,6 +351,134 @@ final class EventsModel: ObservableObject {
         dlog("wydarzenia", "rozkład transmisji: pozycji \(rows.count), pominięte magazyny/powtórki \(skipped), wydarzeń \(events.count), z dopasowanym kanałem \(matched) (ze źródłami z innych kont: \(viaOther), kont dodatkowych: \(pools.count)), czas \(Date().timeIntervalSince(t0).s1) s")
         let miss = Set(events.filter { $0.channels.isEmpty }.flatMap { $0.stations })
         if !miss.isEmpty { dlog("wydarzenia", "stacje bez odpowiednika na liście kanałów: \(miss.sorted().joined(separator: ", "))") }
+        // drugi krok, już po pokazaniu listy: kanały nazwane ligą („La Liga TV”) dla meczów trwających i zaczynających się za chwilę
+        let allCh = lib.channels.filter(visible) + foreignAll
+        let fx = fixtures, own = ownerAll, cn = catName
+        Task { await self.addLeagueSources(fx, all: allCh, owners: own, cats: cn) }
+    }
+
+    /// Drugi krok szukania źródeł – po programie TV, dla meczów trwających i zaczynających się w ciągu 20 minut.
+    /// Po samej nazwie kanału znajdujemy tylko kanały nazwane drużynami. Tutaj sprawdzamy, co faktycznie nadają:
+    ///  • kanały sportowe (wszystkich kont), których audycja w czasie meczu wymienia obie drużyny – źródło potwierdzone,
+    ///  • kanały nazwane ligą („La Liga TV”, „Bundesliga 1”): wystarczy jedna z drużyn w tytule audycji,
+    ///  • kanał ligi bez programu TV, gdy w tej lidze trwa akurat tylko ten jeden mecz – dopisany jako niepotwierdzony.
+    private var srcEpg: [String: (at: Date, items: [EpgItem])] = [:]
+    private var srcPassRunning = false
+    /// źródła dopisane w tym kroku (mecz → kanały; false = niepotwierdzony) – pamiętane, żeby nie znikały przy odświeżeniu listy
+    private var extraSrc: [String: [(ch: Channel, sure: Bool)]] = [:]
+    private static let sportName = #"sport|dazn|bein|eleven|espn|movistar|liga|premier|canal ?\+|viaplay|tnt|setanta|arena|supersport|polsat|tsn|sky|eurosport|rmc|nba|nfl|nhl|futbol|football|calcio|soccer|match|ziggo|nova|digi|max|prime|paramount|peacock|optus|stan|sportv|tyc|win ?sports|fox|cbs|nbc|usa network"#
+    /// słowo ligi szukane w nazwie kanału zapisanej bez odstępów („premier” łapałoby też „Premier Sports”)
+    nonisolated static func leagueNeedle(_ key: String) -> String {
+        let k = key.replacingOccurrences(of: " ", with: "")
+        return ["premier": "premierleague", "champions": "championsleague", "europa": "europaleague"][k] ?? k
+    }
+    private func addLeagueSources(_ fixtures: [SportFixtures.Fixture], all: [Channel], owners: [String: String], cats: [String: String]) async {
+        let now = Date()
+        let act = fixtures.filter { $0.start.timeIntervalSince(now) < 1200 && $0.end > now && $0.state != "post" }
+        guard !act.isEmpty, !srcPassRunning else { return }
+        srcPassRunning = true
+        defer { srcPassRunning = false }
+        let needles = Set(act.filter { !$0.leagueKey.isEmpty }.map { EventsModel.leagueNeedle($0.leagueKey) })
+        let foreign = Set(owners.keys)
+        let pattern = EventsModel.sportName
+        // kandydaci: (kanał, słowo ligi z nazwy albo "")
+        let cands: [(Channel, String)] = await Task.detached(priority: .utility) {
+            let re = try? NSRegularExpression(pattern: pattern, options: [])
+            var out: [(Channel, String, Int)] = []
+            for c in all {
+                let n = SportFixtures.norm(c.name)
+                // kanały pojedynczych meczów („… vs …”, „… @ …”) mają drużyny w nazwie – te znajduje pierwszy krok
+                if n.contains(" vs ") || n.contains(" v ") || n.contains("@") { continue }
+                let compact = n.replacingOccurrences(of: " ", with: "")
+                let lk = needles.first { compact.contains($0) } ?? ""
+                if lk.isEmpty {
+                    let cat = foreign.contains(EventsModel.ckey(c)) ? "" : SportFixtures.norm(cats[c.catId] ?? "")
+                    let s = n + " " + cat
+                    guard re?.firstMatch(in: s, range: NSRange(location: 0, length: (s as NSString).length)) != nil else { continue }
+                }
+                out.append((c, lk, (lk.isEmpty ? 0 : 100) + EventRules.quality(c.name)))
+            }
+            // kanały lig na początek, potem według jakości z nazwy
+            return out.sorted { $0.2 > $1.2 }.prefix(6000).map { ($0.0, $0.1) }
+        }.value
+        guard !cands.isEmpty else { return }
+        let from = (act.map { $0.start }.min() ?? now).addingTimeInterval(600), to = act.map { $0.end }.max() ?? now
+        // 1) program TV z pamięci (zewnętrzne zbiory już wczytane) – bez żadnych zapytań
+        var epg: [Int: [EpgItem]] = [:]
+        if Store.shared.settings.extEpg {
+            epg = await ExtEpg.shared.batch(cands.map { ($0.0.name, $0.0.epgId) }, from: from, to: to)
+        }
+        let fromMemory = epg.count
+        // 2) program od dostawcy – kanały lig i kanały z identyfikatorem programu, najwyżej 64 zapytania na przebieg (pamiętane 30 min)
+        let profiles = Store.shared.profiles
+        var need: [(Int, String, Channel, Profile)] = []
+        for (i, c) in cands.enumerated() where epg[i] == nil {
+            let ck = EventsModel.ckey(c.0)
+            if let e = srcEpg[ck], now.timeIntervalSince(e.at) < 1800 { if !e.items.isEmpty { epg[i] = e.items }; continue }
+            guard need.count < 64, !(c.0.epgId ?? "").trimmingCharacters(in: .whitespaces).isEmpty || !c.1.isEmpty else { continue }
+            guard let p = owners[ck].flatMap({ pid in profiles.first { $0.id == pid } }) ?? Store.shared.profile else { continue }
+            need.append((i, ck, c.0, p))
+        }
+        if !need.isEmpty {
+            let jobs = need
+            let got: [(Int, String, [EpgItem])] = await withTaskGroup(of: (Int, String, [EpgItem]).self) { tg in
+                var out: [(Int, String, [EpgItem])] = []
+                var idx = 0, running = 0
+                while idx < jobs.count || running > 0 {
+                    while running < 4, idx < jobs.count {
+                        let j = jobs[idx]; idx += 1; running += 1
+                        tg.addTask { (j.0, j.1, await Xtream(p: j.3).shortEpg(j.2.id, limit: 4)) }
+                    }
+                    guard let r = await tg.next() else { break }
+                    running -= 1
+                    out.append(r)
+                }
+                return out
+            }
+            let stamp = Date()
+            for (i, ck, items) in got { srcEpg[ck] = (stamp, items); if !items.isEmpty { epg[i] = items } }
+            if srcEpg.count > 1500 { srcEpg = srcEpg.filter { stamp.timeIntervalSince($0.value.at) < 1800 } }
+        }
+        var added = 0, unsureN = 0
+        let actIds = Set(act.map { $0.id })
+        extraSrc = extraSrc.filter { actIds.contains($0.key) }
+        for f in act {
+            guard let i = events.firstIndex(where: { $0.id == f.id }) else { continue }
+            let lk = f.leagueKey.isEmpty ? "" : EventsModel.leagueNeedle(f.leagueKey)
+            let home = SportFixtures.loose(f.homeKeys), away = SportFixtures.loose(f.awayKeys)
+            let alone = act.filter { $0.leagueKey == f.leagueKey && $0.start < f.end && $0.end > f.start }.count == 1
+            var e = events[i]
+            // liczymy od nowa: bez źródeł dopisanych poprzednio w tym kroku
+            let prev = Set((extraSrc[f.id] ?? []).map { EventsModel.ckey($0.ch) })
+            if !prev.isEmpty { e.channels.removeAll { prev.contains(EventsModel.ckey($0)) }; e.unsure = [] }
+            var extra: [(ch: Channel, sure: Bool)] = []
+            var sureN = 0, maybeN = 0
+            for (ci, c) in cands.enumerated() where !e.channels.contains(c.0) {
+                let league = !lk.isEmpty && c.1 == lk
+                let items = (epg[ci] ?? []).filter { $0.start < f.end && $0.end > f.start.addingTimeInterval(600) }
+                // obie drużyny w tytule jednej audycji; na kanale ligi wystarczy jedna
+                let hit = items.contains { it in
+                    let t = SportFixtures.norm(it.title)
+                    let h = home.contains { t.contains($0) }, a = away.contains { t.contains($0) }
+                    return (h && a) || (league && (h || a))
+                }
+                if hit { if sureN < 14 { extra.append((c.0, true)); sureN += 1 } }
+                else if league && items.isEmpty && alone && maybeN < 6 { extra.append((c.0, false)); maybeN += 1 }
+            }
+            // potwierdzone przed niepotwierdzonymi
+            extra = extra.filter { $0.sure } + extra.filter { !$0.sure }
+            extraSrc[f.id] = extra.isEmpty ? nil : extra
+            if extra.isEmpty && prev.isEmpty { continue }
+            for (c, sure) in extra {
+                let ck = EventsModel.ckey(c)
+                e.channels.append(c); added += 1
+                if !sure { e.unsure.insert(ck); unsureN += 1 }
+                if let pid = owners[ck] { e.owners[ck] = pid }
+            }
+            e.channels = applyOrder(e.id, e.channels)
+            events[i] = e
+        }
+        dlog("wydarzenia", "źródła z programu TV: mecze trwające/za chwilę \(act.count), sprawdzonych kanałów \(cands.count) (program z pamięci: \(fromMemory), zapytań do dostawców: \(need.count)), dopisanych źródeł \(added) (potwierdzone: \(added - unsureN), kanały lig bez programu: \(unsureN))")
     }
     private var schedAt = Date.distantPast
     private var schedFor = ""
@@ -486,12 +641,7 @@ struct EventsView: View {
         }
         .task(id: "\(lib.channels.count)|\(lib.foreignCount)") { await m.refresh() }
         // wybór kanału, z którego oglądać wydarzenie (pierwszy na liście = najlepsze dopasowanie)
-        .confirmationDialog(pick?.title ?? "", isPresented: Binding(get: { pick != nil }, set: { if !$0 { pick = nil } }), titleVisibility: .visible) {
-            if let e = pick {
-                ForEach(Array(e.channels.prefix(14).enumerated()), id: \.offset) { _, ch in Button(m.label(e, ch)) { m.play(e, ch) } }
-                Button("Anuluj", role: .cancel) {}
-            }
-        }
+        .fullScreenCover(item: $pick) { e in EventSourcesView(event: e) { pick = nil } }
     }
 
     /// Trwające: OK = wybór kanału (gdy jest ich kilka). Nadchodzące: OK = przypomnienie. Przytrzymanie OK = wybór źródła.

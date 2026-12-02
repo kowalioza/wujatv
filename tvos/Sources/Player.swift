@@ -224,6 +224,7 @@ final class PlayerModel: NSObject, ObservableObject {
         }
         zapWork?.cancel(); zapWork = nil; zapPreview = nil
         LiveThumbs.shared.cancel()   // podgląd klatki nie może zajmować połączenia z dostawcą
+        MainActor.assumeIsolated { SourceProbe.shared.cancel() }   // porównywanie źródeł też
         srcProfile = alt?.profile; srcCh = alt?.profile != nil ? alt?.ch : nil
         stopAll(keepKind: true)
         LocalServer.shared.ensureAlive()   // odtwarzacz pobiera obraz z lokalnego serwera – najpierw pewność, że odpowiada

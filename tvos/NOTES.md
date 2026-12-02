@@ -1,5 +1,5 @@
-Wersja 3.9.1.
+Wersja 3.10.0.
 
-- Koniec wyczernień ekranu przy zmianie kanału: przełączanie trybu ekranu jest domyślnie wyłączone. W 3.9.0 aplikacja prosiła system o tryb osobno dla 25 i 50 klatek, więc ekran gasł przy zwykłej zmianie kanału. Opcja jest teraz w Ustawieniach („Przełączaj ekran 50/60 Hz dla kanałów z USA”) i po włączeniu zmienia tryb tylko między kanałem europejskim a amerykańskim.
-- Start kanału: gdy źródło właśnie ponawia połączenie, aplikacja daje mu dokończyć (do 15 s), zamiast przechodzić na inne konto ułamek sekundy przed obrazem.
-- Konta, na których połączenie przed zwolnieniem poprzedniego zawisa: aplikacja się tego uczy i czeka na faktyczne zwolnienie (do 8 s) – wcześniej kolejne próby nakładały się na siebie i obraz stał kilkanaście sekund.
+- Wydarzenia – więcej źródeł meczu: aplikacja sprawdza teraz w programie TV, co faktycznie nadają kanały sportowe wszystkich kont. Kanał trafia do źródeł meczu, gdy jego audycja wymienia obie drużyny; kanałom nazwanym ligą („La Liga TV”) wystarcza jedna. Kanał ligi bez programu TV jest dopisywany jako „niepotwierdzony”, gdy w tej lidze trwa akurat tylko ten jeden mecz. Poprawione też rozpoznawanie nazwy ligi pisanej z odstępem („La Liga” = „LaLiga”).
+- Wydarzenia – nowa lista źródeł zamiast okienka wyboru, z przyciskiem „Porównaj jakość i opóźnienie źródeł”. Aplikacja włącza każde źródło na kilka sekund, mierzy rozdzielczość, liczbę klatek i przepływność, a w meczach piłkarskich odczytuje z obrazu zegar meczu i wylicza, o ile sekund każde źródło jest za najszybszym. Lista układa się od najlepszego źródła (opóźnienie + jakość) i ta kolejność zostaje przy meczu.
+- Porównanie działa, gdy nic nie gra (zajmuje połączenie z dostawcą), i przerywa się samo po wybraniu źródła.

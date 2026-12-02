@@ -226,7 +226,9 @@ final class LiveThumbs: NSObject, ObservableObject, URLSessionDataDelegate, VLCM
         return t % 5 == 2
     }
 
-    private static func decode(hevc: Bool, nals: [[UInt8]]) -> CGImage? {
+    /// `maxWidth` > 0: obraz w oryginalnych proporcjach, najwyżej tej szerokości (do odczytu zegara meczu), a w `original`
+    /// rozdzielczość źródła. Domyślnie – miniatura 480×270.
+    static func decode(hevc: Bool, nals: [[UInt8]], maxWidth: CGFloat = 0, original: UnsafeMutablePointer<CGSize>? = nil) -> CGImage? {
         func first(_ t: UInt8) -> [UInt8]? { nals.first { n in n.first.map { hevc ? ($0 >> 1) & 0x3F == t : $0 & 0x1F == t } ?? false } }
         let sets: [[UInt8]]
         if hevc { guard let v = first(32), let s = first(33), let p = first(34) else { return nil }; sets = [v, s, p] }
@@ -268,6 +270,12 @@ final class LiveThumbs: NSObject, ObservableObject, URLSessionDataDelegate, VLCM
         guard ds == noErr, let pb = picture else { return nil }
         let w = CGFloat(CVPixelBufferGetWidth(pb)), h = CGFloat(CVPixelBufferGetHeight(pb))
         guard w > 16, h > 16 else { return nil }
+        original?.pointee = CGSize(width: w, height: h)
+        if maxWidth > 0 {
+            let k = min(1, maxWidth / w)
+            let big = CIImage(cvPixelBuffer: pb).transformed(by: CGAffineTransform(scaleX: k, y: k))
+            return ci.createCGImage(big, from: CGRect(x: 0, y: 0, width: (w * k).rounded(.down), height: (h * k).rounded(.down)))
+        }
         let img = CIImage(cvPixelBuffer: pb).transformed(by: CGAffineTransform(scaleX: 480 / w, y: 270 / h))
         return ci.createCGImage(img, from: CGRect(x: 0, y: 0, width: 480, height: 270))
     }

@@ -1,8 +1,10 @@
 import Foundation
 import Darwin
+import CoreGraphics
+import CoreText
 
 // Testy silnika na żywo – kompilowane na maszynie budującej razem z HLS.swift i TSFilter.swift:
-//   swiftc -O tvos/Sources/HLS.swift tvos/Sources/TSFilter.swift tvos/Sources/Hub.swift tvos/Sources/Names.swift tvos/Sources/EpgFiles.swift tvos/Tests/main.swift -o hlsfuzz && ./hlsfuzz
+//   swiftc -O tvos/Sources/HLS.swift tvos/Sources/TSFilter.swift tvos/Sources/Hub.swift tvos/Sources/Names.swift tvos/Sources/EpgFiles.swift tvos/Sources/ProbeCore.swift tvos/Tests/main.swift -o hlsfuzz && ./hlsfuzz
 // Najpierw poprawny strumień (H.264 + AAC), potem tysiące uszkodzonych wariantów. Każdy błąd zakresu / pustej wartości
 // kończy program błędem – CI wtedy przerywa budowanie, zanim wersja trafi na Apple TV.
 
@@ -420,5 +422,71 @@ do {
     guard g.find(name: "TVP 1", epgId: nil)?.count == 2 else { fail("program TV: audycja sprzed roku nie została odfiltrowana") }
     guard g.find(name: "Wypełniacz", epgId: nil) == nil else { fail("program TV: audycje spoza okna 30 h nie zostały odfiltrowane") }
     print(String(format: "program TV z .xml.gz: %.1f MB po rozpakowaniu (%.0f KB .gz), dopasowanie po nazwie, nazwie luźnej i identyfikatorze – OK", Double(original.count) / 1_048_576, Double(gzSize) / 1024))
+}
+// 9. Porównanie źródeł: rozbiór strumienia, „świeżość” źródła, odczyt zegara meczu
+do {
+    // a) klatki kluczowe i czasy obrazu
+    let d = ProbeDemux()
+    let st = randStream(frames: 0..<(25 * 12), seed: 77)
+    var i = 0
+    while i < st.count { let e = min(st.count, i + 1 + rng.int(30_000)); d.feed(Data(st[i..<e])); i = e }
+    // ostatnia klatka kluczowa (11. sekunda) zamyka się dopiero z początkiem następnej klatki – jest w strumieniu, więc ją mamy
+    guard d.keys.count == 6, d.frames == 300, let last = d.keys.last, abs(ptsSeconds(last.pts, d.firstPts) - 11.0) < 0.01,
+          abs(ptsSeconds(d.lastPts, d.firstPts) - 299.0 / 25) < 0.01 else {
+        fail("porównanie źródeł: klatek kluczowych \(d.keys.count), klatek \(d.frames), ostatnia kluczowa \(d.keys.last.map { ptsSeconds($0.pts, d.firstPts) } ?? -1) s")
+    }
+    guard last.nals.contains(where: { $0.first == 0x67 }), last.nals.contains(where: { $0.first == 0x65 }) else { fail("porównanie źródeł: klatka kluczowa bez SPS/IDR") }
+    // b) świeżość: serwer wysyła na start 20 s starego obrazu jedną porcją, potem nadaje na bieżąco porcjami co 2 s z opóźnieniem 7 s
+    var est = EdgeEstimator()
+    let t0 = 1_800_000_000.0
+    func p90(_ sec: Double) -> Int64 { Int64(sec * 90000) }
+    // obraz o czasie P powstał o godzinie t0 + P; źródło oddaje go najwcześniej 7 s później
+    est.add(wall: t0 + 107, pts: p90(80)); est.add(wall: t0 + 107.2, pts: p90(100))
+    var w = t0 + 107.2
+    var settledAt = -1.0
+    while w < t0 + 125 {
+        w += 0.1
+        let newest = floor((w - t0 - 7) / 2) * 2     // porcje co 2 s
+        est.add(wall: w, pts: p90(max(100, newest)))
+        if settledAt < 0, est.settled(at: w) { settledAt = w - (t0 + 107) }
+    }
+    guard abs(est.best - (t0 + 7)) < 0.15, settledAt > 2.9, settledAt < 6.5 else { fail("porównanie źródeł: świeżość \(est.best - t0) s (oczekiwano 7), ustalona po \(settledAt) s") }
+    // c) zegar meczu z rozpoznanych napisów
+    typealias T = ClockReader.Text
+    func eq(_ a: Int?, _ b: Int?, _ what: String) { if a != b { fail("zegar meczu (\(what)): \(String(describing: a)) zamiast \(String(describing: b))") } }
+    let second = ClockReader.expectedRange(sinceStart: Double(84 * 60))      // 84 min od rozpoczęcia = ok. 67. minuta gry
+    eq(ClockReader.parse([T(string: "BAR 1 - 0 ATM 67:12", x: 0.2, y: 0.92), T(string: "20:45", x: 0.5, y: 0.1)], expected: second), 67 * 60 + 12, "pasek wyniku")
+    eq(ClockReader.parse([T(string: "67:12", x: 0.12, y: 0.93), T(string: "70:00", x: 0.5, y: 0.2)], expected: second), 67 * 60 + 12, "zegar u góry przed napisem na dole")
+    eq(ClockReader.parse([T(string: "20:45", x: 0.5, y: 0.9)], expected: second), nil, "godzina zamiast zegara")
+    eq(ClockReader.parse([T(string: "Wynik 2.1 po 02.12.2026", x: 0.5, y: 0.9)], expected: nil), nil, "data")
+    eq(ClockReader.parse([T(string: "12:34:56", x: 0.5, y: 0.9)], expected: nil), nil, "godzina z sekundami")
+    eq(ClockReader.parse([T(string: "5:07", x: 0.1, y: 0.9)], expected: ClockReader.expectedRange(sinceStart: 320)), 307, "początek meczu")
+    // odniesienie: kanał ligi z innym meczem (zegar o kwadrans dalej) nie może zostać „najszybszym źródłem”
+    guard lagReference([1000, 1004, 1031, 100]) == 1000, lagReference([]) == nil, lagReference([7]) == 7, lagReference([50, 900, 905]) == 900 else { fail("odniesienie opóźnień") }
+    guard qualityPenalty(height: 1080, fps: 50) < qualityPenalty(height: 1080, fps: 25), qualityPenalty(height: 1080, fps: 25) < qualityPenalty(height: 720, fps: 50), qualityPenalty(height: 2160, fps: 50) == 0 else { fail("ocena jakości źródeł") }
+    print(String(format: "porównanie źródeł: klatki kluczowe, świeżość źródła (7,0 s, ustalona po %.1f s), zegar z napisów – OK", settledAt))
+    // d) pełny odczyt z obrazu (Vision): narysowany pasek wyniku
+    let W = 1280, H = 720
+    if let ctx = CGContext(data: nil, width: W, height: H, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
+        ctx.setFillColor(CGColor(red: 0.12, green: 0.38, blue: 0.16, alpha: 1)); ctx.fill(CGRect(x: 0, y: 0, width: W, height: H))
+        ctx.setFillColor(CGColor(red: 0.04, green: 0.05, blue: 0.10, alpha: 1)); ctx.fill(CGRect(x: 60, y: 640, width: 430, height: 52))
+        func draw(_ t: String, _ x: CGFloat, _ y: CGFloat, _ size: CGFloat) {
+            let font = CTFontCreateWithName("Helvetica-Bold" as CFString, size, nil)
+            let a = NSAttributedString(string: t, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font,
+                                                               NSAttributedString.Key(kCTForegroundColorAttributeName as String): CGColor(red: 1, green: 1, blue: 1, alpha: 1)])
+            ctx.textPosition = CGPoint(x: x, y: y)
+            CTLineDraw(CTLineCreateWithAttributedString(a), ctx)
+        }
+        draw("BAR  1 - 0  ATM    67:12", 76, 655, 30)
+        draw("Transmisja od 20:45", 420, 80, 34)
+        if let img = ctx.makeImage() {
+            let r = ClockReader.read(img, expected: second)
+            if r.seen.isEmpty { print("  odczyt zegara z obrazu: rozpoznawanie napisów niedostępne na maszynie budującej – pominięto") }
+            else {
+                guard r.secs == 67 * 60 + 12 else { fail("odczyt zegara z obrazu: \(String(describing: r.secs)), rozpoznane napisy: \(r.seen)") }
+                print("  odczyt zegara z obrazu (Vision): 67:12 – OK, rozpoznane napisy: \(r.seen)")
+            }
+        }
+    }
 }
 print("WSZYSTKIE TESTY ZALICZONE")
