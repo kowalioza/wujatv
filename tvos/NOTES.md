@@ -1,6 +1,5 @@
-Wersja 3.7.1.
+Wersja 3.7.2.
 
-- Reakcja na zmianę sieci: po powrocie łącza albo zmianie Wi-Fi/kabel kanał łączy się z dostawcą od razu, jeśli dane stoją (wcześniej czekał, aż cisza serwera dojdzie do 14 s). Gdy dane płyną – nic się nie dzieje.
-- Lżejszy bufor kanału: bez przesuwania całej tablicy przy każdej porcji danych i z szybkim wyszukiwaniem miejsca odczytu (mniej pracy procesora, szczególnie przy 4K/HEVC przez VLC).
-- W dzienniku i raporcie: co ile sekund kanał nadaje klatki kluczowe i jak długie są odcinki – dane do skrócenia odległości od nadawania na kanałach z rzadkimi klatkami kluczowymi.
-- Test przy każdym budowaniu obejmuje teraz także bufor kanału (130 MB danych, zgodność każdego odczytu).
+- Odtwarzacz Apple trzyma się teraz według PRAWDZIWEGO zapasu (pomiar z 3.7.1). Dotychczasowy „zapas wg odtwarzacza” nie obejmował rezerwy, którą odtwarzacz zawsze zostawia na końcu listy – pokazywał 0–3 s, gdy naprawdę było 8–22 s, więc odtwarzacz minutami grał zwolnionym tempem i oddalał się od nadawania. Teraz w trybie „Minimalne” opóźnienie ok. 7–10 s zamiast 11–22 s, a zmiany tempa są dużo rzadsze.
+- Na pasku kanału „opóźnienie” pokazuje prawdziwy zapas.
+- Szybkie ponowne łączenie uwzględnia typową przerwę w dostawie całego konta (dostawca nadający porcjami co 2 s nie powoduje już niepotrzebnego rozłączania na świeżo włączonym kanale).

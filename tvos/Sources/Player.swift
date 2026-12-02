@@ -226,6 +226,8 @@ final class PlayerModel: NSObject, ObservableObject {
         if let p = srcProfile, let c = srcCh { title = "\(ch.name) · konto „\(p.name)”"; dlog("odtwarzacz", "źródło z konta „\(p.name)”: „\(c.name)”") }
         let src = LiveSource(url: url, name: (srcCh ?? ch).name, gen: gen)
         src.acct = (srcProfile ?? Store.shared.profile)?.id ?? "-"
+        // typowa przerwa w dostawie u tego dostawcy – cisza krótsza od niej to norma, nie powód do ponownego łączenia
+        src.typicalGap = (UserDefaults.standard.dictionary(forKey: "provGap") as? [String: Double])?[provKey] ?? 0
         if let api = liveApi {
             src.slotCheck = { (try? await api.login()).flatMap { Int("\($0["active_cons"] ?? "")") } }
         }
@@ -463,8 +465,10 @@ final class PlayerModel: NSObject, ObservableObject {
             if edge.isFinite && t.isFinite { c = max(0, edge - t) }
         }
         cushionNow = c
-        if abs(c - stats.cushion) >= 0.5 { stats.cushion = c }
         realNow = avDirect ? nil : item.currentDate().flatMap { HLS.shared.realCushion(playDate: $0, gen: gen) }
+        // na pasku: prawdziwy zapas, gdy znany (zapas „wg odtwarzacza” nie obejmuje końcówki listy, którą odtwarzacz trzyma w rezerwie)
+        let shown = realNow ?? c
+        if abs(shown - stats.cushion) >= 0.5 { stats.cushion = shown }
         if tcs == .playing {
             avPlayed = true; avWait = nil
             if let s = stallStart { endStall(now.timeIntervalSince(s)) }
@@ -498,49 +502,61 @@ final class PlayerModel: NSObject, ObservableObject {
         }
         guard tcs == .playing, !paused, stallStart == nil, !avDirect, !placeholder, el > 1.5, edge.isFinite, edge > 0 else { return }
         if noSeek { return }   // strumień bez IDR: każdy przeskok i zmiana tempa kończyły się czarnym ekranem albo zniekształconym obrazem
+        // Regulacja według PRAWDZIWEGO zapasu (ile obrazu odebraliśmy za miejscem, które widać na ekranie).
+        // Dotychczasowy „zapas wg odtwarzacza” (od końca jego zakresu przewijania) pomijał rezerwę, którą odtwarzacz Apple
+        // zawsze trzyma na końcu listy (ok. 3 odcinki): pokazywał 0–3 s, gdy naprawdę było 8–22 s. Przez to odtwarzacz
+        // minutami grał zwolnionym tempem i oddalał się od nadawania (zmierzone w raporcie 3.7.1 na Canal+ Sport).
+        let td = Double(HLS.shared.targetDuration)
+        let real = realNow
+        // cel: zapas trybu (z pamięcią przerw dostawcy) + odcinek w budowie, nie mniej niż rezerwa odtwarzacza (3 odcinki)
+        let goal = max(6, 3 * td, (mode == .stable ? max(target, 14) : target) + td)
+        let m = real ?? c
+        let tg = real != nil ? goal : avTarget
+        /// ile „zapasu wg odtwarzacza” odpowiada danemu prawdziwemu zapasowi – do przeskoków po osi odtwarzacza
+        func playerCushion(for want: Double) -> Double { real.map { max(0.5, want - ($0 - c)) } ?? want }
         // po starcie: jeśli odtwarzacz zaczął za daleko od nadawania (serwer przysłał duży zapas) – jeden przeskok na docelowy zapas
         if !avSeeked {
             avSeeked = true
-            if c > avTarget + 4 {
-                dlog("apple", "start \(c.s1) s za nadawaniem – przeskok na zapas \(avTarget.s1) s")
+            if m > tg + 4 {
+                dlog("apple", "start \(m.s1) s za odebranym obrazem – przeskok na zapas \(tg.s1) s")
                 // z tolerancją w obie strony: odtwarzacz trafia w początek odcinka (klatkę kluczową) i od razu ma obraz
                 let tol = CMTime(seconds: 1.5, preferredTimescale: 600)
-                av.seek(to: CMTime(seconds: edge - avTarget, preferredTimescale: 600), toleranceBefore: tol, toleranceAfter: tol)
+                av.seek(to: CMTime(seconds: edge - playerCushion(for: tg), preferredTimescale: 600), toleranceBefore: tol, toleranceAfter: tol)
                 return
             }
         }
-        // zapas: dobieranie (wolniej) i nadrabianie (szybciej); krawędź listy przesuwa się skokami po 2–3 s, stąd szerokie progi
-        let tg = avTarget
         var want = rateNow
         // Obraz z przeplotem: zmiana tempa psuje rozplatanie (widać „grzebień”, ruch szarpie) – nadmiar zapasu zdejmujemy
         // jednym przeskokiem do początku odcinka, a tempo zostaje 1,0.
         let il = HLS.shared.isInterlaced == true
         if il {
             want = 1
-            if mode != .stable, c > tg + 7, now.timeIntervalSince(avJumpAt) > 20 {
+            if mode != .stable, m > tg + 7, now.timeIntervalSince(avJumpAt) > 20 {
                 avJumpAt = now
-                dlog("apple", "zapas \(c.s1) s (docelowy \(tg.s1) s) – przeskok bliżej nadawania")
+                dlog("apple", "zapas \(m.s1) s (docelowy \(tg.s1) s) – przeskok bliżej nadawania")
                 let tol = CMTime(seconds: 1.5, preferredTimescale: 600)
-                av.seek(to: CMTime(seconds: edge - tg, preferredTimescale: 600), toleranceBefore: tol, toleranceAfter: tol)
+                av.seek(to: CMTime(seconds: edge - playerCushion(for: tg), preferredTimescale: 600), toleranceBefore: tol, toleranceAfter: tol)
                 return
             }
         } else {
-            cHist.append((now, c)); cHist.removeAll { now.timeIntervalSince($0.0) > 6 }
+            cHist.append((now, m)); cHist.removeAll { now.timeIntervalSince($0.0) > 6 }
             let span = cHist.first.map { now.timeIntervalSince($0.0) } ?? 0
-            let peak = cHist.map { $0.1 }.max() ?? c, dip = cHist.map { $0.1 }.min() ?? c
+            let peak = cHist.map { $0.1 }.max() ?? m, dip = cHist.map { $0.1 }.min() ?? m
+            // przyspieszamy tylko, gdy odtwarzacz ma jeszcze miejsce przed końcem swojego zakresu (nie dobijamy do jego rezerwy)
+            let room = real == nil || c >= 1.0
             if span >= 5, now.timeIntervalSince(rateAt) > 8 {
                 if rateNow == 1 {
-                    if peak < tg - 1.5 { want = 0.97 } else if mode != .stable && dip > tg + 4 { want = 1.03 }
+                    if peak < tg - 1.5 { want = 0.97 } else if mode != .stable && dip > tg + (real != nil ? 3 : 4) && room { want = 1.03 }
                 } else if rateNow < 1 {
                     if peak >= tg { want = 1 }
-                } else if dip <= tg + 1 { want = 1 }
+                } else if dip <= tg + 1 || !room { want = 1 }
             }
         }
-        if want != rateNow { rateNow = want; rateAt = now; av.rate = want; dlog("apple", "tempo \(want) (zapas \(c.s1) s, docelowy \(tg.s1) s)") }
-        if c > tg + 20 {
-            dlog("apple", "zapas \(c.s1) s – przeskok bliżej nadawania")
+        if want != rateNow { rateNow = want; rateAt = now; av.rate = want; dlog("apple", "tempo \(want) (zapas \(m.s1) s\(real != nil ? " rzeczywisty" : ""), docelowy \(tg.s1) s)") }
+        if m > tg + 20 {
+            dlog("apple", "zapas \(m.s1) s – przeskok bliżej nadawania")
             let tol = CMTime(seconds: 1.5, preferredTimescale: 600)
-            av.seek(to: CMTime(seconds: edge - tg, preferredTimescale: 600), toleranceBefore: tol, toleranceAfter: tol)
+            av.seek(to: CMTime(seconds: edge - playerCushion(for: tg), preferredTimescale: 600), toleranceBefore: tol, toleranceAfter: tol)
         }
     }
 

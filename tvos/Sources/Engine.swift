@@ -71,6 +71,8 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
     var onEvent: ((String) -> Void)?
     /// konto, z którego pochodzi strumień, i sprawdzenie liczby aktywnych połączeń u dostawcy (active_cons)
     var acct = "-"
+    /// typowa przerwa w dostawie u tego dostawcy (s), z historii konta
+    var typicalGap = 0.0
     var slotCheck: (() async -> Int?)?
 
     init(url: URL, name: String, gen: Int) {
@@ -174,7 +176,9 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
         // szybkie ponowne połączenie: serwer zamilkł w trakcie poprawnego odbioru
         // próg zależny od tego, jak ten serwer zwykle nadaje: przy porcjach co 2–3 s cisza 2,5 s to norma, nie awaria
         let usual = gaps.filter { now.timeIntervalSince($0.at) < 180 }.map { $0.len }.max() ?? 0
-        let quickAfter = min(6, max(2.5, usual + 1.2))
+        // także typowa przerwa całego konta: na kanale świeżo włączonym historia z 3 min jest pusta, a dostawca nadający
+        // porcjami co 2 s dawał wtedy próg 2,5 s – ponowne łączenie bez potrzeby (na koncie z limitem 1 kosztuje ok. 4 s czekania)
+        let quickAfter = min(6, max(2.5, max(usual, typicalGap) + 1.2))
         if sil >= quickAfter, probeAt == nil, let g = goodAt, now.timeIntervalSince(g) > 20, now.timeIntervalSince(lastQuick) > 20, QuickStats.shared.allowed(qkey), QuickStats.shared.allowed(hostKey) {
             lastQuick = now; probeAt = now; probeNew = 0
             probeNeed = max(200_000, Int(Hub.shared.rate))   // ok. 1 s obrazu
