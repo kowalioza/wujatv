@@ -273,12 +273,16 @@ final class PlayerModel: NSObject, ObservableObject {
     /// zostawiamy mu własną, bezpieczną odległość (3 odcinki) zamiast przechodzić na VLC.
     private var avSafe: Set<Int> = []
     private var avSafeNow: Bool { avSafe.contains(channel?.id ?? -1) }
+    /// Zapas, który odtwarzacz Apple ma mieć PRZED sobą (od miejsca na ekranie do końca swojego zakresu odtwarzania).
+    /// Raporty 3.7.2–3.7.4: gdy ten zapas wynosił 0 (odtwarzacz przy samej krawędzi), każda dłuższa cisza dostawcy
+    /// kończyła się zacięciem, choć w liście czekało jeszcze 8 s obrazu – odtwarzacz nie wchodzi w rezerwę na końcu listy.
+    private var avCushion: Double { mode == .stable ? max(target, 14) : max(target, 2.5) }
+    /// Odległość startu od końca listy: rezerwa odtwarzacza (3 odcinki) + zapas przed nim. Wcześniej start był liczony
+    /// bez tej rezerwy, więc odtwarzacz zaczynał przy samej krawędzi i zapas budował potem minutami w zwolnionym tempie.
     private var avTarget: Double {
-        // odtwarzacz Apple odrzuca start bliżej nadawania niż długość odcinka („too close to live”) – zostawiamy odcinek + 1,5 s
         let td = Double(HLS.shared.targetDuration)
-        // dwa odcinki + 1 s: przy jednym odcinku zapas co kilka sekund spadał do zera (krawędź listy przesuwa się skokami)
-        let base = max(mode == .stable ? max(target, 14) : max(target, 3), td * 2 + 1)
-        return avSafeNow ? max(base, td * 3) : base
+        let base = td * 3 + avCushion
+        return avSafeNow ? max(base, td * 4) : base
     }
 
     private func openAV() {
@@ -494,7 +498,7 @@ final class PlayerModel: NSObject, ObservableObject {
                 }
             }
         }
-        if stats.fps == 0, pictureLogged, let f = item.tracks.map({ $0.currentVideoFrameRate }).max(), f > 1 {
+        if stats.fps == 0, pictureLogged, el > 4, let f = item.tracks.map({ $0.currentVideoFrameRate }).max(), f >= 20, f <= 61 {
             let r = Int(f.rounded()); stats.fps = [24, 25, 30, 50, 60].min { abs($0 - r) < abs($1 - r) } ?? r
             // dopasowanie trybu ekranu wyłączone w 3.7.4: w 3.7.3 aplikacja zamykała się zaraz po starcie kanału
             dlog("ekran", String(format: "obraz %.2f kl/s, ekran %d Hz", f, UIScreen.main.maximumFramesPerSecond))
@@ -506,26 +510,20 @@ final class PlayerModel: NSObject, ObservableObject {
         }
         guard tcs == .playing, !paused, stallStart == nil, !avDirect, !placeholder, el > 1.5, edge.isFinite, edge > 0 else { return }
         if noSeek { return }   // strumień bez IDR: każdy przeskok i zmiana tempa kończyły się czarnym ekranem albo zniekształconym obrazem
-        // Regulacja według PRAWDZIWEGO zapasu (ile obrazu odebraliśmy za miejscem, które widać na ekranie).
-        // Dotychczasowy „zapas wg odtwarzacza” (od końca jego zakresu przewijania) pomijał rezerwę, którą odtwarzacz Apple
-        // zawsze trzyma na końcu listy (ok. 3 odcinki): pokazywał 0–3 s, gdy naprawdę było 8–22 s. Przez to odtwarzacz
-        // minutami grał zwolnionym tempem i oddalał się od nadawania (zmierzone w raporcie 3.7.1 na Canal+ Sport).
-        let seg = HLS.shared.recentSegDur
-        let real = realNow
-        // cel: zapas trybu (z pamięcią przerw dostawcy) + odcinek w budowie, co najmniej 6 s
-        let goal = max(6, (mode == .stable ? max(target, 14) : target) + seg)
-        let m = real ?? c
-        let tg = real != nil ? goal : avTarget
-        /// ile „zapasu wg odtwarzacza” odpowiada danemu prawdziwemu zapasowi – do przeskoków po osi odtwarzacza
-        func playerCushion(for want: Double) -> Double { real.map { max(0.5, want - ($0 - c)) } ?? want }
-        // po starcie: jeśli odtwarzacz zaczął za daleko od nadawania (serwer przysłał duży zapas) – jeden przeskok na docelowy zapas
-        if !avSeeked {
+        // Regulacja według zapasu PRZED odtwarzaczem (c – od miejsca na ekranie do końca jego zakresu). To on chroni przed
+        // zacięciem: rezerwy na końcu listy odtwarzacz nie używa. „Rzeczywisty” zapas (z dat odcinków) to opóźnienie
+        // względem odebranego obrazu – pokazywany na pasku i w dzienniku.
+        // Tempo zmieniamy tylko w ostateczności: każda zmiana to nierówny rytm klatek (drobne przycinanie obrazu).
+        // Na co dzień zapas utrzymuje się sam – po przerwie dostawca nadrabia porcją danych.
+        let tg = avCushion
+        // tuż po starcie: odtwarzacz wystartował za blisko krawędzi (dostawca przysłał mało zapasu) albo za daleko –
+        // jeden przeskok na docelowe miejsce (raz, w pierwszych sekundach), zamiast minut zmienionego tempa
+        if !avSeeked && el > 2.5 {
             avSeeked = true
-            if m > tg + 4 {
-                dlog("apple", "start \(m.s1) s za odebranym obrazem – przeskok na zapas \(tg.s1) s")
-                // z tolerancją w obie strony: odtwarzacz trafia w początek odcinka (klatkę kluczową) i od razu ma obraz
-                let tol = CMTime(seconds: 1.5, preferredTimescale: 600)
-                av.seek(to: CMTime(seconds: edge - playerCushion(for: tg), preferredTimescale: 600), toleranceBefore: tol, toleranceAfter: tol)
+            if c < tg - 1.5 || c > tg + 4 {
+                dlog("apple", "start: zapas przed odtwarzaczem \(c.s1) s – ustawiam \(tg.s1) s")
+                let tol = CMTime(seconds: 0.5, preferredTimescale: 600)
+                av.seek(to: CMTime(seconds: edge - tg, preferredTimescale: 600), toleranceBefore: tol, toleranceAfter: tol)
                 return
             }
         }
@@ -535,36 +533,31 @@ final class PlayerModel: NSObject, ObservableObject {
         let il = HLS.shared.isInterlaced == true
         if il {
             want = 1
-            if mode != .stable, m > tg + 7, now.timeIntervalSince(avJumpAt) > 20 {
+            if mode != .stable, c > tg + 7, now.timeIntervalSince(avJumpAt) > 20 {
                 avJumpAt = now
-                dlog("apple", "zapas \(m.s1) s (docelowy \(tg.s1) s) – przeskok bliżej nadawania")
+                dlog("apple", "zapas \(c.s1) s (docelowy \(tg.s1) s) – przeskok bliżej nadawania")
                 let tol = CMTime(seconds: 1.5, preferredTimescale: 600)
-                av.seek(to: CMTime(seconds: edge - playerCushion(for: tg), preferredTimescale: 600), toleranceBefore: tol, toleranceAfter: tol)
+                av.seek(to: CMTime(seconds: edge - tg, preferredTimescale: 600), toleranceBefore: tol, toleranceAfter: tol)
                 return
             }
         } else {
-            cHist.append((now, m)); cHist.removeAll { now.timeIntervalSince($0.0) > 6 }
+            cHist.append((now, c)); cHist.removeAll { now.timeIntervalSince($0.0) > 6 }
             let span = cHist.first.map { now.timeIntervalSince($0.0) } ?? 0
-            let peak = cHist.map { $0.1 }.max() ?? m, dip = cHist.map { $0.1 }.min() ?? m
-            // przyspieszamy tylko, gdy odtwarzacz ma jeszcze miejsce przed końcem swojego zakresu (nie dobijamy do jego rezerwy)
-            let room = real == nil || c >= 1.0
+            let peak = cHist.map { $0.1 }.max() ?? c, dip = cHist.map { $0.1 }.min() ?? c
             if span >= 5, now.timeIntervalSince(rateAt) > 8 {
-                // Każda zmiana tempa to nierówny rytm klatek (przy 0,97 co ok. 1,3 s jedna klatka zostaje dłużej na ekranie –
-                // widać to jako drobne przycinanie, choć dźwięk gra równo). Dlatego tempo ruszamy tylko, gdy naprawdę trzeba:
-                // zwalniamy dopiero przy groźnie małym zapasie, przyspieszamy przy wyraźnym nadmiarze.
-                let danger = real != nil ? 4.0 : tg - 1.5
                 if rateNow == 1 {
-                    if peak < danger { want = 0.97 } else if mode != .stable && dip > tg + 4 && room { want = 1.03 }
+                    // zwalniamy tylko, gdy odtwarzacz dobił do krawędzi (groźba zacięcia); przyspieszamy przy wyraźnym nadmiarze
+                    if peak < 1.0 { want = 0.97 } else if mode != .stable && dip > tg + 4 { want = 1.03 }
                 } else if rateNow < 1 {
                     if peak >= tg { want = 1 }
-                } else if dip <= tg + 1 || !room { want = 1 }
+                } else if dip <= tg + 1 { want = 1 }
             }
         }
-        if want != rateNow { rateNow = want; rateAt = now; av.rate = want; dlog("apple", "tempo \(want) (zapas \(m.s1) s\(real != nil ? " rzeczywisty" : ""), docelowy \(tg.s1) s)") }
-        if m > tg + 20 {
-            dlog("apple", "zapas \(m.s1) s – przeskok bliżej nadawania")
+        if want != rateNow { rateNow = want; rateAt = now; av.rate = want; dlog("apple", "tempo \(want) (zapas \(c.s1) s, rzeczywisty \(realNow.map { $0.s1 } ?? "?") s, docelowy \(tg.s1) s)") }
+        if c > tg + 20 {
+            dlog("apple", "zapas \(c.s1) s – przeskok bliżej nadawania")
             let tol = CMTime(seconds: 1.5, preferredTimescale: 600)
-            av.seek(to: CMTime(seconds: edge - playerCushion(for: tg), preferredTimescale: 600), toleranceBefore: tol, toleranceAfter: tol)
+            av.seek(to: CMTime(seconds: edge - tg, preferredTimescale: 600), toleranceBefore: tol, toleranceAfter: tol)
         }
     }
 

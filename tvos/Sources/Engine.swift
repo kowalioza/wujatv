@@ -178,7 +178,11 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
         let usual = gaps.filter { now.timeIntervalSince($0.at) < 180 }.map { $0.len }.max() ?? 0
         // także typowa przerwa całego konta: na kanale świeżo włączonym historia z 3 min jest pusta, a dostawca nadający
         // porcjami co 2 s dawał wtedy próg 2,5 s – ponowne łączenie bez potrzeby (na koncie z limitem 1 kosztuje ok. 4 s czekania)
-        let quickAfter = min(6, max(2.5, max(usual, typicalGap) + 1.2))
+        var quickAfter = min(6, max(2.5, max(usual, typicalGap) + 1.2))
+        // Konto z limitem 1 połączenia: ponowne połączenie kosztuje tu ok. 4–5 s (dostawca długo zgłasza nasze stare
+        // połączenie jako zajęte – raport 3.7.4: cisza 2,6 s + 4,3 s czekania = zacięcie 2 s, a serwer zwykle sam wznawia
+        // nadawanie po ok. 2 s). Łączymy się więc od nowa dopiero przy wyraźnej awarii.
+        if ConnGate.shared.limit(acct) <= 1 { quickAfter = max(quickAfter, 5) }
         if sil >= quickAfter, probeAt == nil, let g = goodAt, now.timeIntervalSince(g) > 20, now.timeIntervalSince(lastQuick) > 20, QuickStats.shared.allowed(qkey), QuickStats.shared.allowed(hostKey) {
             lastQuick = now; probeAt = now; probeNew = 0
             probeNeed = max(200_000, Int(Hub.shared.rate))   // ok. 1 s obrazu
