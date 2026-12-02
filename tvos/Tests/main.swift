@@ -306,8 +306,8 @@ do {
     var checks = 0
     while sent < 130 << 20 {
         let n = 1 + rng.int(200_000)
-        var d = Data(count: n)
-        d.withUnsafeMutableBytes { b in for i in 0..<n { b[i] = byte(sent + Int64(i)) } }
+        let s0 = sent
+        let d = Data((0..<n).map { byte(s0 + Int64($0)) })
         hub.append(d, gen: g); sent += Int64(n)
         guard hub.end == sent, hub.end - hub.start <= (48 << 20) + 200_000 else { fail("Hub: zakres \(hub.start)–\(hub.end), wysłano \(sent)") }
         if rng.int(3) == 0 {
