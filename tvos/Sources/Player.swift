@@ -297,7 +297,7 @@ final class PlayerModel: NSObject, ObservableObject {
         item.audioTimePitchAlgorithm = .timeDomain
         av.replaceCurrentItem(with: item)
         av.play()
-        avOpened = true; avPlayed = false; avWait = nil; avStatus = ""; rateNow = 1; avSeeked = false; avDirect = false; cHist = []; rateAt = Date()
+        avOpened = true; avPlayed = false; avWait = nil; avStatus = ""; rateNow = 1; avErrSeen = 0; avSeeked = false; avDirect = false; cHist = []; rateAt = Date()
         openedAt = Date(); pictureLogged = false; avLogAt = Date()
         avView.isHidden = false; videoView.isHidden = true; engineName = "Apple"
     }
@@ -338,7 +338,7 @@ final class PlayerModel: NSObject, ObservableObject {
         let asset = AVURLAsset(url: u, options: ["AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": playerUserAgent]])
         let item = AVPlayerItem(asset: asset)
         av.replaceCurrentItem(with: item); av.play()
-        useAV = true; avOpened = true; avPlayed = false; avWait = nil; avStatus = ""; rateNow = 1; avSeeked = true; cHist = []; rateAt = Date()
+        useAV = true; avOpened = true; avPlayed = false; avWait = nil; avStatus = ""; rateNow = 1; avErrSeen = 0; avSeeked = true; cHist = []; rateAt = Date()
         openedAt = Date(); pictureLogged = false; avLogAt = Date()
         avView.isHidden = false; videoView.isHidden = true; engineName = "Apple (HLS dostawcy)"
     }
@@ -413,6 +413,7 @@ final class PlayerModel: NSObject, ObservableObject {
         }
     }
     private var avLogAt = Date()
+    private var avErrSeen = 0
 
     private func dropAV() {
         if avOpened { av.pause(); av.replaceCurrentItem(with: nil) }
@@ -503,6 +504,13 @@ final class PlayerModel: NSObject, ObservableObject {
             // dopasowanie trybu ekranu wyłączone w 3.7.4: w 3.7.3 aplikacja zamykała się zaraz po starcie kanału
             dlog("ekran", String(format: "obraz %.2f kl/s, ekran %d Hz", f, UIScreen.main.maximumFramesPerSecond))
         }
+        // komunikaty odtwarzacza Apple o problemach z listą/odcinkami (np. lista bez zmian, za długi odcinek) – do dziennika
+        if let evs = item.errorLog()?.events, evs.count > avErrSeen {
+            for e in evs[avErrSeen...].prefix(3) {
+                dlog("apple", "komunikat odtwarzacza: \(e.errorStatusCode) \(e.errorDomain) \(e.errorComment ?? "")")
+            }
+            avErrSeen = evs.count
+        }
         if now.timeIntervalSince(avLogAt) >= 15 {
             avLogAt = now
             let ev = item.accessLog()?.events.last
@@ -545,12 +553,12 @@ final class PlayerModel: NSObject, ObservableObject {
             let span = cHist.first.map { now.timeIntervalSince($0.0) } ?? 0
             let peak = cHist.map { $0.1 }.max() ?? c, dip = cHist.map { $0.1 }.min() ?? c
             if span >= 5, now.timeIntervalSince(rateAt) > 8 {
+                // Bez zwalniania: w raporcie 3.7.6 odtwarzacz grał przy krawędzi (zapas 0–2 s) bez ani jednego zacięcia
+                // mimo przerw dostawcy do 3 s, a zwolnione tempo (0,97) przez 2–3 minuty dawało nierówny rytm klatek.
+                // Przyspieszamy tylko przy wyraźnym nadmiarze, żeby nie oddalać się od nadawania.
                 if rateNow == 1 {
-                    // zwalniamy tylko, gdy odtwarzacz dobił do krawędzi (groźba zacięcia); przyspieszamy przy wyraźnym nadmiarze
-                    if peak < 1.0 { want = 0.97 } else if mode != .stable && dip > tg + 4 { want = 1.03 }
-                } else if rateNow < 1 {
-                    if peak >= tg { want = 1 }
-                } else if dip <= tg + 1 { want = 1 }
+                    if mode != .stable && dip > tg + 4 { want = 1.03 }
+                } else if dip <= tg + 1 || rateNow < 1 { want = 1 }
             }
         }
         if want != rateNow { rateNow = want; rateAt = now; av.rate = want; dlog("apple", "tempo \(want) (zapas \(c.s1) s, rzeczywisty \(realNow.map { $0.s1 } ?? "?") s, docelowy \(tg.s1) s)") }

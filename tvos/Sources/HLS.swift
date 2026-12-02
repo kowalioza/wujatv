@@ -22,6 +22,12 @@ final class HLS {
     private var base = Date()
     /// odstępy między klatkami kluczowymi (s) – od nich zależy długość odcinków, a więc i minimalna odległość od nadawania
     private var lastKeyTs: Int64 = -1
+    /// klatka obrazu, której początek nie zdradzał klatki kluczowej – sprawdzamy jeszcze jej kolejne pakiety
+    private var lateScan = 0
+    private var latePesAt = 0
+    private var latePesTs: Int64 = -1
+    /// przed startem pierwszego odcinka: pakiety bieżącej klatki (na wypadek, gdyby okazała się kluczowa dopiero w dalszym pakiecie)
+    private var preStart = Data()
     private var gops: [Double] = []
     var gopInfo: String {
         lock.lock(); defer { lock.unlock() }
@@ -137,7 +143,7 @@ final class HLS {
 
     func reset(gen g: Int) {
         lock.lock(); defer { lock.unlock() }
-        interlaced = nil; spsLogged = false; floorSeq = nil; audioPid = -1; lastVideoTs = -1; audioChecked = 0; audioOffCount = 0; audioBrokenFlag = false; probe = []; probeLeft = 0; idrCount = 0; softKeyCount = 0; kindLogged = false; startMode = .normal; segs.removeAll(); bytes = 0; heldDur = 0; gen = g; nextSeq = 0; discRemoved = 0; targetDur = 2; base = Date(); mediaPos = 0; lastKeyTs = -1; gops = []
+        interlaced = nil; spsLogged = false; floorSeq = nil; audioPid = -1; lastVideoTs = -1; audioChecked = 0; audioOffCount = 0; audioBrokenFlag = false; probe = []; probeLeft = 0; idrCount = 0; softKeyCount = 0; kindLogged = false; startMode = .normal; segs.removeAll(); bytes = 0; heldDur = 0; gen = g; nextSeq = 0; discRemoved = 0; targetDur = 2; base = Date(); mediaPos = 0; lastKeyTs = -1; gops = []; lateScan = 0; latePesAt = 0; latePesTs = -1; preStart = Data()
         cur.removeAll(); pat = nil; pmt = nil; pmtPid = -1; videoPid = -1; videoType = 0; pmtSeen = false
         started = false; segStart = -1; firstAt = nil; pendingDisc = false; info = ""; avOK = nil
     }
@@ -226,11 +232,14 @@ final class HLS {
 
     private func close(_ dur: Double) {
         guard cur.count > 188 * 3 else { return }
+        lateScan = 0   // po zamknięciu odcinka zapamiętane miejsce w budowanym odcinku jest już nieaktualne
         let d = max(0.2, min(dur, 15))
         segs.append(Seg(seq: nextSeq, data: cur, dur: d, disc: pendingDisc, pos: mediaPos))
         mediaPos += d
         nextSeq += 1; bytes += cur.count; pendingDisc = false; lastCloseAt = Date()
-        targetDur = max(targetDur, Int(d.rounded(.up)))
+        // EXT-X-TARGETDURATION: długość odcinka zaokrąglona do najbliższej całości (tak każe specyfikacja HLS).
+        // Wcześniej w górę: odcinek 2,04 s podnosił ją na stałe do 3, a odtwarzacz Apple trzyma rezerwę 3 × ta wartość.
+        targetDur = max(targetDur, Int(d.rounded()))
         // ostatnie ~50 s (więcej niż największy zapas odtwarzacza Apple) i najwyżej 64 MB – wcześniej do 90 MB przy 4K
         heldDur += d
         while (bytes > 64 << 20 || segs.count > 60 || heldDur > 50), segs.count > 4 {
@@ -341,6 +350,12 @@ final class HLS {
                         }
                     }
                     if ts >= 0 { lastVideoTs = ts }
+                    // Część kanałów ma przed klatką kluczową długie nagłówki (SEI itp.) – znacznik IDR/SPS wypada dopiero
+                    // w drugim albo trzecim pakiecie. Wtedy odcinek nie był cięty i miał 4 s zamiast 2 s, a to podnosiło
+                    // na stałe rezerwę odtwarzacza Apple (3 × najdłuższy odcinek). Sprawdzamy więc jeszcze 3 kolejne pakiety.
+                    lateScan = (!key && (videoType == 0x1B || videoType == 0x24)) ? 3 : 0
+                    latePesAt = cur.count; latePesTs = ts
+                    preStart = (started || lateScan == 0) ? Data() : Data(p)
                     if key && ts >= 0 {
                         if lastKeyTs >= 0 {
                             var d = ts - lastKeyTs
@@ -391,6 +406,53 @@ final class HLS {
                     if audioOffCount >= 25, !audioBrokenFlag {
                         audioBrokenFlag = true
                         dlog("dźwięk", String(format: "dostawca nadaje ten kanał z rozjechanym dźwiękiem: czas dźwięku różni się od obrazu o %.0f s – dźwięku nie da się odtworzyć", sec))
+                    }
+                }
+                if pid == videoPid && !pusi && hasPayload && lateScan > 0 {
+                    lateScan -= 1
+                    var found = false
+                    var k = off
+                    while k + 4 < 188 && !found {
+                        if p[k] == 0 && p[k + 1] == 0 && p[k + 2] == 1 {
+                            let b = p[k + 3]
+                            if videoType == 0x1B { let t = b & 0x1F; found = t == 5 || t == 7; if t == 5 { idrCount += 1 } }
+                            else { let t = (b >> 1) & 0x3F; found = (16...21).contains(t) || (32...34).contains(t) }
+                            k += 3
+                        } else { k += 1 }
+                    }
+                    if found && !started {
+                        // pierwszy odcinek zaczyna się od tej klatki (wcześniej start czekał do 3 s na „widoczną” klatkę kluczową)
+                        lateScan = 0
+                        if latePesTs >= 0, !preStart.isEmpty, let pa = pat, let pm = pmt {
+                            started = true
+                            cur = Data(); cur.append(pa); cur.append(pm); cur.append(preStart)
+                            segStart = latePesTs; segWall = Date(); lastKeyTs = latePesTs
+                        }
+                        preStart = Data()
+                    } else if !found && !started {
+                        preStart.append(contentsOf: p)
+                    } else if found {
+                        lateScan = 0
+                        if latePesTs >= 0 && segStart >= 0 && latePesAt > 188 * 3 && latePesAt <= cur.count {
+                            var diff = latePesTs - segStart
+                            if diff < -(Int64(1) << 32) { diff += Int64(1) << 33 }
+                            let dur = Double(diff) / 90000
+                            if dur >= 1.0 && dur <= 30 {
+                                // cięcie dokładnie przed początkiem tej klatki
+                                let rest = cur.subdata(in: latePesAt..<cur.count)
+                                cur = Data(cur.prefix(latePesAt))
+                                close(dur)
+                                cur.append(rest)
+                                segStart = latePesTs
+                            }
+                        }
+                        if lastKeyTs >= 0 && latePesTs >= 0 {
+                            var d = latePesTs - lastKeyTs
+                            if d < -(Int64(1) << 32) { d += Int64(1) << 33 }
+                            let g = Double(d) / 90000
+                            if g > 0.2 && g < 30 { gops.append(g); if gops.count > 12 { gops.removeFirst() } }
+                        }
+                        if latePesTs >= 0 { lastKeyTs = latePesTs }
                     }
                 }
                 if pid == videoPid && !pusi && hasPayload && probeLeft > 0 {

@@ -1,6 +1,6 @@
-Wersja 3.7.6.
+Wersja 3.7.7.
 
-- Odtwarzacz Apple znów trzyma zapas przed sobą: w 3.7.2–3.7.5 stał przy samej krawędzi swojego zakresu (zapas 0 s), więc każda dłuższa cisza dostawcy kończyła się przycięciem – mimo że w liście czekało 8 s obrazu (odtwarzacz nie wchodzi w rezerwę na końcu listy).
-- Start kanału od razu we właściwym miejscu: odległość startu liczy rezerwę odtwarzacza (3 odcinki) + zapas. Jeśli mimo to start wypadnie za blisko albo za daleko – jeden przeskok w pierwszych sekundach zamiast minut zmienionego tempa.
-- Tempo zmieniane tylko w ostateczności (każda zmiana to nierówny rytm klatek).
-- Konta z limitem 1 połączenia: ponowne łączenie dopiero po 5 s ciszy serwera (wcześniej po ok. 2,5 s, a samo ponowne połączenie trwało tu 4–5 s i powodowało przycięcie, choć serwer sam wznawiał nadawanie).
+- Krótsze odcinki dla odtwarzacza Apple: klatki kluczowe rozpoznawane także wtedy, gdy ich znacznik wypada dopiero w drugim–trzecim pakiecie (długie nagłówki). Wcześniej powstawały wtedy odcinki 4 s, a odtwarzacz Apple trzyma rezerwę 3 × najdłuższy odcinek – na Canal+ Sport opóźnienie rosło przez to z ok. 9 do 15 s. Długość odcinka w liście zaokrąglana zgodnie ze specyfikacją HLS (do najbliższej całości).
+- Bez zwalniania tempa (0,97): przez 2–3 minuty dawało nierówny rytm klatek, a raport pokazał, że odtwarzacz przy krawędzi i tak się nie zacinał.
+- Diagnostyka przycięć: na stronie ustawień (telefon/komputer) przycisk „Teraz było przycięcie obrazu” – zaznacza dokładną chwilę w raporcie. W dzienniku także komunikaty odtwarzacza Apple o problemach z listą odcinków.
+- Test przy każdym budowaniu: klatki kluczowe rozpoznawane w dalszym pakiecie.

@@ -297,6 +297,26 @@ do {
     guard let rc = h.realCushion(playDate: d0, gen: gen), rc >= listed - 0.01, rc <= listed + 1.1 else { fail("zapas rzeczywisty \(String(describing: h.realCushion(playDate: d0, gen: gen))) przy liście \(listed) s") }
     print(String(format: "znaczniki dat w liście: %d odcinków, zapas od początku listy %.1f s (lista %.1f s) – OK", inf.count, rc, listed))
 }
+// 5b. Klatki kluczowe rozpoznawalne dopiero w drugim pakiecie (długi nagłówek SEI, bez flagi „punkt wejścia”):
+// odcinki i tak mają być cięte co klatkę kluczową (tu co 1 s), a nie co 10 s
+do {
+    gen += 1
+    h.reset(gen: gen)
+    var s: [UInt8] = []
+    for f in 0..<(25 * 20) {
+        let ts = Int64(90_000 + f * 3600)
+        if f % 25 == 0 { s += pat(); s += pmt() }
+        let key = f % 25 == 0
+        let nal: [UInt8] = key ? [0, 0, 0, 1, 0x06] + [UInt8](repeating: 0x5A, count: 300) + [0, 0, 0, 1, 0x67, 0x64, 0, 0x28, 0, 0, 0, 1, 0x65] : [0, 0, 0, 1, 0x41]
+        s += pes(pid: 0x101, stream: 0xE0, ts: ts, payload: nal + [UInt8](repeating: 0x5A, count: key ? 3000 : 600), key: false)
+        if f % 2 == 0 { s += pes(pid: 0x102, stream: 0xC0, ts: ts, payload: [0xFF, 0xF1, 0x50, 0x80] + [UInt8](repeating: 1, count: 300), key: false) }
+    }
+    var i = 0
+    while i < s.count { let e = min(s.count, i + 188 * (1 + rng.int(60))); h.feed(Data(s[i..<e]), gen: gen); i = e }
+    guard h.count >= 15, h.targetDuration <= 2 else { fail("klatki kluczowe w drugim pakiecie: odcinków \(h.count), najdłuższy \(h.targetDuration) s (oczekiwano ok. 19 po 1 s)") }
+    print("klatki kluczowe rozpoznane w dalszym pakiecie: odcinków \(h.count), najdłuższy \(h.targetDuration) s – OK")
+}
+
 // 6. Bufor kanału (Hub, z którego czyta VLC): zawartość zawsze zgodna z nadanymi bajtami, także po obcięciu do 48 MB
 do {
     func byte(_ k: Int64) -> UInt8 { UInt8(truncatingIfNeeded: (k &* 2654435761) >> 13) }

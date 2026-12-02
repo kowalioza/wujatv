@@ -514,6 +514,10 @@ final class LocalServer {
             respond(c, d.isEmpty ? 404 : 200, "image/png", d)
         case "/api/stats":
             respond(c, 200, "application/json; charset=utf-8", Diag.stats())
+        case "/api/mark":
+            // widz zaznacza z telefonu chwilę przycięcia obrazu – w raporcie widać, co się wtedy działo
+            dlog("widz", "▶▶▶ ZAZNACZONE PRZYCIĘCIE OBRAZU (przycisk na stronie ustawień)")
+            respond(c, 200, "text/plain; charset=utf-8", Data("ok".utf8))
         case "/ping":
             respond(c, 200, "text/plain", Data("ok".utf8))
         case "/api/cats":
