@@ -1086,7 +1086,8 @@ final class PlayerModel: NSObject, ObservableObject {
         // Gdy źródło właśnie ponawia połączenie (czeka na zwolnienie połączenia u dostawcy albo dopiero co się połączyło),
         // dajemy mu dokończyć – najwyżej do 15 s. Raport 3.9.0: ponowne połączenie ruszyło 0,7 s przed limitem i kanał
         // niepotrzebnie przeszedł na inne konto.
-        if kind == .live, !vlcOpened, !avOpened, !Hub.shared.hasData, !directFallback, !noDataHandled, !placeholder, now.timeIntervalSince(sessionAt) > noDataLimit,
+        if kind == .live, !vlcOpened, !avOpened, !Hub.shared.hasData, !directFallback, !noDataHandled, !placeholder, source?.gateWaiting != true,
+           now.timeIntervalSince(sessionAt) - (source?.gateWaited ?? 0) > noDataLimit,   // czekanie na zwolnienie połączenia to nie „brak danych”
            !(source?.retryInProgress == true && now.timeIntervalSince(sessionAt) < 15) {
             noDataHandled = true
             ttfbNote(provKey, noDataLimit * 1.5)

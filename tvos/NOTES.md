@@ -1,7 +1,5 @@
-Wersja 3.11.0 – przełączanie kanałów (etap 1 planu).
+Wersja 3.11.1 – poprawki po raporcie z 3.11.0.
 
-- Włączanie kanału: zamiast pustego czarnego ekranu widać logo kanału i kółko, aż pojawi się obraz. Pasek kanału od razu pokazuje audycję zapamiętaną przy liście (także przy ▲▼), a „Brak informacji o programie” dopiero wtedy, gdy programu naprawdę nie ma.
-- Brak sygnału: gdy kanał nie odpowiada i nie ma zapasowego źródła, zostaje plansza „Brak sygnału”, a aplikacja sama ponawia połączenie (co 20 s, potem co minutę) – wcześniej po 8 s komunikatu zostawał czarny ekran.
-- Lista Live TV na koncie z limitem 1 połączenia: klatka podglądu pobiera się dopiero po dłuższym postoju na kanale i bez sąsiednich kanałów, żeby nie zajmować połączenia tuż przed włączeniem kanału.
-- Raport: pomiar etapów startu każdego kanału (czekanie na zwolnienie połączenia, pierwsze dane, wybór odtwarzacza, pierwszy obraz).
-- Zapis danych przy szybkim przełączaniu kanałów: raz na serię zmian zamiast przy każdym kanale.
+- Zmiana kanału czekała do 8 s na „zwolnienie połączenia”: aplikacja uznała konto za wymagające długiego czekania po trafieniu na kanały wyłączone u dostawcy (zachowują się tak samo jak zawieszone połączenie). Teraz konto jest tak oznaczane dopiero, gdy ponowione połączenie faktycznie da obraz; dotychczasowe oznaczenie zostało skasowane.
+- Fałszywy „Brak sygnału”: czas czekania na zwolnienie połączenia nie liczy się już do limitu „kanał nie przysłał danych”.
+- Kanał odrzucany przez dostawcę (np. HTTP 407): po trzeciej odmowie od razu zapasowe źródło albo plansza, zamiast ponawiania przez kilkanaście sekund.

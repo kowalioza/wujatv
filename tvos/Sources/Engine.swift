@@ -87,6 +87,12 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
     var slotCheck: (() async -> Int?)?
     /// ile łącznie czekaliśmy na zwolnienie poprzedniego połączenia u dostawcy (do pomiaru startu kanału)
     private var gateTotal = 0.0
+    private var gateBusy = false
+    /// trwa czekanie na zwolnienie połączenia (jeszcze nie łączymy się z kanałem)
+    var gateWaiting: Bool { busyLock.lock(); defer { busyLock.unlock() }; return gateBusy }
+    /// pierwsze połączenie zawisło po czekaniu przerwanym limitem – czy to wina konta, okaże się, gdy ponowione da obraz
+    private var hangSuspect = false
+    private var lastHttp = 0, httpRepeats = 0
     var gateWaited: Double { busyLock.lock(); defer { busyLock.unlock() }; return gateTotal }
 
     init(url: URL, name: String, gen: Int) {
@@ -140,12 +146,13 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
         guard let chk = slotCheck, ConnGate.shared.needsWait(acct) else { connect(); return }
         let a = acct
         if attempt > 0 { busy(ConnGate.shared.maxWait(a) + 4) }
+        busyLock.lock(); gateBusy = true; busyLock.unlock()
         Task { [weak self] in
             let w = await ConnGate.shared.waitFree(a, check: chk)
             self?.q.async { [weak self] in
                 guard let self = self else { return }
                 if w.waited > 0.25 { dlog("źródło", "czekałem \(w.waited.s1) s, aż dostawca zwolni poprzednie połączenie (\(w.how))") }
-                self.busyLock.lock(); self.gateTotal += w.waited; self.busyLock.unlock()
+                self.busyLock.lock(); self.gateTotal += w.waited; self.gateBusy = false; self.busyLock.unlock()
                 self.lagProbe = w.timedOut
                 self.connect()
             }
@@ -192,7 +199,10 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
                 earlyRetries += 1
                 // połączenie zawisło zaraz po czekaniu przerwanym limitem czasu (dostawca nadal pokazywał stare połączenie):
                 // na tym koncie trzeba czekać do faktycznego zwolnienia
-                if lagProbe { lagProbe = false; ConnGate.shared.hung(acct) }
+                // Samo zawiśnięcie niczego nie dowodzi – tak samo zachowuje się kanał wyłączony u dostawcy (raport 3.11.0:
+                // po kilku martwych kanałach konto zostało uznane za „wymagające czekania” i każda zmiana kanału czekała do 8 s).
+                // Konto oznaczamy dopiero, gdy ponowione połączenie da obraz.
+                if lagProbe { lagProbe = false; hangSuspect = true }
                 busy(ConnGate.shared.maxWait(acct) + 5)
                 dlog("źródło", "serwer nie odpowiedział w \(firstWait.s1) s – ponawiam połączenie z tym samym źródłem")
                 reconnect("ponowienie bez odpowiedzi serwera", delay: 0, countFail: false)
@@ -239,6 +249,18 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
                 probeAt = nil
             }
             reconnecting = false
+            // Trzecia z rzędu taka sama odmowa (np. HTTP 407), zanim przyszły jakiekolwiek dane: kanał jest u dostawcy
+            // wyłączony – od razu zapasowe źródło albo plansza, zamiast ponawiać przez kilkanaście sekund.
+            let code = h.statusCode
+            httpRepeats = code == lastHttp ? httpRepeats + 1 : 1; lastHttp = code
+            if !started, (400..<500).contains(code), httpRepeats >= 3 {
+                dlog("źródło", "serwer trzeci raz odpowiedział HTTP \(code) – kanał jest u dostawcy niedostępny, nie ponawiam")
+                if task != nil { ConnGate.shared.closed(acct) }
+                task = nil; stopped = true
+                let f = onFatal
+                DispatchQueue.main.async { f?("serwer dostawcy odrzuca ten kanał (HTTP \(code))") }
+                return
+            }
             reconnect("serwer odpowiedział HTTP \(h.statusCode)", delay: 1.0 * Double(fails + 1), countFail: true)
             return
         }
@@ -296,6 +318,7 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
         let out = filter.process(data, rate: Hub.shared.rate)
         guard !out.isEmpty else { return }
         if !started { started = true; dlog("źródło", "pierwsze dane po \(Date().timeIntervalSince(attemptAt).s1) s") }
+        if hangSuspect { hangSuspect = false; ConnGate.shared.hung(acct) }
         if lagProbe { lagProbe = false; ConnGate.shared.learned(acct, ok: true) }
         if let p = probeAt {
             probeNew += out.count
@@ -648,7 +671,7 @@ final class ConnGate {
     /// gdy połączenie po skróconym czekaniu zostanie odrzucone – wracamy do pełnych 4 s.
     private var lagOK: [String: Int] = (UserDefaults.standard.dictionary(forKey: "connLag") as? [String: Int]) ?? [:]
     /// konta, na których połączenie przed faktycznym zwolnieniem poprzedniego zawisa – czekamy do zwolnienia, najwyżej 8 s
-    private var strict: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "connStrict") ?? [])
+    private var strict: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "connStrict2") ?? [])
     func maxWait(_ acct: String) -> Double { lock.lock(); defer { lock.unlock() }; return strict.contains(acct) ? 8 : (lagOK[acct] ?? 0) >= 2 ? 1.2 : 4 }
     func hung(_ acct: String) {
         lock.lock()
@@ -656,7 +679,7 @@ final class ConnGate {
         lagOK[acct] = 0
         let s = Array(strict), d = lagOK
         lock.unlock()
-        UserDefaults.standard.set(s, forKey: "connStrict"); UserDefaults.standard.set(d, forKey: "connLag")
+        UserDefaults.standard.set(s, forKey: "connStrict2"); UserDefaults.standard.set(d, forKey: "connLag")
         if new { dlog("źródło", "konto: połączenie przed zwolnieniem poprzedniego zawisa – od teraz czekam na zwolnienie do 8 s") }
     }
     func learned(_ acct: String, ok: Bool) {
