@@ -10,18 +10,18 @@
    "iconURL": "https://raw.githubusercontent.com/kowalioza/wujatv/main/tvos-dist/icon.png",
    "versions": [
     {
-     "version": "3.7.5",
+     "version": "3.7.6",
      "date": "2026-12-02",
-     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.7.5/WujaTV.ipa",
-     "size": 20444527,
-     "localizedDescription": "Start → „Nowości · filmy i seriale”: tylko tytuły z Twoich kategorii, czyli tych, które nie są ukryte w edycji list Filmy i Seriale (na telewizorze albo w ustawieniach z przeglądarki). Zmiana ukrytych kategorii od razu odświeża nowości.",
+     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.7.6/WujaTV.ipa",
+     "size": 20444127,
+     "localizedDescription": "Odtwarzacz Apple znów trzyma zapas przed sobą: w 3.7.2–3.7.5 stał przy samej krawędzi swojego zakresu (zapas 0 s), więc każda dłuższa cisza dostawcy kończyła się przycięciem – mimo że w liście czekało 8 s obrazu (odtwarzacz nie wchodzi w rezerwę na końcu listy).\nStart kanału od razu we właściwym miejscu: odległość startu liczy rezerwę odtwarzacza (3 odcinki) + zapas. Jeśli mimo to start wypadnie za blisko albo za daleko – jeden przeskok w pierwszych sekundach zamiast minut zmienionego tempa.\nTempo zmieniane tylko w ostateczności (każda zmiana to nierówny rytm klatek).\nKonta z limitem 1 połączenia: ponowne łączenie dopiero po 5 s ciszy serwera (wcześniej po ok. 2,5 s, a samo ponowne połączenie trwało tu 4–5 s i powodowało przycięcie, choć serwer sam wznawiał nadawanie).",
      "minOSVersion": "17.0"
     }
    ],
-   "version": "3.7.5",
+   "version": "3.7.6",
    "versionDate": "2026-12-02",
-   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.7.5/WujaTV.ipa",
-   "size": 20444527
+   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.7.6/WujaTV.ipa",
+   "size": 20444127
   }
  ]
 }
