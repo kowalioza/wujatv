@@ -81,6 +81,32 @@ final class Library: ObservableObject {
             dlog("biblioteka", "konto „\(p.name)” jako zapasowe źródła: \(list.count) kanałów")
         }
     }
+    /// Ten sam kanał (po nazwie) na innych kontach, z identyfikatorem programu TV – do pożyczenia programu. Najwyżej 2.
+    func epgDonors(for name: String, except pid: String) -> [(Profile, Channel)] {
+        let k = altKey(name)
+        guard !k.isEmpty else { return [] }
+        func has(_ c: Channel) -> Bool { !(c.epgId ?? "").trimmingCharacters(in: .whitespaces).isEmpty }
+        var out: [(Profile, Channel)] = []
+        if let me = Store.shared.profile, me.id != pid, let c = (altIndex[k] ?? []).first(where: has) { out.append((me, c)) }
+        for f in foreign where f.profile.id != pid {
+            if let c = (f.index[k] ?? []).first(where: has) { out.append((f.profile, c)) }
+        }
+        return Array(out.prefix(2))
+    }
+    /// Adresy logo tego samego kanału: inne warianty na bieżącym koncie, potem pozostałe konta (bez powtórzeń).
+    func logoCandidates(for name: String) -> [String] {
+        let k = altKey(name)
+        guard !k.isEmpty else { return [] }
+        var out: [String] = []
+        func add(_ c: Channel) { if let i = c.icon?.trimmingCharacters(in: .whitespaces), !i.isEmpty, !out.contains(i) { out.append(i) } }
+        for c in altIndex[k] ?? [] { add(c) }
+        for f in foreign { for c in (f.index[k] ?? []).prefix(4) { add(c) } }
+        if out.count < 2 {
+            // dopasowanie bez odstępów („tvp1” = „tvp 1”)
+            for c in channelsLoose(k).prefix(4) { add(c) }
+        }
+        return out
+    }
     /// zapasowe źródła dla kanału z innego konta (po nazwie): bieżące konto + pozostałe konta, bez samego kanału
     func siblings(named name: String, from pid: String, id: Int) -> [(Profile?, Channel)] {
         let k = altKey(name)
@@ -106,6 +132,7 @@ final class Library: ObservableObject {
         loading = true; error = nil
         let api = Xtream(p: p)
         dlog("biblioteka", "wczytuję listy konta „\(p.name)”")
+        LogoStore.shared.setAccountHosts(Set(Store.shared.profiles.compactMap { URL(string: $0.server)?.host }))
         // start z listy zapamiętanej na urządzeniu – kanały są od razu, a świeża lista od dostawcy podmienia ją w tle
         if channels.isEmpty || loadedFor != p.id, let c = await ChannelCache.load(p.id), !c.channels.isEmpty {
             await applyLive(c.cats, c.channels, p.id)
@@ -249,13 +276,14 @@ final class Updater: ObservableObject {
 /// „Teraz w TV” dla widocznych kanałów listy – najwyżej 2 zapytania naraz, pamięć 5 minut (jak w wersji Windows).
 actor NowEpg {
     static let shared = NowEpg()
-    private var cache: [Int: (EpgItem?, Date)] = [:]
+    private var cache: [String: (EpgItem?, Date)] = [:]
     private var running = 0
     private var waiters: [CheckedContinuation<Void, Never>] = []
 
     func get(_ id: Int) async -> EpgItem? {
-        if let c = cache[id], Date().timeIntervalSince(c.1) < 300, c.0.map({ $0.end > Date() }) ?? true { return c.0 }
         guard let p = Store.shared.profile else { return nil }
+        let key = "\(p.id):\(id)"   // numery kanałów na różnych kontach się powtarzają
+        if let c = cache[key], Date().timeIntervalSince(c.1) < 300, c.0.map({ $0.end > Date() }) ?? true { return c.0 }
         while running >= 2 { await withCheckedContinuation { waiters.append($0) } }
         running += 1
         let ch = await MainActor.run { Library.shared.chById[id] }
@@ -263,7 +291,7 @@ actor NowEpg {
         if let ch = ch { e = await EpgService.epg(for: ch, limit: 1, allowDownload: false).first } else { e = await Xtream(p: p).shortEpg(id, limit: 1).first }
         running -= 1
         if !waiters.isEmpty { waiters.removeFirst().resume() }
-        cache[id] = (e, Date())
+        cache[key] = (e, Date())
         if cache.count > 3000 { cache.removeAll() }
         return e
     }

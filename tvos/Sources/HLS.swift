@@ -22,6 +22,9 @@ final class HLS {
     private var base = Date()
     /// odstępy między klatkami kluczowymi (s) – od nich zależy długość odcinków, a więc i minimalna odległość od nadawania
     private var lastKeyTs: Int64 = -1
+    /// liczba klatek na sekundę liczona z czasów obrazu (po 100 kolejnych klatek) – dla obu odtwarzaczy
+    private var fpsN = 0, fpsMin: Int64 = 0, fpsMax: Int64 = 0, fpsEst = 0.0
+    var frameRate: Double { lock.lock(); defer { lock.unlock() }; return fpsEst }
     /// klatka obrazu, której początek nie zdradzał klatki kluczowej – sprawdzamy jeszcze jej kolejne pakiety
     private var lateScan = 0
     private var latePesAt = 0
@@ -156,7 +159,7 @@ final class HLS {
 
     func reset(gen g: Int) {
         lock.lock(); defer { lock.unlock() }
-        interlaced = nil; spsLogged = false; floorSeq = nil; audioPid = -1; lastVideoTs = -1; audioChecked = 0; audioOffCount = 0; audioBrokenFlag = false; probe = []; probeLeft = 0; idrCount = 0; softKeyCount = 0; kindLogged = false; startMode = .normal; segs.removeAll(); bytes = 0; heldDur = 0; gen = g; nextSeq = 0; discRemoved = 0; targetDur = 2; base = Date(); mediaPos = 0; lastKeyTs = -1; gops = []; lateScan = 0; latePesAt = 0; latePesTs = -1; preStart = Data()
+        interlaced = nil; spsLogged = false; floorSeq = nil; audioPid = -1; lastVideoTs = -1; audioChecked = 0; audioOffCount = 0; audioBrokenFlag = false; probe = []; probeLeft = 0; idrCount = 0; softKeyCount = 0; kindLogged = false; startMode = .normal; segs.removeAll(); bytes = 0; heldDur = 0; gen = g; nextSeq = 0; discRemoved = 0; targetDur = 2; base = Date(); mediaPos = 0; lastKeyTs = -1; gops = []; fpsN = 0; fpsEst = 0; lateScan = 0; latePesAt = 0; latePesTs = -1; preStart = Data()
         cur.removeAll(); pat = nil; pmt = nil; pmtPid = -1; videoPid = -1; videoType = 0; pmtSeen = false
         started = false; segStart = -1; firstAt = nil; pendingDisc = false; info = ""; avOK = nil
     }
@@ -363,6 +366,15 @@ final class HLS {
                         }
                     }
                     if ts >= 0 { lastVideoTs = ts }
+                    if ts >= 0 {
+                        if fpsN == 0 { fpsMin = ts; fpsMax = ts } else { if ts < fpsMin { fpsMin = ts }; if ts > fpsMax { fpsMax = ts } }
+                        fpsN += 1
+                        if fpsN >= 100 {
+                            let span = Double(fpsMax - fpsMin) / 90000
+                            if span > 1.2 && span < 6 { let f = Double(fpsN - 1) / span; fpsEst = fpsEst == 0 ? f : fpsEst * 0.7 + f * 0.3 }
+                            fpsN = 0
+                        }
+                    }
                     // Część kanałów ma przed klatką kluczową długie nagłówki (SEI itp.) – znacznik IDR/SPS wypada dopiero
                     // w dalszych pakietach (nagłówki SEI potrafią mieć ponad 1 KB). Wtedy odcinek nie był cięty i miał 4 s zamiast 2 s, a to podnosiło
                     // na stałe rezerwę odtwarzacza Apple (3 × najdłuższy odcinek). Sprawdzamy więc jeszcze 12 kolejnych pakietów (ok. 2 KB).

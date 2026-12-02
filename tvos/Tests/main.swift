@@ -2,7 +2,7 @@ import Foundation
 import Darwin
 
 // Testy silnika na żywo – kompilowane na maszynie budującej razem z HLS.swift i TSFilter.swift:
-//   swiftc -O tvos/Sources/HLS.swift tvos/Sources/TSFilter.swift tvos/Sources/Hub.swift tvos/Tests/main.swift -o hlsfuzz && ./hlsfuzz
+//   swiftc -O tvos/Sources/HLS.swift tvos/Sources/TSFilter.swift tvos/Sources/Hub.swift tvos/Sources/Names.swift tvos/Sources/EpgFiles.swift tvos/Tests/main.swift -o hlsfuzz && ./hlsfuzz
 // Najpierw poprawny strumień (H.264 + AAC), potem tysiące uszkodzonych wariantów. Każdy błąd zakresu / pustej wartości
 // kończy program błędem – CI wtedy przerywa budowanie, zanim wersja trafi na Apple TV.
 
@@ -296,6 +296,9 @@ do {
     let listed = inf.compactMap { Double($0.dropFirst(8).dropLast()) }.reduce(0, +)
     guard let rc = h.realCushion(playDate: d0, gen: gen), rc >= listed - 0.01, rc <= listed + 1.1 else { fail("zapas rzeczywisty \(String(describing: h.realCushion(playDate: d0, gen: gen))) przy liście \(listed) s") }
     print(String(format: "znaczniki dat w liście: %d odcinków, zapas od początku listy %.1f s (lista %.1f s) – OK", inf.count, rc, listed))
+    let fr = h.frameRate
+    guard fr > 24.5 && fr < 25.5 else { fail("liczba klatek z czasów obrazu: \(fr) (oczekiwano 25)") }
+    print(String(format: "liczba klatek z czasów obrazu: %.2f/s – OK", fr))
 }
 // 5b. Klatki kluczowe rozpoznawalne dopiero w drugim pakiecie (długi nagłówek SEI, bez flagi „punkt wejścia”):
 // odcinki i tak mają być cięte co klatkę kluczową (tu co 1 s), a nie co 10 s
@@ -347,5 +350,75 @@ do {
     let (r0, _, _) = hub.read(from: 0, max: 1000, gen: g)   // sprzed początku bufora – czyta od najstarszego trzymanego bajtu
     guard let r0 = r0, r0.first == byte(hub.start) else { fail("Hub: odczyt sprzed początku bufora") }
     print(String(format: "bufor kanału: %.0f MB przesłane, trzyma %.0f MB, %d sprawdzonych odczytów – OK", Double(sent) / 1_048_576, hub.heldMB, checks))
+}
+// 7. Nazwy kanałów: ten sam kanał zapisany różnie na różnych kontach musi dać ten sam klucz
+do {
+    func eq(_ a: String, _ b: String) { if a != b { fail("nazwy: „\(a)” ≠ „\(b)”") } }
+    eq(altKey("[PL] Canal+ Sport FHD"), "canal+ sport")
+    eq(altKey("PL: CANAL+ SPORT ᴿᴬᵂ"), "canal+ sport")
+    eq(altKey("PL | Canal+ Sport FHD VIP"), "canal+ sport")
+    eq(altKey("|PL| Canal+ Sport (H265)"), "canal+ sport")
+    eq(altKey("PL ★ TVN 24 HD"), "tvn 24")
+    eq(altKey("Sky.Sports.Football.HD.uk"), "sky sports football uk")
+    eq(looseKey(altKey("PL: TVP 1 HD")), looseKey(altKey("TVP1")))
+    eq(looseKey(altKey("Discovery Channel")), looseKey(altKey("PL | Discovery HD")))
+    eq(epgCountry(name: "UK: Sky Sports F1", epgId: nil) ?? "-", "uk")
+    eq(epgCountry(name: "[PL] Polsat", epgId: nil) ?? "-", "pl")
+    eq(epgCountry(name: "ESPN", epgId: "ESPN.us") ?? "-", "us")
+    eq(epgCountry(name: "USA | ESPN", epgId: "") ?? "-", "us")
+    eq(epgCountry(name: "Polsat", epgId: nil) ?? "-", "-")
+    print("nazwy kanałów i kraje – OK")
+}
+
+// 8. Program TV z pliku .xml.gz: rozpakowanie (porównanie bajt w bajt z oryginałem) i dopasowanie kanałów
+do {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("epgtest-\(getpid())")
+    try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let now = Date(timeIntervalSince1970: 1_796_232_600)   // 2026-12-02 17:30 UTC
+    var xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<tv>\n"
+    xml += "<channel id=\"TVP1.pl\"><display-name>TVP 1 HD</display-name></channel>\n"
+    xml += "<channel id=\"Sky.Sports.Football.HD.uk\"><display-name>Sky.Sports.Football.HD.uk</display-name></channel>\n"
+    xml += "<channel id=\"NBA-ClevelandCavaliers.us\"><display-name>NBA-ClevelandCavaliers.us</display-name></channel>\n"
+    xml += "<channel id=\"Wypelniacz.pl\"><display-name>Wypełniacz</display-name></channel>\n"
+    xml += "<programme start=\"20261202180000 +0100\" stop=\"20261202190000 +0100\" channel=\"TVP1.pl\"><title lang=\"pl\">Teleexpress &amp; pogoda</title></programme>\n"
+    xml += "<programme start=\"20261202190000 +0100\" stop=\"20261202193000 +0100\" channel=\"TVP1.pl\"><title>Wiadomości</title></programme>\n"
+    xml += "<programme start=\"20251202000000 +0000\" stop=\"20251202030000 +0000\" channel=\"TVP1.pl\"><title>Sprzed roku</title></programme>\n"
+    xml += "<programme start=\"20261202170000 +0000\" stop=\"20261202190000 +0000\" channel=\"Sky.Sports.Football.HD.uk\"><title>Live: Chelsea v Palace</title></programme>\n"
+    xml += "<programme start=\"20261203000000 +0000\" stop=\"20261203030000 +0000\" channel=\"NBA-ClevelandCavaliers.us\"><title>Cavaliers vs Pacers</title></programme>\n"
+    // dużo słabo ściśliwych danych: plik .gz większy niż jedna porcja odczytu (64 KB), plik wynikowy – kilka MB
+    var r = RNG(s: 2026)
+    for i in 0..<40_000 {
+        let t = (0..<24).map { _ in String(UnicodeScalar(UInt8(97 + r.int(26)))) }.joined()
+        xml += "<programme start=\"20270101000000 +0000\" stop=\"20270101010000 +0000\" channel=\"Wypelniacz.pl\"><title>\(t) \(i)</title></programme>\n"
+    }
+    xml += "</tv>\n"
+    let plain = dir.appendingPathComponent("guide.xml"), gz = dir.appendingPathComponent("guide.xml.gz"), back = dir.appendingPathComponent("back.xml")
+    let original = Data(xml.utf8)
+    try? original.write(to: plain)
+    let pr = Process()
+    pr.executableURL = URL(fileURLWithPath: "/usr/bin/gzip")
+    pr.arguments = ["-k", plain.path]
+    do { try pr.run() } catch { fail("nie udało się uruchomić gzip: \(error)") }
+    pr.waitUntilExit()
+    guard pr.terminationStatus == 0, let gzSize = (try? FileManager.default.attributesOfItem(atPath: gz.path))?[.size] as? Int, gzSize > 100_000 else { fail("gzip nie przygotował pliku testowego") }
+    guard Gunzip.isGzip(gz), !Gunzip.isGzip(plain) else { fail("rozpoznanie pliku .gz") }
+    guard Gunzip.file(gz, to: back), let got = try? Data(contentsOf: back), got == original else { fail("rozpakowany plik różni się od oryginału") }
+    // plik urwany w połowie i plik, który nie jest gzipem – mają dać „false”, nie błąd programu
+    let cut = dir.appendingPathComponent("cut.gz")
+    try? (try? Data(contentsOf: gz))?.prefix(gzSize / 2).write(to: cut)
+    guard !Gunzip.file(cut, to: dir.appendingPathComponent("cut.xml")), !Gunzip.file(plain, to: dir.appendingPathComponent("no.xml")) else { fail("uszkodzony plik .gz uznany za poprawny") }
+    let g = XmltvParser.parse(file: back, hours: 30, now: now)
+    func title(_ name: String, _ id: String?) -> String { g.find(name: name, epgId: id)?.first?.title ?? "-" }
+    func eq(_ a: String, _ b: String) { if a != b { fail("program TV: „\(a)” zamiast „\(b)”") } }
+    eq(title("PL: TVP 1 FHD", nil), "Teleexpress & pogoda")          // po nazwie
+    eq(title("PL | TVP1 HD", nil), "Teleexpress & pogoda")           // nazwa bez odstępu
+    eq(title("coś innego", "tvp1.PL"), "Teleexpress & pogoda")       // po identyfikatorze od dostawcy
+    eq(title("UK: SKY SPORTS FOOTBALL ᴴᴰ", nil), "Live: Chelsea v Palace")
+    eq(title("NBA: CLEVELAND CAVALIERS ᴴᴰ", nil), "Cavaliers vs Pacers")
+    eq(title("PL: Kanał, którego nie ma", nil), "-")
+    guard g.find(name: "TVP 1", epgId: nil)?.count == 2 else { fail("program TV: audycja sprzed roku nie została odfiltrowana") }
+    guard g.find(name: "Wypełniacz", epgId: nil) == nil else { fail("program TV: audycje spoza okna 30 h nie zostały odfiltrowane") }
+    print(String(format: "program TV z .xml.gz: %.1f MB po rozpakowaniu (%.0f KB .gz), dopasowanie po nazwie, nazwie luźnej i identyfikatorze – OK", Double(original.count) / 1_048_576, Double(gzSize) / 1024))
 }
 print("WSZYSTKIE TESTY ZALICZONE")

@@ -15,7 +15,7 @@ enum ChannelLogos {
     private static var sha = ""
     private static let lock = NSLock()
     private static var loaded = false
-    private static let drop: Set<String> = ["hd", "fhd", "uhd", "4k", "sd", "hevc", "raw", "vip", "backup", "tv", "h265", "50fps"]
+    private static let drop: Set<String> = ["hd", "fhd", "uhd", "4k", "8k", "sd", "hq", "lq", "hevc", "raw", "vip", "backup", "tv", "h265", "h264", "50fps", "60fps", "1080", "1080p", "720", "720p", "ultra", "orig", "multi"]
     private static let alias: [String: String] = ["usa": "us", "gb": "uk", "en": "uk", "eng": "uk", "pol": "pl", "ger": "de", "can": "ca", "fra": "fr", "ita": "it", "esp": "es", "sky": "pl", "play": "pl"]
 
     static func key(_ s: String) -> String {
@@ -70,7 +70,8 @@ enum ChannelLogos {
         var cc = "pl"
         var body = name
         // przedrostek kraju („PL:”, „UK |”) zdejmujemy tylko wtedy, gdy to naprawdę kod kraju ze spisu
-        if let r = name.range(of: #"^\s*[A-Za-z]{2,4}\s*[|:\-]\s*"#, options: .regularExpression) {
+        // także „[PL] ”, „|PL| ”, „PL ★ ”, „PL • ”, „PL ┃ ” – różne konta zapisują kraj inaczej
+        if let r = name.range(of: #"^[\s\[\(|]*[A-Za-z]{2,4}\s*[\]\)|:\-–—•·★✦◉▶➤┃｜]+\s*"#, options: .regularExpression) {
             let p = name[r].lowercased().filter { $0.isLetter }
             let c = alias[p] ?? p
             if byCountry[c] != nil { cc = c; body = String(name[r.upperBound...]) }
@@ -111,26 +112,113 @@ final class LogoStore {
     static let shared = LogoStore()
     static let darkPlate: UInt32 = 0x23242B, lightPlate: UInt32 = 0xE7E7EC
     private let mem = NSCache<NSString, LogoItem>()
-    private let missing = NSCache<NSString, NSNumber>()
+    /// adresy, które się nie udały → do kiedy ich nie ponawiamy (błąd stały: 6 h, chwilowy: 90 s)
+    private var missing: [String: Date] = [:]
     private var inflight: [String: [(LogoItem?) -> Void]] = [:]
+    /// serwery logotypów, które nie odpowiadają: po 3 błędach połączenia z rzędu pomijamy serwer na 10 min –
+    /// inaczej setki oczekujących pobrań z martwego serwera blokowały pobieranie pozostałych logotypów
+    private var hostFails: [String: (n: Int, until: Date)] = [:]
+    /// adres logo, które zadziałało dla kanału o danej nazwie (klucz jak przy zapasowych źródłach) – ten sam kanał
+    /// na każdym koncie dostaje potem to samo, sprawdzone logo, także gdy jego dostawca przysyła zły adres
+    private var known: [String: String] = [:]
+    private var knownDirty = false
     private let lock = NSLock()
     private let work = DispatchQueue(label: "wujatv.loga", qos: .utility, attributes: .concurrent)
     private let session: URLSession
     private let dir: URL
+    private var knownFile: URL { dir.appendingPathComponent("znane.json") }
+    /// serwery kont (ustawiane przy wczytaniu list) – w raporcie zamiast ich adresu jest „serwer konta”
+    private var accountHosts = Set<String>()
+    func setAccountHosts(_ h: Set<String>) { lock.lock(); accountHosts = h; lock.unlock() }
+    // --- liczniki do raportu ---
+    private var counted = Set<String>()
+    private var stat: [String: Int] = [:]
+    private var reasons: [String: Int] = [:]
+    private var samples: [String] = []
 
     init() {
         mem.countLimit = 500
         let c = URLSessionConfiguration.ephemeral
-        c.timeoutIntervalForRequest = 12
+        c.timeoutIntervalForRequest = 8
+        c.timeoutIntervalForResource = 15
         c.httpMaximumConnectionsPerHost = 4
-        c.httpAdditionalHeaders = ["User-Agent": playerUserAgent]
+        // część serwerów z obrazkami odrzuca nietypowe programy – przedstawiamy się jak przeglądarka
+        c.httpAdditionalHeaders = ["User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15",
+                                   "Accept": "image/png,image/webp,image/jpeg,image/*;q=0.8,*/*;q=0.5"]
         session = URLSession(configuration: c)
         dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("loga2", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        if let d = try? Data(contentsOf: knownFile), let k = try? JSONDecoder().decode([String: String].self, from: d) { known = k }
     }
 
     func cached(_ url: String) -> LogoItem? { mem.object(forKey: url as NSString) }
-    func isMissing(_ url: String) -> Bool { missing.object(forKey: url as NSString) != nil }
+    func isMissing(_ url: String) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard let until = missing[url] else { return false }
+        if until > Date() { return true }
+        missing[url] = nil
+        return false
+    }
+    func knownURL(_ key: String) -> String? { lock.lock(); defer { lock.unlock() }; return known[key] }
+    func learn(_ key: String, _ url: String) {
+        guard !key.isEmpty else { return }
+        lock.lock()
+        if known[key] == url { lock.unlock(); return }
+        if known.count > 6000 { known.removeAll() }
+        known[key] = url
+        let first = !knownDirty; knownDirty = true
+        lock.unlock()
+        guard first else { return }
+        work.asyncAfter(deadline: .now() + 8) { [weak self] in
+            guard let self = self else { return }
+            self.lock.lock(); let k = self.known; self.knownDirty = false; self.lock.unlock()
+            if let d = try? JSONEncoder().encode(k) { try? d.write(to: self.knownFile, options: .atomic) }
+        }
+    }
+    func forget(_ key: String) { lock.lock(); known[key] = nil; lock.unlock() }
+
+    /// Do raportu: skąd wzięło się logo kanału (raz na nazwę kanału).
+    func count(_ name: String, _ kind: String) {
+        lock.lock(); defer { lock.unlock() }
+        guard counted.count < 20000, counted.insert(name).inserted else { return }
+        stat[kind, default: 0] += 1
+    }
+    private func failed(_ url: String, _ why: String, permanent: Bool, until: Date? = nil) {
+        lock.lock()
+        missing[url] = until ?? Date().addingTimeInterval(permanent ? 6 * 3600 : 90)
+        if missing.count > 8000 { missing.removeAll() }
+        reasons[why, default: 0] += 1
+        if samples.count < 14 {
+            let host = URL(string: url)?.host ?? "?"
+            let own = accountHosts.contains(host)
+            let h = own ? "serwer konta" : host
+            let line = "\(h): \(why)"
+            if !samples.contains(line) { samples.append(line) }
+        }
+        lock.unlock()
+    }
+    var report: String {
+        lock.lock(); defer { lock.unlock() }
+        guard !stat.isEmpty || !reasons.isEmpty else { return "" }
+        func n(_ k: String) -> Int { stat[k] ?? 0 }
+        var r = "Logotypy (w tym uruchomieniu): ze zbioru wspólnego \(n("zbiór")), od dostawcy \(n("dostawca")), z innego wariantu lub konta \(n("inne")), bez logo \(n("brak"))\n"
+        if !reasons.isEmpty { r += "Logotypy – nieudane pobrania: " + reasons.sorted { $0.value > $1.value }.map { "\($0.key) ×\($0.value)" }.joined(separator: ", ") + "\n" }
+        if !samples.isEmpty { r += "Logotypy – przykłady: " + samples.joined(separator: "; ") + "\n" }
+        return r
+    }
+
+    /// Adres logo od dostawcy bywa niepoprawny (odstępy, polskie litery, brak „https:”, odwrócone ukośniki) – porządkujemy go.
+    static func clean(_ raw: String) -> URL? {
+        var t = raw.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\\", with: "/")
+        if t.isEmpty { return nil }
+        if t.hasPrefix("//") { t = "https:" + t }
+        guard t.lowercased().hasPrefix("http://") || t.lowercased().hasPrefix("https://") else { return nil }
+        if let u = URL(string: t), u.host != nil { return u }
+        var ok = CharacterSet.urlQueryAllowed
+        ok.insert(charactersIn: "%#")
+        guard let enc = t.addingPercentEncoding(withAllowedCharacters: ok), let u = URL(string: enc), u.host != nil else { return nil }
+        return u
+    }
 
     private func file(_ url: String) -> URL {
         var h: UInt64 = 1469598103934665603
@@ -146,7 +234,7 @@ final class LogoStore {
         inflight[url] = [done]; lock.unlock()
         let finish: (LogoItem?) -> Void = { [weak self] item in
             guard let self = self else { return }
-            if let i = item { self.mem.setObject(i, forKey: url as NSString) } else { self.missing.setObject(1, forKey: url as NSString) }
+            if let i = item { self.mem.setObject(i, forKey: url as NSString) }
             self.lock.lock(); let cbs = self.inflight.removeValue(forKey: url) ?? []; self.lock.unlock()
             DispatchQueue.main.async { cbs.forEach { $0(item) } }
         }
@@ -158,9 +246,29 @@ final class LogoStore {
                 finish(LogoItem(img, p)); return
             }
             // 2) pobranie i jednorazowa obróbka
-            guard let u = URL(string: url) else { finish(nil); return }
-            self.session.dataTask(with: u) { d, resp, _ in
-                guard let d = d, (resp as? HTTPURLResponse)?.statusCode == 200, let item = LogoStore.process(d) else { finish(nil); return }
+            guard let u = LogoStore.clean(url), let host = u.host else { self.failed(url, "niepoprawny adres logo", permanent: true); finish(nil); return }
+            self.lock.lock()
+            let blocked = self.hostFails[host].flatMap { $0.n >= 3 && $0.until > Date() ? $0.until : nil }
+            self.lock.unlock()
+            if let until = blocked { self.failed(url, "serwer logotypów nie odpowiada – pominięty na 10 min", permanent: false, until: until); finish(nil); return }
+            self.session.dataTask(with: u) { d, resp, err in
+                if let e = err as NSError? {
+                    // brak odpowiedzi serwera: liczymy do wyłącznika serwera
+                    self.lock.lock()
+                    let n = (self.hostFails[host]?.n ?? 0) + 1
+                    self.hostFails[host] = (n, Date().addingTimeInterval(600))
+                    self.lock.unlock()
+                    self.failed(url, e.code == NSURLErrorTimedOut ? "serwer nie odpowiedział w 8 s" : e.code == NSURLErrorSecureConnectionFailed || e.code == NSURLErrorServerCertificateUntrusted || e.code == NSURLErrorServerCertificateHasBadDate ? "błędny certyfikat serwera" : "błąd połączenia (\(e.code))", permanent: false)
+                    finish(nil); return
+                }
+                self.lock.lock(); self.hostFails[host] = nil; self.lock.unlock()
+                let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                guard code == 200, let d = d else { self.failed(url, "HTTP \(code)", permanent: code == 404 || code == 410 || code == 403); finish(nil); return }
+                guard let item = LogoStore.process(d) else {
+                    let head = String(decoding: d.prefix(200), as: UTF8.self).lowercased()
+                    self.failed(url, head.contains("<svg") ? "obrazek SVG (nieobsługiwany)" : head.contains("<html") || head.contains("<!doctype") ? "strona zamiast obrazka" : d.count < 64 ? "pusty plik" : "nieczytelny obrazek", permanent: true)
+                    finish(nil); return
+                }
                 if let png = item.image.pngData() {
                     try? png.write(to: f.appendingPathExtension("png"))
                     try? String(item.plate, radix: 16).write(to: f.appendingPathExtension("txt"), atomically: true, encoding: .utf8)
@@ -280,20 +388,50 @@ struct Logo: View {
         .task(id: name + "|" + (url ?? "")) {
             var waited = 0
             while !ChannelLogos.isLoaded, waited < 40 { try? await Task.sleep(nanoseconds: 50_000_000); waited += 1 }   // spis wczytuje się przy starcie (ułamek sekundy)
+            // Kolejność: 1) wspólny zbiór logotypów, 2) logo, które już raz zadziałało dla kanału o tej nazwie (na dowolnym koncie),
+            // 3) logo od dostawcy, 4) logo tego samego kanału w innej jakości albo z innego konta.
             let canon = ChannelLogos.resolve(name)
-            var order: [(String, String?)] = []
-            if let c = canon { order.append((c.url, c.caption)) }
-            if let u = url, !u.isEmpty { order.append((u, nil)) }
-            if let hit = order.first(where: { LogoStore.shared.cached($0.0) != nil }), order.first.map({ $0.0 == hit.0 || LogoStore.shared.isMissing($0.0) }) == true {
-                item = LogoStore.shared.cached(hit.0); caption = hit.1; return
+            let key = altKey(name)
+            var order: [(String, String?, String)] = []
+            func add(_ u: String?, _ cap: String?, _ kind: String) {
+                guard let u = u?.trimmingCharacters(in: .whitespaces), !u.isEmpty, !order.contains(where: { $0.0 == u }) else { return }
+                order.append((u, cap, kind))
+            }
+            if let c = canon { add(c.url, c.caption, "zbiór") }
+            add(LogoStore.shared.knownURL(key), nil, "inne")
+            add(url, nil, "dostawca")
+            // szybka ścieżka: pierwsze logo z kolejności jest już w pamięci
+            for (u, cap, _) in order {
+                if let c = LogoStore.shared.cached(u) { item = c; caption = cap; return }
+                if !LogoStore.shared.isMissing(u) { break }
             }
             item = nil; caption = nil
-            for (u, cap) in order {
-                if let got = await withCheckedContinuation({ (c: CheckedContinuation<LogoItem?, Never>) in LogoStore.shared.load(u) { c.resume(returning: $0) } }) {
-                    if !Task.isCancelled { item = got; caption = cap }
+            func load(_ u: String) async -> LogoItem? {
+                await withCheckedContinuation { (c: CheckedContinuation<LogoItem?, Never>) in LogoStore.shared.load(u) { c.resume(returning: $0) } }
+            }
+            for (u, cap, kind) in order {
+                if let got = await load(u) {
+                    if Task.isCancelled { return }
+                    item = got; caption = cap
+                    if kind == "dostawca" { LogoStore.shared.learn(key, u) }
+                    LogoStore.shared.count(name, kind)
                     return
                 }
+                if Task.isCancelled { return }
+                if kind == "inne" { LogoStore.shared.forget(key) }
             }
+            // własne źródła zawiodły – logo tego samego kanału z innego wariantu lub konta (najwyżej 4 próby)
+            for u in Library.shared.logoCandidates(for: name).filter({ c in !order.contains { $0.0 == c } }).prefix(4) {
+                if let got = await load(u) {
+                    if Task.isCancelled { return }
+                    item = got; caption = nil
+                    LogoStore.shared.learn(key, u)
+                    LogoStore.shared.count(name, "inne")
+                    return
+                }
+                if Task.isCancelled { return }
+            }
+            LogoStore.shared.count(name, "brak")
         }
     }
 }

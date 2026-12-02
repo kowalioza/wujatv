@@ -18,17 +18,18 @@ actor GuideEpg {
         }
         return out
     }
-    private var cache: [Int: (at: Date, items: [EpgItem])] = [:]
+    private var cache: [String: (at: Date, items: [EpgItem])] = [:]
     private var running = 0
     private var waiters: [CheckedContinuation<Void, Never>] = []
     func get(_ ch: Channel) async -> [EpgItem] {
-        if let c = cache[ch.id], Date().timeIntervalSince(c.at) < 600 { return c.items }
+        let key = "\(Store.shared.currentId ?? "-"):\(ch.id)"   // numery kanałów na różnych kontach się powtarzają
+        if let c = cache[key], Date().timeIntervalSince(c.at) < 600 { return c.items }
         while running >= 3 { await withCheckedContinuation { waiters.append($0) } }
         running += 1
         let e = GuideEpg.tidy(await EpgService.epg(for: ch, limit: 16, allowDownload: true))
         running -= 1
         if !waiters.isEmpty { waiters.removeFirst().resume() }
-        cache[ch.id] = (Date(), e)
+        cache[key] = (Date(), e)
         if cache.count > 600 { cache.removeAll() }
         return e
     }
@@ -428,7 +429,7 @@ struct LiveOverlay: View {
                 Text(v).font(.system(size: 24, weight: .bold)).lineLimit(1)
             }
         }
-        .buttonStyle(CardStyle(radius: 16, padH: 22, padV: 16, scale: 1.0))
+        .buttonStyle(CardStyle(radius: 16, padH: 22, padV: 11, scale: 1.0))
         .focused($focus, equals: .opt(i))
     }
     private var optionsPanel: some View {
@@ -447,8 +448,9 @@ struct LiveOverlay: View {
                     let all = LatencyMode.allCases
                     store.settings.latency = all[((all.firstIndex(of: store.settings.latency) ?? 0) + 1) % all.count]
                 }
-                opt(5, "Poprzedni kanał", "wróć do ostatnio oglądanego", "włącz") { p.prevChannel(); closePanel() }
-                opt(6, "Program kanału", "audycje na najbliższe godziny", "otwórz") { epgSheet = true }
+                opt(5, "Odtwarzacz", "dla tego kanału: Apple albo VLC (VLC zwykle bliżej nadawania)", p.engineChoice == "apple" ? "Apple" : p.engineChoice == "vlc" ? "VLC" : "auto") { p.cycleEngine() }
+                opt(6, "Poprzedni kanał", "wróć do ostatnio oglądanego", "włącz") { p.prevChannel(); closePanel() }
+                opt(7, "Program kanału", "audycje na najbliższe godziny", "otwórz") { epgSheet = true }
                 Text([st.streamLabel, "zapas \(st.cushion.s1) s", p.engineName].filter { !$0.isEmpty }.joined(separator: " · ")).font(.system(size: 20)).foregroundStyle(soft).lineLimit(1).padding(.top, 6)
                 Spacer()
                 HStack(spacing: 26) { hint("▲▼", "opcja"); hint("OK", "zmień"); hint("Wstecz", "zamknij") }

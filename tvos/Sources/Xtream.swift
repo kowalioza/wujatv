@@ -51,12 +51,6 @@ struct Episode: Identifiable, Hashable {
     var secs: Int? = nil
 }
 
-struct EpgItem: Hashable {
-    let title: String
-    let start: Date
-    let end: Date
-}
-
 enum XtreamError: LocalizedError {
     case badServer, http(Int), auth, format
     var errorDescription: String? {
@@ -208,13 +202,3 @@ struct Xtream {
 let playerUserAgent = "VLC/3.0.21 LibVLC/3.0.21"
 let appVersion: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
 let appBuild: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0"
-
-/// Klucz do grupowania tych samych kanałów z różnych źródeł (zapasowe źródła) – jak ALT.key w wersji Windows.
-func altKey(_ name: String) -> String {
-    var s = name.lowercased()
-    if let r = s.range(of: #"^\s*[a-z]{2,4}\s*[|:\-]\s*"#, options: .regularExpression) { s.removeSubrange(r) }
-    for pat in [#"\b(fhd|uhd|hd|sd|4k|hevc|h265|1080p?|720p?|50fps|backup|bk|alt|vip|raw)\b"#, #"[\(\[].*?[\)\]]"#, #"[^a-z0-9ąćęłńóśźż+]+"#] {
-        s = s.replacingOccurrences(of: pat, with: " ", options: .regularExpression)
-    }
-    return s.split(separator: " ").joined(separator: " ")
-}

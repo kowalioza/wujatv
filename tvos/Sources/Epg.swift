@@ -1,142 +1,187 @@
 import Foundation
 
-/// Zewnętrzny program TV (XMLTV z epg.ovh – polskie kanały, darmowy) dla kanałów, którym dostawca nie daje programu.
-/// Plik jest pobierany najwyżej raz na 12 godzin, w tle, dopiero gdy jest potrzebny; zostaje z niego najbliższa doba.
+/// Zewnętrzny program TV (pliki XMLTV) dla kanałów, którym dostawca nie daje programu.
+/// Polska: epg.ovh. Inne kraje: zbiory epgshare01 – pobierane dopiero wtedy, gdy włączony zostanie kanał z danego kraju
+/// bez programu od dostawcy. Każdy zbiór jest pobierany najwyżej raz na 12 godzin, w tle; zostaje z niego najbliższa doba.
+/// Kanał jest dopasowywany po identyfikatorze programu od dostawcy (np. „Sky.Sports.F1.uk”), po nazwie i po nazwie
+/// zapisanej luźniej („TVP 1” = „TVP1”).
 actor ExtEpg {
     static let shared = ExtEpg()
-    private var map: [String: [EpgItem]] = [:]
-    private var loadedAt = Date.distantPast
-    private var loading: Task<Void, Never>?
-    private var failedAt = Date.distantPast
-    static let source = URL(string: "https://epg.ovh/pl.xml")!
-    private var cacheFile: URL { FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("epg-zewn.json") }
+    static let sources: [String: [String]] = [
+        "pl": ["https://epg.ovh/pl.xml"],
+        "uk": ["https://epgshare01.online/epgshare01/epg_ripper_UK1.xml.gz"],
+        "us": ["https://epgshare01.online/epgshare01/epg_ripper_US2.xml.gz", "https://epgshare01.online/epgshare01/epg_ripper_US_SPORTS1.xml.gz"],
+        "ca": ["https://epgshare01.online/epgshare01/epg_ripper_CA2.xml.gz"],
+        "de": ["https://epgshare01.online/epgshare01/epg_ripper_DE1.xml.gz"],
+        "fr": ["https://epgshare01.online/epgshare01/epg_ripper_FR1.xml.gz"],
+        "es": ["https://epgshare01.online/epgshare01/epg_ripper_ES1.xml.gz"],
+        "it": ["https://epgshare01.online/epgshare01/epg_ripper_IT1.xml.gz"],
+    ]
+    private struct Pack { var guide = XmltvGuide(); var loadedAt = Date.distantPast; var failedAt = Date.distantPast }
+    private var packs: [String: Pack] = [:]
+    private var loading: [String: Task<Void, Never>] = [:]
+    private func cacheFile(_ cc: String) -> URL { FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("epg-zewn-\(cc).json") }
 
-    var ready: Bool { !map.isEmpty && Date().timeIntervalSince(loadedAt) < 12 * 3600 }
+    private func ready(_ cc: String) -> Bool { packs[cc].map { !$0.guide.isEmpty && Date().timeIntervalSince($0.loadedAt) < 12 * 3600 } ?? false }
 
-    /// Program z pamięci (bez pobierania). `load: true` – w razie potrzeby pobiera plik.
-    func lookup(_ name: String, load: Bool) async -> [EpgItem] {
-        if !ready && load { await ensure() }
+    /// Program kanału. `load: true` – w razie potrzeby pobiera zbiór dla kraju kanału (pozostałe zbiory tylko z pamięci).
+    func lookup(name: String, epgId: String?, load: Bool) async -> [EpgItem] {
+        let cc = epgCountry(name: name, epgId: epgId).flatMap { ExtEpg.sources[$0] != nil ? $0 : nil }
+        let own = cc ?? "pl"
+        if load && !ready(own) { await ensure(own) }
         let now = Date()
-        return (map[altKey(name)] ?? []).filter { $0.end > now }
+        var order = [own]
+        if own != "pl" { order.append("pl") }
+        if cc == nil { order.append(contentsOf: packs.keys.filter { !order.contains($0) }.sorted()) }
+        for c in order {
+            if let items = packs[c]?.guide.find(name: name, epgId: epgId)?.filter({ $0.end > now }), !items.isEmpty { return items }
+        }
+        return []
     }
 
-    /// Cały zewnętrzny program (klucz = nazwa kanału sprowadzona przez altKey) – dla Centrum wydarzeń.
+    /// Polski program (nazwa kanału sprowadzona przez altKey → audycje) – dla Centrum wydarzeń.
     func all() async -> [String: [EpgItem]] {
-        if !ready { await ensure() }
-        return map
-    }
-
-    private func ensure() async {
-        if ready || Date().timeIntervalSince(failedAt) < 900 { return }
-        if let t = loading { await t.value; return }
-        let t = Task { await self.reload() }
-        loading = t
-        await t.value
-        loading = nil
-    }
-
-    private struct Stored: Codable { var at: Date; var items: [String: [[String]]] }
-
-    private func reload() async {
-        // 1. kopia na dysku
-        if map.isEmpty, let d = try? Data(contentsOf: cacheFile), let s = try? JSONDecoder().decode(Stored.self, from: d), Date().timeIntervalSince(s.at) < 12 * 3600 {
-            map = s.items.mapValues { $0.compactMap { r in
-                guard r.count == 3, let a = Double(r[1]), let b = Double(r[2]) else { return nil }
-                return EpgItem(title: r[0], start: Date(timeIntervalSince1970: a), end: Date(timeIntervalSince1970: b))
-            } }
-            loadedAt = s.at
-            dlog("epg", "zewnętrzny program TV z pamięci urządzenia: \(map.count) kanałów")
-            return
-        }
-        // 2. pobranie i rozbiór w tle
-        dlog("epg", "pobieram zewnętrzny program TV (epg.ovh)…")
-        let t0 = Date()
-        guard let (file, resp) = try? await URLSession.shared.download(from: ExtEpg.source), (resp as? HTTPURLResponse)?.statusCode == 200 else {
-            failedAt = Date(); dlog("epg", "nie udało się pobrać zewnętrznego programu TV"); return
-        }
-        let parsed: [String: [EpgItem]] = await Task.detached(priority: .utility) {
-            let p = XmltvParser()
-            guard let xp = XMLParser(contentsOf: file) else { return [:] }
-            xp.delegate = p
-            xp.parse()
-            try? FileManager.default.removeItem(at: file)
-            return p.result()
-        }.value
-        guard !parsed.isEmpty else { failedAt = Date(); dlog("epg", "zewnętrzny program TV: nie udało się odczytać pliku"); return }
-        map = parsed; loadedAt = Date()
-        dlog("epg", "zewnętrzny program TV: \(parsed.count) kanałów, \(Int(Date().timeIntervalSince(t0))) s")
-        let st = Stored(at: loadedAt, items: parsed.mapValues { $0.map { [$0.title, String($0.start.timeIntervalSince1970), String($0.end.timeIntervalSince1970)] } })
-        if let d = try? JSONEncoder().encode(st) { try? d.write(to: cacheFile) }
-    }
-}
-
-/// Strumieniowy rozbiór XMLTV: nazwy kanałów i audycje z najbliższych 24 godzin.
-final class XmltvParser: NSObject, XMLParserDelegate {
-    private var names: [String: [String]] = [:]       // id kanału → nazwy
-    private var progs: [String: [EpgItem]] = [:]      // id kanału → audycje
-    private var el = "", text = ""
-    private var chId: String?
-    private var pCh: String?, pStart: Date?, pEnd: Date?, pTitle: String?
-    private let from = Date(), to = Date().addingTimeInterval(50 * 3600)
-    /// Szybki odczyt czasu XMLTV („20261130183000 +0100”) – bez DateFormatter, który przy setkach tysięcy audycji zajmował większość czasu.
-    private func date(_ s: String) -> Date? {
-        let u = Array(s.utf8)
-        guard u.count >= 14 else { return nil }
-        func n(_ i: Int, _ c: Int) -> Int? { var v = 0; for k in i..<(i + c) { let x = Int(u[k]) - 48; if x < 0 || x > 9 { return nil }; v = v * 10 + x }; return v }
-        guard let y = n(0, 4), let mo = n(4, 2), let d = n(6, 2), let h = n(8, 2), let mi = n(10, 2), let se = n(12, 2), mo >= 1, mo <= 12 else { return nil }
-        let yy = mo <= 2 ? y - 1 : y
-        let era = yy / 400, yoe = yy - era * 400
-        let doy = (153 * (mo + (mo > 2 ? -3 : 9)) + 2) / 5 + d - 1
-        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
-        var t = Double((era * 146097 + doe - 719468) * 86400 + h * 3600 + mi * 60 + se)
-        if u.count >= 20, let oh = n(16, 2), let om = n(18, 2) { t -= (u[15] == 45 ? -1.0 : 1.0) * Double(oh * 3600 + om * 60) }
-        return Date(timeIntervalSince1970: t)
-    }
-
-    func parser(_ parser: XMLParser, didStartElement e: String, namespaceURI: String?, qualifiedName: String?, attributes a: [String: String] = [:]) {
-        el = e; text = ""
-        if e == "channel" { chId = a["id"] }
-        else if e == "programme" {
-            pCh = a["channel"]; pTitle = nil
-            pStart = a["start"].flatMap { date($0) }; pEnd = a["stop"].flatMap { date($0) }
-        }
-    }
-    func parser(_ parser: XMLParser, foundCharacters s: String) { if el == "display-name" || (el == "title" && pTitle == nil) { text += s } }
-    func parser(_ parser: XMLParser, didEndElement e: String, namespaceURI: String?, qualifiedName: String?) {
-        if e == "display-name", let id = chId { names[id, default: []].append(text.trimmingCharacters(in: .whitespacesAndNewlines)) }
-        else if e == "title", pTitle == nil { pTitle = text.trimmingCharacters(in: .whitespacesAndNewlines) }
-        else if e == "channel" { chId = nil }
-        else if e == "programme" {
-            if let c = pCh, let s = pStart, let en = pEnd, let t = pTitle, en > from, s < to { progs[c, default: []].append(EpgItem(title: t, start: s, end: en)) }
-            pCh = nil
-        }
-        el = ""
-    }
-    func result() -> [String: [EpgItem]] {
+        if !ready("pl") { await ensure("pl") }
+        guard let g = packs["pl"]?.guide else { return [:] }
         var out: [String: [EpgItem]] = [:]
-        for (id, items) in progs {
-            let sorted = items.sorted { $0.start < $1.start }
-            for n in names[id] ?? [id] { let k = altKey(n); if !k.isEmpty, out[k] == nil { out[k] = sorted } }
-        }
+        for (k, i) in g.keys where !k.hasPrefix("id:") && !k.hasPrefix("~") { out[k] = g.chans[i] }
         return out
     }
+
+    private func ensure(_ cc: String) async {
+        if ready(cc) || Date().timeIntervalSince(packs[cc]?.failedAt ?? .distantPast) < 900 { return }
+        if let t = loading[cc] { await t.value; return }
+        let t = Task { await self.reload(cc) }
+        loading[cc] = t
+        await t.value
+        loading[cc] = nil
+    }
+
+    private struct Stored: Codable { var at: Date; var chans: [[[String]]]; var keys: [String: Int] }
+
+    private func reload(_ cc: String) async {
+        let file = cacheFile(cc)
+        // 1. kopia na dysku
+        if packs[cc]?.guide.isEmpty ?? true {
+            let fromDisk: (Date, XmltvGuide)? = await Task.detached(priority: .utility) {
+                guard let d = try? Data(contentsOf: file), let s = try? JSONDecoder().decode(Stored.self, from: d), Date().timeIntervalSince(s.at) < 12 * 3600 else { return nil }
+                var g = XmltvGuide()
+                g.chans = s.chans.map { $0.compactMap { r in
+                    guard r.count == 3, let a = Double(r[1]), let b = Double(r[2]) else { return nil }
+                    return EpgItem(title: r[0], start: Date(timeIntervalSince1970: a), end: Date(timeIntervalSince1970: b))
+                } }
+                g.keys = s.keys.filter { $0.value >= 0 && $0.value < g.chans.count }
+                return (s.at, g)
+            }.value
+            if let (at, g) = fromDisk, !g.isEmpty {
+                packs[cc] = Pack(guide: g, loadedAt: at)
+                dlog("epg", "zewnętrzny program TV (\(cc.uppercased())) z pamięci urządzenia: \(g.chans.count) kanałów")
+                return
+            }
+        }
+        // 2. pobranie i rozbiór w tle
+        let urls = (ExtEpg.sources[cc] ?? []).compactMap { URL(string: $0) }
+        dlog("epg", "pobieram zewnętrzny program TV (\(cc.uppercased()), \(urls.first?.host ?? "?"))…")
+        let t0 = Date()
+        var guide = XmltvGuide()
+        for u in urls {
+            guard let (tmp, resp) = try? await URLSession.shared.download(from: u), (resp as? HTTPURLResponse)?.statusCode == 200 else {
+                dlog("epg", "nie udało się pobrać: \(u.lastPathComponent)"); continue
+            }
+            let hours: Double = cc == "pl" ? 50 : 30
+            let g: XmltvGuide = await Task.detached(priority: .utility) {
+                var xml = tmp
+                var unpacked: URL?
+                if Gunzip.isGzip(tmp) {
+                    let out = tmp.deletingLastPathComponent().appendingPathComponent("epg-\(UUID().uuidString).xml")
+                    guard Gunzip.file(tmp, to: out) else { try? FileManager.default.removeItem(at: tmp); try? FileManager.default.removeItem(at: out); return XmltvGuide() }
+                    xml = out; unpacked = out
+                }
+                let g = XmltvParser.parse(file: xml, hours: hours)
+                try? FileManager.default.removeItem(at: tmp)
+                if let o = unpacked { try? FileManager.default.removeItem(at: o) }
+                return g
+            }.value
+            if g.isEmpty { dlog("epg", "nie udało się odczytać: \(u.lastPathComponent)") } else { guide.merge(g) }
+        }
+        guard !guide.isEmpty else {
+            var p = packs[cc] ?? Pack(); p.failedAt = Date(); packs[cc] = p
+            dlog("epg", "zewnętrzny program TV (\(cc.uppercased())): niedostępny – kolejna próba za 15 min")
+            return
+        }
+        let at = Date()
+        packs[cc] = Pack(guide: guide, loadedAt: at)
+        dlog("epg", "zewnętrzny program TV (\(cc.uppercased())): \(guide.chans.count) kanałów, \(Int(Date().timeIntervalSince(t0))) s")
+        let snapshot = guide
+        Task.detached(priority: .background) {
+            let st = Stored(at: at, chans: snapshot.chans.map { $0.map { [$0.title, String($0.start.timeIntervalSince1970), String($0.end.timeIntervalSince1970)] } }, keys: snapshot.keys)
+            if let d = try? JSONEncoder().encode(st) { try? d.write(to: file, options: .atomic) }
+            // plik starszej wersji aplikacji
+            try? FileManager.default.removeItem(at: file.deletingLastPathComponent().appendingPathComponent("epg-zewn.json"))
+        }
+    }
 }
 
-/// Program dla kanału: 1) dostawca, 2) ten sam kanał w innej jakości u dostawcy, 3) zewnętrzny program TV.
+/// Liczniki do raportu: skąd wziął się program TV kanału (raz na kanał w danym uruchomieniu).
+final class EpgStats {
+    static let shared = EpgStats()
+    private let lock = NSLock()
+    private var seen: [String: String] = [:]
+    func note(_ key: String, _ src: String) {
+        lock.lock(); defer { lock.unlock() }
+        if seen.count > 20000 { seen.removeAll() }
+        // „brak” nie nadpisuje wcześniejszego trafienia (lista pyta bez pobierania plików, odtwarzacz – z pobieraniem)
+        if src == "brak", let old = seen[key], old != "brak" { return }
+        seen[key] = src
+    }
+    var report: String {
+        lock.lock(); defer { lock.unlock() }
+        guard !seen.isEmpty else { return "" }
+        var n: [String: Int] = [:]
+        for v in seen.values { n[v, default: 0] += 1 }
+        func c(_ k: String) -> Int { n[k] ?? 0 }
+        return "Program TV (kanały sprawdzone w tym uruchomieniu): od dostawcy \(c("dostawca")), zewnętrzny \(c("zewnętrzny")), z innej jakości kanału \(c("inna jakość")), z innego konta \(c("inne konto")), brak \(c("brak"))\n"
+    }
+}
+
+/// Program dla kanału – kolejno: 1) dostawca, 2) zewnętrzny program TV z pamięci, 3) ten sam kanał w innej jakości u dostawcy,
+/// 4) ten sam kanał na innym koncie, 5) zewnętrzny program TV z pobraniem zbioru dla kraju kanału.
 enum EpgService {
-    static func epg(for ch: Channel, limit: Int, allowDownload: Bool) async -> [EpgItem] {
-        guard let p = Store.shared.profile else { return [] }
+    /// `profile` – konto, do którego należy kanał (domyślnie bieżące).
+    static func epg(for ch: Channel, limit: Int, allowDownload: Bool, profile: Profile? = nil) async -> [EpgItem] {
+        guard let p = profile ?? Store.shared.profile else { return [] }
         let api = Xtream(p: p)
-        let own = await api.shortEpg(ch.id, limit: limit)
-        if !own.isEmpty { return own }
-        let sibs = await MainActor.run { Library.shared.siblings(of: ch).filter { $0.epgId != nil }.prefix(2) }
-        for s in sibs {
-            let e = await api.shortEpg(s.id, limit: limit)
-            if !e.isEmpty { return e }
+        let key = "\(p.id):\(ch.id)"
+        let hasId = !(ch.epgId ?? "").trimmingCharacters(in: .whitespaces).isEmpty
+        // Kanał bez identyfikatora programu prawie nigdy nie ma programu u dostawcy – przy przewijaniu list nie pytamy o niego
+        // serwera (pytamy dopiero po włączeniu kanału); to większość zapytań, które kończyły się pustą odpowiedzią.
+        if hasId || allowDownload {
+            let own = await api.shortEpg(ch.id, limit: limit)
+            if !own.isEmpty { EpgStats.shared.note(key, "dostawca"); return own }
         }
-        if Store.shared.settings.extEpg {
-            return Array(await ExtEpg.shared.lookup(ch.name, load: allowDownload).prefix(limit))
+        let ext = Store.shared.settings.extEpg
+        if ext {
+            let e = await ExtEpg.shared.lookup(name: ch.name, epgId: ch.epgId, load: false)
+            if !e.isEmpty { EpgStats.shared.note(key, "zewnętrzny"); return Array(e.prefix(limit)) }
         }
+        let cur = Store.shared.currentId
+        if p.id == cur {
+            let sibs = await MainActor.run { Array(Library.shared.siblings(of: ch).filter { !($0.epgId ?? "").isEmpty }.prefix(2)) }
+            for s in sibs {
+                let e = await api.shortEpg(s.id, limit: limit)
+                if !e.isEmpty { EpgStats.shared.note(key, "inna jakość"); return e }
+            }
+        }
+        let donors = await MainActor.run { Library.shared.epgDonors(for: ch.name, except: p.id) }
+        for (dp, dc) in donors {
+            let e = await Xtream(p: dp).shortEpg(dc.id, limit: limit)
+            if !e.isEmpty { EpgStats.shared.note(key, "inne konto"); return e }
+        }
+        if ext && allowDownload {
+            let e = await ExtEpg.shared.lookup(name: ch.name, epgId: ch.epgId, load: true)
+            if !e.isEmpty { EpgStats.shared.note(key, "zewnętrzny"); return Array(e.prefix(limit)) }
+        }
+        EpgStats.shared.note(key, "brak")
         return []
     }
 }
