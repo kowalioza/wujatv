@@ -1,10 +1,9 @@
 {
- "version": "3.7.4",
- "url": "https://github.com/kowalioza/wujatv/releases/download/tv-3.7.4/WujaTV.ipa",
- "sha256": "570a0e1cc4744cddf558602fe8a8ba0c67cb5e72edda17e9dbe13a6aba286762",
- "size": 20438382,
+ "version": "3.7.5",
+ "url": "https://github.com/kowalioza/wujatv/releases/download/tv-3.7.5/WujaTV.ipa",
+ "sha256": "1789dd72294dfc1fc67f7c8fabff321f93db293649d9986f05363c04227b462b",
+ "size": 20444527,
  "notes": [
-  "Naprawa: w 3.7.3 aplikacja zamykała się zaraz po włączeniu kanału. Dopasowanie trybu ekranu do liczby klatek jest wyłączone do czasu wyjaśnienia przyczyny (w dzienniku zostaje tylko zapis liczby klatek kanału i trybu ekranu).",
-  "Reszta zmian z 3.7.3 zostaje: rzadsze zmiany tempa, cel zapasu z długości bieżących odcinków."
+  "Start → „Nowości · filmy i seriale”: tylko tytuły z Twoich kategorii, czyli tych, które nie są ukryte w edycji list Filmy i Seriale (na telewizorze albo w ustawieniach z przeglądarki). Zmiana ukrytych kategorii od razu odświeża nowości."
  ]
 }

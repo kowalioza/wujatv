@@ -10,18 +10,18 @@
    "iconURL": "https://raw.githubusercontent.com/kowalioza/wujatv/main/tvos-dist/icon.png",
    "versions": [
     {
-     "version": "3.7.4",
+     "version": "3.7.5",
      "date": "2026-12-02",
-     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.7.4/WujaTV.ipa",
-     "size": 20438382,
-     "localizedDescription": "Naprawa: w 3.7.3 aplikacja zamykała się zaraz po włączeniu kanału. Dopasowanie trybu ekranu do liczby klatek jest wyłączone do czasu wyjaśnienia przyczyny (w dzienniku zostaje tylko zapis liczby klatek kanału i trybu ekranu).\nReszta zmian z 3.7.3 zostaje: rzadsze zmiany tempa, cel zapasu z długości bieżących odcinków.",
+     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.7.5/WujaTV.ipa",
+     "size": 20444527,
+     "localizedDescription": "Start → „Nowości · filmy i seriale”: tylko tytuły z Twoich kategorii, czyli tych, które nie są ukryte w edycji list Filmy i Seriale (na telewizorze albo w ustawieniach z przeglądarki). Zmiana ukrytych kategorii od razu odświeża nowości.",
      "minOSVersion": "17.0"
     }
    ],
-   "version": "3.7.4",
+   "version": "3.7.5",
    "versionDate": "2026-12-02",
-   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.7.4/WujaTV.ipa",
-   "size": 20438382
+   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.7.5/WujaTV.ipa",
+   "size": 20444527
   }
  ]
 }
