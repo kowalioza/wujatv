@@ -5,7 +5,7 @@ import Foundation
 /// (także obraz z przeplotem), a cała nasza logika połączenia z dostawcą zostaje bez zmian.
 final class HLS {
     static let shared = HLS()
-    struct Seg { let seq: Int; let data: Data; let dur: Double; let disc: Bool }
+    struct Seg { let seq: Int; let data: Data; let dur: Double; let disc: Bool; let pos: Double }
 
     private let lock = NSLock()
     private var segs: [Seg] = []
@@ -15,6 +15,13 @@ final class HLS {
     private var nextSeq = 0
     private var discRemoved = 0
     private var targetDur = 2
+    /// Oś czasu obrazu do pomiaru zapasu: każdy odcinek dostaje w liście znacznik daty (EXT-X-PROGRAM-DATE-TIME) =
+    /// `base` + suma długości wszystkich wcześniejszych odcinków. Odtwarzacz Apple podaje wtedy datę odtwarzanego miejsca
+    /// (currentDate), a my wiemy, ile obrazu odebraliśmy już dalej – to jest prawdziwy zapas, niezależny od tego,
+    /// jak odtwarzacz liczy koniec swojego zakresu.
+    private var base = Date()
+    private var mediaPos = 0.0
+    private static let pdt: ISO8601DateFormatter = { let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f }()
     /// ile sekund od końca listy ma zacząć odtwarzacz (zapas docelowy)
     var startOffset: Double = 6
 
@@ -121,7 +128,7 @@ final class HLS {
 
     func reset(gen g: Int) {
         lock.lock(); defer { lock.unlock() }
-        interlaced = nil; spsLogged = false; floorSeq = nil; audioPid = -1; lastVideoTs = -1; audioChecked = 0; audioOffCount = 0; audioBrokenFlag = false; probe = []; probeLeft = 0; idrCount = 0; softKeyCount = 0; kindLogged = false; startMode = .normal; segs.removeAll(); bytes = 0; heldDur = 0; gen = g; nextSeq = 0; discRemoved = 0; targetDur = 2
+        interlaced = nil; spsLogged = false; floorSeq = nil; audioPid = -1; lastVideoTs = -1; audioChecked = 0; audioOffCount = 0; audioBrokenFlag = false; probe = []; probeLeft = 0; idrCount = 0; softKeyCount = 0; kindLogged = false; startMode = .normal; segs.removeAll(); bytes = 0; heldDur = 0; gen = g; nextSeq = 0; discRemoved = 0; targetDur = 2; base = Date(); mediaPos = 0
         cur.removeAll(); pat = nil; pmt = nil; pmtPid = -1; videoPid = -1; videoType = 0; pmtSeen = false
         started = false; segStart = -1; firstAt = nil; pendingDisc = false; info = ""; avOK = nil
     }
@@ -134,6 +141,24 @@ final class HLS {
     }
 
     var totalDuration: Double { lock.lock(); defer { lock.unlock() }; return segs.reduce(0) { $0 + $1.dur } }
+    /// Prawdziwy zapas (s): ile obrazu odebraliśmy już za miejscem, które odtwarzacz Apple właśnie pokazuje
+    /// (`playDate` = AVPlayerItem.currentDate()). Liczy się także odcinek jeszcze niezamknięty. nil – brak danych.
+    func realCushion(playDate: Date, gen g: Int) -> Double? {
+        lock.lock(); defer { lock.unlock() }
+        guard g == gen, !segs.isEmpty else { return nil }
+        var newest = mediaPos
+        if started {
+            if videoPid >= 0, segStart >= 0, lastVideoTs >= 0 {
+                var d = lastVideoTs - segStart
+                if d < -(Int64(1) << 32) { d += Int64(1) << 33 }
+                let s = Double(d) / 90000
+                if s > 0 && s < 30 { newest += s }
+            } else if videoPid < 0 { newest += min(15, Date().timeIntervalSince(segWall)) }
+        }
+        let played = playDate.timeIntervalSince(base)
+        guard played.isFinite, played > -5 else { return nil }
+        return max(0, newest - played)
+    }
     var count: Int { lock.lock(); defer { lock.unlock() }; return segs.count }
     /// Nowe otwarcie odtwarzacza: lista znów zaczyna się blisko nadawania.
     func resetFloor() { lock.lock(); floorSeq = nil; lock.unlock() }
@@ -181,6 +206,7 @@ final class HLS {
         var s = "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:\(targetDur)\n#EXT-X-MEDIA-SEQUENCE:\(first.seq)\n#EXT-X-DISCONTINUITY-SEQUENCE:\(discRemoved + discSkipped)\n" + startTag
         for x in shown {
             if x.disc { s += "#EXT-X-DISCONTINUITY\n" }
+            s += "#EXT-X-PROGRAM-DATE-TIME:" + HLS.pdt.string(from: base.addingTimeInterval(x.pos)) + "\n"
             s += String(format: "#EXTINF:%.3f,\n", x.dur) + "\(x.seq).ts\n"
         }
         return s
@@ -189,7 +215,8 @@ final class HLS {
     private func close(_ dur: Double) {
         guard cur.count > 188 * 3 else { return }
         let d = max(0.2, min(dur, 15))
-        segs.append(Seg(seq: nextSeq, data: cur, dur: d, disc: pendingDisc))
+        segs.append(Seg(seq: nextSeq, data: cur, dur: d, disc: pendingDisc, pos: mediaPos))
+        mediaPos += d
         nextSeq += 1; bytes += cur.count; pendingDisc = false; lastCloseAt = Date()
         targetDur = max(targetDur, Int(d.rounded(.up)))
         // ostatnie ~50 s (więcej niż największy zapas odtwarzacza Apple) i najwyżej 64 MB – wcześniej do 90 MB przy 4K

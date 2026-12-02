@@ -1,4 +1,8 @@
-Wersja 3.6.4.
+Wersja 3.7.0.
 
-- Naprawiona przyczyna rosnącej pamięci przy Live TV: bufor wejściowy strumienia zachowywał całą odebraną transmisję (przy długim oglądaniu jednego kanału ok. 45 MB na minutę, do 1,8 GB). Skutkiem były ostrzeżenia systemu o pamięci, przycięcia obrazu i zamykanie aplikacji. Teraz bufor zawsze trzyma tylko niepełną końcówkę pakietu (< 188 bajtów).
-- Usunięty „zawór pamięci” z 3.6.3 – nie otwiera już odtwarzacza na nowo (żadnych mignięć). Zostaje tylko zapis w dzienniku, gdyby pamięć jednak rosła.
+- Odbiór obrazu i lokalny serwer dla odtwarzacza działają z najwyższym priorytetem systemu – miniatury, okładki i przewijanie list nie mogą już opóźniać obrazu.
+- Pomiar prawdziwego zapasu odtwarzacza Apple (znaczniki dat w liście odcinków): w dzienniku i raporcie obok dotychczasowego „zapasu” jest „rzeczywisty”. Na tej podstawie w kolejnej wersji zostanie dostrojona regulacja tempa.
+- Po ponownym połączeniu z dostawcą: gdy serwer od razu nadaje nowy obraz (bez powtórki), nic już nie przepada; powtórka starszego obrazu w innym „opakowaniu” jest pomijana do najbliższej klatki kluczowej; powtarzające się tabele strumienia nie gubią już pojedynczych pakietów obrazu.
+- Sprawdzanie zajętości połączenia u dostawcy ma limit 1,5 s na pytanie (wcześniej przy awarii sieci kanał potrafił czekać 25 s).
+- Cisza serwera w trakcie ponownego łączenia jest liczona jako przerwa u dostawcy – odtwarzacz nie jest już wtedy niepotrzebnie otwierany na nowo.
+- Nowy test przy każdym budowaniu: symulacja dostawcy (zerwania, powtórki bajt w bajt i w innym opakowaniu, nowy obraz od razu, skok czasu obrazu) – obraz bez powtórek i bez dziur.

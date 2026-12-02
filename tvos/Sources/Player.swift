@@ -57,6 +57,8 @@ final class PlayerModel: NSObject, ObservableObject {
     private var videoSize = CGSize.zero
     private var duration: Double = 0
     private var cushionNow: Double = 0
+    /// prawdziwy zapas odtwarzacza Apple (z dat odcinków, HLS.realCushion); nil – nieznany
+    private var realNow: Double?
     /// pełny ekran (inaczej obraz w podglądzie w Live TV)
     @Published var fullscreen = false
     private var lastState: VLCMediaPlayerState = .stopped
@@ -460,6 +462,7 @@ final class PlayerModel: NSObject, ObservableObject {
         }
         cushionNow = c
         if abs(c - stats.cushion) >= 0.5 { stats.cushion = c }
+        realNow = avDirect ? nil : item.currentDate().flatMap { HLS.shared.realCushion(playDate: $0, gen: gen) }
         if tcs == .playing {
             avPlayed = true; avWait = nil
             if let s = stallStart { endStall(now.timeIntervalSince(s)) }
@@ -489,7 +492,7 @@ final class PlayerModel: NSObject, ObservableObject {
         if now.timeIntervalSince(avLogAt) >= 15 {
             avLogAt = now
             let ev = item.accessLog()?.events.last
-            dlog("apple", "zapas \(c.s1) s, tempo \(av.rate), zgubione klatki \(ev?.numberOfDroppedVideoFrames ?? -1), zacięcia wg odtwarzacza \(ev?.numberOfStalls ?? -1), bufor pełny: \(item.isPlaybackBufferFull), nadąża: \(item.isPlaybackLikelyToKeepUp)")
+            dlog("apple", "zapas \(c.s1) s (rzeczywisty \(realNow.map { "\($0.s1) s" } ?? "?")), tempo \(av.rate), zgubione klatki \(ev?.numberOfDroppedVideoFrames ?? -1), zacięcia wg odtwarzacza \(ev?.numberOfStalls ?? -1), bufor pełny: \(item.isPlaybackBufferFull), nadąża: \(item.isPlaybackLikelyToKeepUp)")
         }
         guard tcs == .playing, !paused, stallStart == nil, !avDirect, !placeholder, el > 1.5, edge.isFinite, edge > 0 else { return }
         if noSeek { return }   // strumień bez IDR: każdy przeskok i zmiana tempa kończyły się czarnym ekranem albo zniekształconym obrazem
@@ -1045,6 +1048,7 @@ final class PlayerModel: NSObject, ObservableObject {
         let c = Hub.shared.cushion + 1.5
         cushionNow = c
         if abs(c - stats.cushion) >= 0.5 { stats.cushion = c }
+        realNow = nil
         // VLC: bez zmian tempa – zmiana tempa na żywo powodowała w VLC gubienie klatek
     }
 
@@ -1057,7 +1061,7 @@ final class PlayerModel: NSObject, ObservableObject {
         let why = prov ? "dostawca (przerwa w dostawie danych \(gap.s1) s)" : "odtwarzacz lub sieć (dane od dostawcy płynęły)"
         stalls.append((s, dur, prov, why))
         Store.shared.qAdd(qKey, stall: true, provider: prov)
-        dlog("odtwarzacz", "zacięcie \(dur.s1) s – przyczyna: \(why); zapas był \(cushionNow.s1) s")
+        dlog("odtwarzacz", "zacięcie \(dur.s1) s – przyczyna: \(why); zapas był \(cushionNow.s1) s" + (useAV ? " (rzeczywisty \(realNow.map { "\($0.s1) s" } ?? "?"))" : ""))
         if prov {
             gapRemember(gap)
             let extra = (Store.shared.latExtra[chKey] ?? 0)
@@ -1107,7 +1111,7 @@ final class PlayerModel: NSObject, ObservableObject {
         r += "Ustawienia: opóźnienie=\(s.latency.rawValue), przeplot=\(s.deinterlace), zapasowe źródła=\(s.autoAlt)\n"
         if kind == .live, let ch = channel {
             r += "Odtwarzacz: \(engineName). \(HLS.shared.describe)\n"
-            r += "Kanał: \(ch.name) (id \(ch.id)), zapas docelowy \(target.s1) s, zapas teraz \(cushionNow.s1) s, tempo \(rateNow)\n"
+            r += "Kanał: \(ch.name) (id \(ch.id)), zapas docelowy \(target.s1) s, zapas teraz \(cushionNow.s1) s" + (useAV ? " (rzeczywisty \(realNow.map { "\($0.s1) s" } ?? "?"))" : "") + ", tempo \(rateNow)\n"
             r += "Obraz: \(Int(videoSize.width))x\(Int(videoSize.height)), przepływność ok. \(Int(Hub.shared.rate * 8 / 1000)) kb/s\n"
             r += "Zacięcia w tej sesji: \(stalls.count)\n"
             for x in stalls { r += "  \(x.at): \(x.dur.s1) s – \(x.why)\n" }

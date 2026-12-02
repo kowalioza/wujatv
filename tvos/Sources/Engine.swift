@@ -122,7 +122,8 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
     let name: String
     private let qkey: String
     private let gen: Int
-    private let q = DispatchQueue(label: "wujatv.source")
+    // najwyższy priorytet: odbiór obrazu nie może czekać na miniatury, okładki ani przewijanie list
+    private let q = DispatchQueue(label: "wujatv.source", qos: .userInteractive)
     private var session: URLSession!
     private var task: URLSessionDataTask?
     private var timer: DispatchSourceTimer?
@@ -144,23 +145,8 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
     private(set) var gaps: [(at: Date, len: Double)] = []
     var silence: Double { started ? Date().timeIntervalSince(lastByte) : 0 }
 
-    // deduplikacja po ponownym połączeniu
-    private var carry = Data()
-    private var synced = false
-    private var ring = [UInt64](repeating: 0, count: 200_000)
-    private var ringPos = 0
-    private var ringSet: [UInt64: Int] = [:]
-    private var skipping = false
-    private var matched = 0, pre = 0, misses = 0
-    private var pending = Data()
-    private var skippedPk = 0
-    // Ochrona przed powtórką po ponownym połączeniu: część serwerów wysyła wtedy jeszcze raz ostatnie kilkadziesiąt sekund
-    // w innym „opakowaniu” (inne bajty, ten sam obraz) – porównanie pakietów tego nie wykrywa, więc pilnujemy czasu obrazu.
-    private var maxPts: Int64 = -1
-    private var gatePts: Int64 = -1
-    private var gateArmed = false
-    private var gateDropping = false
-    private var gateDropped = 0
+    // składanie pakietów i usuwanie powtórek po ponownym połączeniu (TSFilter.swift)
+    private let filter = TSFilter()
     private let hostKey: String
     var maxGapSession: Double { q.sync { gaps.map { $0.len }.max() ?? 0 } }
 
@@ -192,8 +178,10 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
         c.httpMaximumConnectionsPerHost = 1
         // jak w wersji Windows: część dostawców zrywa połączenie po sekundzie, jeśli nie rozpozna odtwarzacza
         c.httpAdditionalHeaders = ["User-Agent": playerUserAgent, "Accept": "*/*", "Accept-Encoding": "identity"]
-        let oq = OperationQueue(); oq.maxConcurrentOperationCount = 1; oq.underlyingQueue = q
+        let oq = OperationQueue(); oq.maxConcurrentOperationCount = 1; oq.qualityOfService = .userInteractive; oq.underlyingQueue = q
         session = URLSession(configuration: c, delegate: self, delegateQueue: oq)
+        let g = gen
+        filter.onDiscontinuity = { HLS.shared.discontinuity(gen: g) }
     }
 
     func start() {
@@ -243,8 +231,7 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
         r.timeoutInterval = 20
         task = session.dataTask(with: r)
         gotThisAttempt = 0; attemptNew = 0; attemptAt = Date(); reconnecting = false
-        if attempt > 0 { gateArmed = maxPts >= 0; gatePts = maxPts; gateDropping = false; gateDropped = 0 }
-        if attempt > 0 { skipping = true; matched = 0; pre = 0; misses = 0; pending.removeAll(); synced = false; carry.removeAll(); skippedPk = 0 }
+        if attempt > 0 { filter.reconnected() }
         attempt += 1
         task?.resume()
     }
@@ -357,103 +344,8 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
     }
 
     // MARK: pakiety TS
-    private func hash(_ p: UnsafeRawBufferPointer) -> UInt64 {
-        var h: UInt64 = 0xcbf29ce484222325
-        for b in p { h ^= UInt64(b); h = h &* 0x100000001b3 }
-        return h
-    }
-    private func remember(_ h: UInt64) {
-        let old = ring[ringPos]
-        if old != 0, let c = ringSet[old] { if c <= 1 { ringSet.removeValue(forKey: old) } else { ringSet[old] = c - 1 } }
-        ring[ringPos] = h; ringSet[h, default: 0] += 1
-        ringPos = (ringPos + 1) % ring.count
-    }
-
     private func process(_ data: Data) {
-        carry.append(data)
-        if !synced {
-            // szukamy trzech kolejnych bajtów synchronizacji 0x47 co 188 bajtów
-            var found = -1
-            carry.withUnsafeBytes { b in
-                let n = b.count
-                var i = 0
-                while i + 376 < n {
-                    if b[i] == 0x47 && b[i + 188] == 0x47 && b[i + 376] == 0x47 { found = i; break }
-                    i += 1
-                }
-            }
-            if found < 0 { if carry.count > 1_000_000 { carry = Data(carry.suffix(400)) }; return }
-            if found > 0 { carry = Data(carry.dropFirst(found)) }
-            synced = true
-        }
-        let n = carry.count / 188 * 188
-        guard n > 0 else { return }
-        var out = Data(capacity: n)
-        carry.withUnsafeBytes { all in
-            var i = 0
-            while i < n {
-                let p = UnsafeRawBufferPointer(rebasing: all[i..<(i + 188)])
-                i += 188
-                if p[0] != 0x47 { synced = false; continue }
-                let pid = (Int(p[1] & 0x1F) << 8) | Int(p[2])
-                let h = hash(p)
-                if skipping {
-                    if ringSet[h] != nil { matched += 1; misses = 0; pending.removeAll(); skippedPk += 1; continue }
-                    if matched == 0 {
-                        pre += 1
-                        if pre > 150_000 { skipping = false; HLS.shared.discontinuity(gen: gen); dlog("źródło", "po ponownym połączeniu brak wspólnego fragmentu – kontynuacja"); }
-                        else { continue }
-                    } else {
-                        if pid == 0 || pid == 0x1FFF { continue }
-                        misses += 1
-                        pending.append(contentsOf: p)
-                        if misses < 3 { continue }
-                        skipping = false
-                        dlog("źródło", "po ponownym połączeniu pominięto \(skippedPk) powtórzonych pakietów (\((Double(skippedPk * 188) / max(Hub.shared.rate, 1)).s1) s obrazu)")
-                        out.append(pending); pending.removeAll()
-                        continue
-                    }
-                }
-                // czas obrazu z nagłówka PES (pakiet zaczynający klatkę obrazu)
-                if p[1] & 0x40 != 0 {
-                    let afc = Int(p[3] >> 4) & 3
-                    var off = 4
-                    if afc & 2 != 0 { off = 5 + Int(p[4]) }
-                    if afc & 1 != 0, off + 14 < 188, p[off] == 0, p[off + 1] == 0, p[off + 2] == 1, p[off + 3] & 0xF0 == 0xE0, p[off + 7] & 0x80 != 0 {
-                        let pts = (Int64(p[off + 9] >> 1) & 7) << 30 | Int64(p[off + 10]) << 22 | Int64(p[off + 11] >> 1) << 15 | Int64(p[off + 12]) << 7 | Int64(p[off + 13] >> 1)
-                        if gateArmed {
-                            var d = pts - gatePts
-                            if d > Int64(1) << 32 { d -= Int64(1) << 33 } else if d < -(Int64(1) << 32) { d += Int64(1) << 33 }
-                            let sec = Double(d) / 90000
-                            if !gateDropping {
-                                if sec <= -1.0 && sec > -240 { gateDropping = true }                 // serwer zaczął od starszego obrazu
-                                else { gateArmed = false; if sec < -240 || sec > 60 { HLS.shared.discontinuity(gen: gen) } }
-                            }
-                            if gateDropping {
-                                let rai = afc & 2 != 0 && p[4] > 0 && p[5] & 0x40 != 0
-                                if sec > 0 && (rai || sec > 2) {
-                                    gateArmed = false; gateDropping = false
-                                    dlog("źródło", "po ponownym połączeniu serwer powtórzył starszy obraz – pominięto \((Double(gateDropped * 188) / max(Hub.shared.rate, 1)).s1) s powtórki")
-                                }
-                            }
-                        }
-                        if !gateDropping {
-                            var d = pts - maxPts
-                            if d > Int64(1) << 32 { d -= Int64(1) << 33 } else if d < -(Int64(1) << 32) { d += Int64(1) << 33 }
-                            if maxPts < 0 || d > 0 || d < -Int64(90000 * 30) { maxPts = pts }
-                        }
-                    }
-                }
-                if gateDropping { gateDropped += 1; continue }
-                remember(h)
-                out.append(contentsOf: p)
-            }
-        }
-        // Reszta po pełnych pakietach (< 188 bajtów) jako NOWE, zwarte dane. Wcześniej było tu carry.removeFirst(n):
-        // na typie Data to tylko przesuwa początek, a cała dotychczasowa pamięć zostaje – przy długim oglądaniu jednego
-        // kanału bufor rósł o przepływność kanału (zmierzone ok. 45 MB na minutę, do 1,8 GB), aż system zaczynał
-        // ostrzegać o pamięci (przycięcia obrazu) i w końcu zamykał aplikację. Zwalniało się tylko przy ponownym połączeniu.
-        carry = (synced && n < carry.count) ? Data(carry.dropFirst(n)) : Data()
+        let out = filter.process(data, rate: Hub.shared.rate)
         guard !out.isEmpty else { return }
         if !started { started = true; dlog("źródło", "pierwsze dane po \(Date().timeIntervalSince(attemptAt).s1) s") }
         if let p = probeAt {
@@ -475,7 +367,9 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
         q.sync {
             let now = Date()
             var g = gaps.filter { now.timeIntervalSince($0.at) < s }.map { $0.len }.max() ?? 0
-            if started && !reconnecting { g = max(g, now.timeIntervalSince(lastByte) >= 1.5 ? now.timeIntervalSince(lastByte) : 0) }
+            // trwająca cisza liczy się także w trakcie ponownego łączenia – wcześniej wtedy wychodziło „dane płyną”,
+            // przez co odtwarzacz był niepotrzebnie otwierany na nowo, a zacięcie przypisywane odtwarzaczowi zamiast dostawcy
+            if started { let sil = now.timeIntervalSince(lastByte); if sil >= 1.5 { g = max(g, sil) } }
             return g
         }
     }
@@ -532,7 +426,7 @@ final class LocalServer {
         lock.unlock()
         guard lfd >= 0 else { dlog("serwer", "nie udało się uruchomić lokalnego serwera"); return }
         dlog("serwer", why == nil ? "lokalny serwer na porcie \(port)" : "lokalny serwer uruchomiony ponownie na porcie \(port) (\(why!))")
-        Thread.detachNewThread { [weak self] in
+        let acceptThread = Thread { [weak self] in
             var errors = 0
             while true {
                 var ca = sockaddr_in()
@@ -556,9 +450,14 @@ final class LocalServer {
                 setsockopt(c, SOL_SOCKET, SO_SNDTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
                 setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
                 let local = ca.sin_addr.s_addr == in_addr_t(0x7F000001).bigEndian
-                Thread.detachNewThread { self?.serve(c, local: local); close(c) }
+                // obraz dla odtwarzacza (lokalne połączenia) z najwyższym priorytetem; strona ustawień z sieci – zwykłym
+                let t = Thread { self?.serve(c, local: local); close(c) }
+                t.qualityOfService = local ? .userInteractive : .utility
+                t.start()
             }
         }
+        acceptThread.qualityOfService = .userInteractive
+        acceptThread.start()
     }
 
     /// Po powrocie aplikacji z tła gniazdo nasłuchujące bywa martwe (system zabiera je uśpionym aplikacjom) –
@@ -751,6 +650,13 @@ func localIPAddress() -> String? {
 
 final class TextBox: @unchecked Sendable { var text = "" }
 
+/// Jednorazowy znacznik (pierwszy chętny wygrywa) – do wyścigu „odpowiedź albo limit czasu”.
+final class OnceFlag: @unchecked Sendable {
+    private let l = NSLock()
+    private var done = false
+    func claim() -> Bool { l.lock(); defer { l.unlock() }; if done { return false }; done = true; return true }
+}
+
 /// Pilnuje, żeby aplikacja nie miała u dostawcy dwóch połączeń ze strumieniem naraz na koncie z limitem 1.
 /// Zapamiętuje, kiedy na danym koncie zamknęliśmy ostatnie połączenie; nowe czeka, aż dostawca pokaże 0 aktywnych
 /// połączeń (sprawdzenie przez API konta, nie liczy się jako połączenie ze strumieniem), najwyżej ok. 4 s.
@@ -767,16 +673,29 @@ final class ConnGate {
     /// czekamy tylko na kontach z limitem 1 i tylko, gdy połączenie zamknęliśmy przed chwilą
     func needsWait(_ acct: String) -> Bool { limit(acct) <= 1 && sinceClose(acct) < 5 }
 
-    func waitFree(_ acct: String, check: () async -> Int?) async -> (waited: Double, how: String) {
+    /// Każde pytanie API konta ma własny limit czasu 1,5 s: przy chwilowej awarii sieci zapytanie potrafiło wisieć 25 s
+    /// (zmierzone w raporcie: kanał czekał 25,2 s na „zwolnienie połączenia”). Całe czekanie trwa najwyżej ok. 4 s.
+    func waitFree(_ acct: String, check: @escaping () async -> Int?) async -> (waited: Double, how: String) {
         let t0 = Date()
         while Date().timeIntervalSince(t0) < 4 {
-            if let a = await check() {
+            let left = 4 - Date().timeIntervalSince(t0)
+            let r = await ConnGate.within(min(1.5, max(0.3, left)), check)
+            if r.done, let a = r.value {
                 if a < limit(acct) { return (Date().timeIntervalSince(t0), "aktywne połączenia: \(a)") }
             } else if sinceClose(acct) > 1.5 {
-                return (Date().timeIntervalSince(t0), "brak odpowiedzi API konta – minęło 1,5 s")
+                return (Date().timeIntervalSince(t0), r.done ? "brak odpowiedzi API konta – minęło 1,5 s" : "API konta nie odpowiedziało w 1,5 s – minęło 1,5 s od zamknięcia")
             }
             try? await Task.sleep(nanoseconds: 350_000_000)
         }
         return (Date().timeIntervalSince(t0), "limit czasu 4 s")
+    }
+
+    /// Wynik pytania albo nic po `secs` sekundach (pytanie jest wtedy przerywane, nie czekamy na nie).
+    static func within(_ secs: Double, _ check: @escaping () async -> Int?) async -> (done: Bool, value: Int?) {
+        let once = OnceFlag()
+        return await withCheckedContinuation { (k: CheckedContinuation<(done: Bool, value: Int?), Never>) in
+            let t = Task { let v = await check(); if once.claim() { k.resume(returning: (true, v)) } }
+            DispatchQueue.global().asyncAfter(deadline: .now() + secs) { if once.claim() { t.cancel(); k.resume(returning: (false, nil)) } }
+        }
     }
 }

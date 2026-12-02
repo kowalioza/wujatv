@@ -1,12 +1,14 @@
 import Foundation
 import Darwin
 
-// Test odporności parsera strumienia TS (HLS.swift) – kompilowany na maszynie budującej razem z HLS.swift:
-//   swiftc -O tvos/Sources/HLS.swift tvos/Tests/main.swift -o hlsfuzz && ./hlsfuzz
+// Testy silnika na żywo – kompilowane na maszynie budującej razem z HLS.swift i TSFilter.swift:
+//   swiftc -O tvos/Sources/HLS.swift tvos/Sources/TSFilter.swift tvos/Tests/main.swift -o hlsfuzz && ./hlsfuzz
 // Najpierw poprawny strumień (H.264 + AAC), potem tysiące uszkodzonych wariantów. Każdy błąd zakresu / pustej wartości
 // kończy program błędem – CI wtedy przerywa budowanie, zanim wersja trafi na Apple TV.
 
-func dlog(_ tag: String, _ text: String) {}
+var logLines: [String] = []
+func dlog(_ tag: String, _ text: String) { logLines.append("[\(tag)] \(text)") }
+extension Double { var s1: String { String(format: "%.1f", self) } }
 
 struct RNG { var s: UInt64; mutating func next() -> UInt64 { s ^= s << 13; s ^= s >> 7; s ^= s << 17; return s }
     mutating func int(_ n: Int) -> Int { Int(next() % UInt64(max(n, 1))) } }
@@ -139,3 +141,160 @@ let grewNew = soak(false)
 let grewOld = soak(true)
 print(String(format: "bufor wejściowy, 300 MB transmisji: nowa metoda +%.0f MB, stara metoda (removeFirst) +%.0f MB", grewNew, grewOld))
 guard grewNew < 30 else { print("BŁĄD: bufor wejściowy rośnie razem z transmisją"); exit(1) }
+
+
+// 4. Symulacja dostawcy: zerwanie połączenia i różne zachowania serwera po ponownym połączeniu (TSFilter).
+// Sprawdzamy to, co widz zobaczyłby na ekranie: obraz bez powtórek (czas obrazu tylko rośnie) i bez dziur.
+func fail(_ m: String) -> Never { print("BŁĄD: " + m); print(logLines.suffix(12).joined(separator: "\n")); exit(1) }
+/// strumień o losowej treści (jak prawdziwy obraz), klatka kluczowa co 1 s; `from` – numer pierwszej klatki, `tsBase` – przesunięcie czasu
+func randStream(frames: Range<Int>, seed: UInt64, tsBase: Int64 = 90_000) -> [UInt8] {
+    var r = RNG(s: seed)
+    var s: [UInt8] = []
+    for f in frames {
+        let ts = tsBase + Int64(f) * 3600
+        if f % 25 == 0 { s += pat(); s += pmt() }
+        let key = f % 25 == 0
+        let nal: [UInt8] = key ? [0, 0, 0, 1, 0x67, 0x64, 0, 0x28, 0, 0, 0, 1, 0x68, 0xEE, 0x3C, 0x80, 0, 0, 0, 1, 0x65] : [0, 0, 0, 1, 0x41]
+        let body = (0..<(key ? 3000 : 400 + r.int(800))).map { _ in UInt8(truncatingIfNeeded: r.next()) }
+        s += pes(pid: 0x101, stream: 0xE0, ts: ts, payload: nal + body, key: key)
+        if f % 2 == 0 { s += pes(pid: 0x102, stream: 0xC0, ts: ts, payload: [0xFF, 0xF1, 0x50, 0x80] + (0..<300).map { _ in UInt8(truncatingIfNeeded: r.next()) }, key: false) }
+    }
+    return s
+}
+/// numer bajtu, od którego zaczyna się klatka `f` (pierwszy pakiet PES obrazu o tym czasie)
+func offsetOfFrame(_ s: [UInt8], _ f: Int, tsBase: Int64 = 90_000) -> Int {
+    var i = 0
+    while i + 188 <= s.count {
+        let ok: Bool = s.withUnsafeBytes { b in TSFilter.videoPTS(UnsafeRawBufferPointer(rebasing: b[i..<(i + 188)])) == tsBase + Int64(f) * 3600 }
+        if ok { return i }
+        i += 188
+    }
+    return s.count
+}
+/// podaje dane filtrowi w porcjach o losowej długości (jak z sieci – nie po pełnych pakietach)
+func pump(_ f: TSFilter, _ s: ArraySlice<UInt8>, into out: inout [UInt8]) {
+    var i = s.startIndex
+    while i < s.endIndex {
+        let e = min(s.endIndex, i + 1 + rng.int(40_000))
+        out += f.process(Data(s[i..<e]), rate: 30_000)
+        i = e
+    }
+}
+/// czasy obrazu (s) kolejnych klatek w danych wyjściowych
+func videoTimes(_ s: [UInt8]) -> [Double] {
+    var t: [Double] = []
+    var i = 0
+    s.withUnsafeBytes { b in
+        while i + 188 <= b.count { if let p = TSFilter.videoPTS(UnsafeRawBufferPointer(rebasing: b[i..<(i + 188)])) { t.append(Double(p) / 90000) }; i += 188 }
+    }
+    return t
+}
+func mediaPackets(_ s: [UInt8]) -> [[UInt8]] {
+    stride(from: 0, to: s.count / 188 * 188, by: 188).compactMap { i in
+        let pid = (Int(s[i + 1] & 0x1F) << 8) | Int(s[i + 2])
+        return pid == 0x101 || pid == 0x102 ? Array(s[i..<(i + 188)]) : nil
+    }
+}
+func checkTimeline(_ name: String, _ out: [UInt8], maxGap: Double, last: Double) {
+    let t = videoTimes(out)
+    guard t.count > 10 else { fail("\(name): prawie brak obrazu na wyjściu (\(t.count) klatek)") }
+    for k in 1..<t.count where t[k] <= t[k - 1] { fail("\(name): powtórzony obraz – czas \(t[k]) s po \(t[k - 1]) s") }
+    let gaps = zip(t.dropFirst(), t).map { $0 - $1 }
+    if let g = gaps.max(), g > maxGap { fail("\(name): dziura w obrazie \(String(format: "%.2f", g)) s (dozwolone \(maxGap) s)") }
+    if abs((t.last ?? 0) - last) > 0.05 { fail("\(name): obraz kończy się na \(t.last ?? 0) s, oczekiwano \(last) s") }
+    print("  \(name): klatek \(t.count), największa przerwa \(String(format: "%.2f", gaps.max() ?? 0)) s – OK")
+}
+print("symulacja dostawcy:")
+let total = 60 * 25, cutF = 30 * 25
+let base1 = randStream(frames: 0..<total, seed: 11)
+let lastT = (90_000 + Double(total - 1) * 3600) / 90000
+for round in 0..<20 {
+    // A. serwer po ponownym połączeniu wysyła jeszcze raz ostatnie ~10–25 s bajt w bajt (najczęstszy przypadek w raportach)
+    do {
+        let f = TSFilter(); var out: [UInt8] = []
+        let cut = offsetOfFrame(base1, cutF) + 188 * rng.int(400) + rng.int(188)   // zerwanie w środku pakietu
+        pump(f, base1[0..<cut], into: &out)
+        f.reconnected()
+        let back = offsetOfFrame(base1, cutF - (250 + rng.int(375)))
+        pump(f, base1[back...], into: &out)
+        if mediaPackets(out) != mediaPackets(base1) { fail("A: obraz po ponownym połączeniu różni się od nadanego (powtórka albo dziura)") }
+        if round == 0 { checkTimeline("A powtórka bajt w bajt", out, maxGap: 0.05, last: lastT) }
+    }
+    // B. serwer powtarza starszy obraz w innym „opakowaniu” (te same czasy, inne bajty)
+    do {
+        let f = TSFilter(); var out: [UInt8] = []
+        let cut = offsetOfFrame(base1, cutF + rng.int(20))
+        pump(f, base1[0..<cut], into: &out)
+        f.reconnected()
+        let back = cutF - (100 + rng.int(500))
+        let other = randStream(frames: back..<total, seed: 99 + UInt64(round))
+        pump(f, other[...], into: &out)
+        if round == 0 { checkTimeline("B powtórka w innym opakowaniu", out, maxGap: 1.05, last: lastT) }
+        else { let t = videoTimes(out); for k in 1..<t.count where t[k] <= t[k - 1] { fail("B: powtórzony obraz") } }
+    }
+    // C. serwer po przerwie nadaje od razu nowy obraz (bez powtórki) – nic z nowego obrazu nie może przepaść
+    do {
+        let f = TSFilter(); var out: [UInt8] = []
+        let cut = offsetOfFrame(base1, cutF)
+        pump(f, base1[0..<cut], into: &out)
+        f.reconnected()
+        let gapF = 25 + rng.int(100)
+        let fresh = randStream(frames: (cutF + gapF)..<total, seed: 500 + UInt64(round))
+        pump(f, fresh[...], into: &out)
+        let t = videoTimes(out)
+        let firstNew = (90_000 + Double(cutF + gapF) * 3600) / 90000
+        guard let k = t.firstIndex(where: { $0 >= firstNew - 0.001 }), t[k] - firstNew < 0.05 else { fail("C: nowy obraz po ponownym połączeniu przepadł (pierwsza klatka po przerwie: \(t.first { $0 >= firstNew } ?? -1) s, oczekiwano \(firstNew) s)") }
+        if round == 0 { checkTimeline("C nowy obraz od razu", out, maxGap: Double(gapF) / 25 + 0.06, last: lastT) }
+    }
+}
+// D. serwer uruchomił koder od nowa – czas obrazu skacze o godzinę: obraz płynie dalej, odcinek dostaje znacznik nieciągłości
+do {
+    let f = TSFilter(); var out: [UInt8] = []; var discs = 0
+    f.onDiscontinuity = { discs += 1 }
+    pump(f, base1[0..<offsetOfFrame(base1, cutF)], into: &out)
+    f.reconnected()
+    let jumped = randStream(frames: 0..<500, seed: 777, tsBase: 90_000 + 3600 * 90_000)
+    pump(f, jumped[...], into: &out)
+    let t = videoTimes(out)
+    guard discs == 1, (t.last ?? 0) > 3600 else { fail("D: skok czasu obrazu – nieciągłości \(discs), ostatni czas \(t.last ?? 0) s") }
+    print("  D skok czasu obrazu: nieciągłość zgłoszona, obraz płynie dalej – OK")
+}
+// E. długa transmisja przez prawdziwy filtr – pamięć filtra nie może rosnąć razem z danymi
+do {
+    let f = TSFilter()
+    let blob = randStream(frames: 0..<(25 * 120), seed: 4242)
+    let m0 = footprintMB(); var peak = m0
+    for k in 0..<40 {
+        var i = 0
+        while i < blob.count { let e = min(blob.count, i + 65_536 + 7); _ = f.process(Data(blob[i..<e]), rate: 30_000); i = e }
+        if k == 20 { f.reconnected() }
+        peak = max(peak, footprintMB())
+    }
+    let mb = Double(blob.count * 40) / 1_048_576
+    print(String(format: "  E filtr, %.0f MB transmisji: pamięć +%.0f MB", mb, peak - m0))
+    guard peak - m0 < 60 else { fail("filtr strumienia zajmuje coraz więcej pamięci") }
+}
+
+// 5. Znaczniki dat w liście HLS (pomiar prawdziwego zapasu odtwarzacza Apple)
+do {
+    gen += 1
+    h.reset(gen: gen)
+    h.startMode = .full
+    let s = randStream(frames: 0..<(25 * 20), seed: 31337)
+    var i = 0
+    while i < s.count { let e = min(s.count, i + 188 * 50); h.feed(Data(s[i..<e]), gen: gen); i = e }
+    guard let pl = h.playlist(gen: gen) else { fail("lista HLS nie powstała") }
+    let lines = pl.split(separator: "\n")
+    let pdt = lines.filter { $0.hasPrefix("#EXT-X-PROGRAM-DATE-TIME:") }
+    let inf = lines.filter { $0.hasPrefix("#EXTINF:") }
+    guard pdt.count == inf.count, pdt.count >= 3 else { fail("znaczniki dat: \(pdt.count), odcinków: \(inf.count)") }
+    let fmt = ISO8601DateFormatter(); fmt.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    guard let d0 = fmt.date(from: String(pdt[0].dropFirst("#EXT-X-PROGRAM-DATE-TIME:".count))),
+          let d1 = fmt.date(from: String(pdt[1].dropFirst("#EXT-X-PROGRAM-DATE-TIME:".count))) else { fail("nieczytelna data w liście") }
+    let dur0 = Double(inf[0].dropFirst(8).dropLast()) ?? -1
+    guard abs(d1.timeIntervalSince(d0) - dur0) < 0.01 else { fail("daty odcinków nie zgadzają się z ich długością") }
+    let listed = inf.compactMap { Double($0.dropFirst(8).dropLast()) }.reduce(0, +)
+    guard let rc = h.realCushion(playDate: d0, gen: gen), rc >= listed - 0.01, rc <= listed + 1.1 else { fail("zapas rzeczywisty \(String(describing: h.realCushion(playDate: d0, gen: gen))) przy liście \(listed) s") }
+    print(String(format: "znaczniki dat w liście: %d odcinków, zapas od początku listy %.1f s (lista %.1f s) – OK", inf.count, rc, listed))
+}
+print("WSZYSTKIE TESTY ZALICZONE")
