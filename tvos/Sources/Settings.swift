@@ -113,6 +113,7 @@ struct SettingsView: View {
                     .buttonStyle(CardStyle(selected: (store.settings.engine ?? "auto") == e.0, radius: 12, padV: 10, fireWhenSelected: false))
             }
             toggle("Usuwanie przeplotu w VLC (1080i/576i)", $store.settings.deinterlace)
+            toggle("Przełączaj ekran 50/60 Hz dla kanałów z USA (ekran gaśnie na 1–2 s)", $store.settings.matchRate)
             toggle("Automatyczne zapasowe źródło, gdy kanał się zacina", $store.settings.autoAlt)
         case .subs:
             toggle("Polskie napisy automatycznie, gdy dźwięk nie jest po polsku", $store.settings.autoSubs)

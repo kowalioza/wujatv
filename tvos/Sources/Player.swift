@@ -590,27 +590,30 @@ final class PlayerModel: NSObject, ObservableObject {
         return win.avDisplayManager
     }
     private func matchDisplay(fps: Double, size: CGSize, hevc: Bool) {
-        // typowe liczby klatek nadawców: 25/50 (Europa), 29,97/59,94 (USA), 23,976 (film)
-        let std: [Float] = [23.976, 25, 29.97, 50, 59.94]
-        guard fps > 20, let rate = std.min(by: { abs(Double($0) - fps) < abs(Double($1) - fps) }), abs(Double(rate) - fps) < 1.6 else { return }
+        // Prosimy tylko o „rodzinę” odświeżania: 50 Hz dla 25/50 klatek (Europa), 59,94 Hz dla 30/60 (USA), 23,976 dla filmu.
+        // W 3.9.0 prośba szła osobno dla 25 i dla 50 klatek – ekran gasł przy zwykłej zmianie kanału. Teraz tryb zmienia się
+        // najwyżej przy przejściu między kanałem europejskim a amerykańskim, i tylko po włączeniu tej opcji w Ustawieniach.
+        guard fps > 20 else { return }
+        let rate: Float = fps < 24.5 ? 23.976 : (abs(fps - 25) < 1.2 || abs(fps - 50) < 2.4) ? 50 : 59.94
         let hz = UIScreen.main.maximumFramesPerSecond
-        let fits = hz > 0 && abs((Double(hz) / Double(rate)).rounded() * Double(rate) - Double(hz)) < 0.5
-        guard let dm = displayManager else {
-            note("obraz \(rate) kl/s, ekran \(hz) Hz – system nie udostępnia przełączania trybu ekranu")
+        let fits = hz > 0 && abs(Double(hz) - Double(rate)) < 1
+        guard Store.shared.settings.matchRate, !placeholder else {
+            note("obraz \(stats.fps) kl/s, ekran \(hz) Hz" + (fits ? " – pasują do siebie" : " – nie pasują (ruch może być nierówny; przełączanie ekranu jest wyłączone w Ustawieniach aplikacji)"))
             return
         }
+        guard let dm = displayManager else { note("obraz \(stats.fps) kl/s, ekran \(hz) Hz – system nie udostępnia przełączania trybu ekranu"); return }
         guard dm.isDisplayCriteriaMatchingEnabled else {
-            note("obraz \(rate) kl/s, ekran \(hz) Hz" + (fits ? " – pasują do siebie" : " – NIE pasują: ruch będzie nierówny. Włącz w Apple TV: Ustawienia → Wideo i audio → Dopasuj zawartość → Dopasuj liczbę klatek"))
+            note("obraz \(stats.fps) kl/s, ekran \(hz) Hz" + (fits ? " – pasują do siebie" : " – nie pasują; w Apple TV wyłączone jest „Dopasuj liczbę klatek”"))
             return
         }
-        if abs(rate - dispRate) < 0.01 { return }
+        if abs(rate - dispRate) < 0.01 || (dispRate == 0 && fits) { return }   // ekran już pracuje w zgodnym trybie – nic nie ruszamy
         var fd: CMFormatDescription?
         CMVideoFormatDescriptionCreate(allocator: kCFAllocatorDefault, codecType: hevc ? kCMVideoCodecType_HEVC : kCMVideoCodecType_H264,
                                        width: Int32(max(size.width, 16)), height: Int32(max(size.height, 16)), extensions: nil, formatDescriptionOut: &fd)
         guard let f = fd else { return }
         dm.preferredDisplayCriteria = AVDisplayCriteria(refreshRate: rate, formatDescription: f)
         dispRate = rate
-        note("obraz \(rate) kl/s – poproszono system o zgodny tryb ekranu (ekran był \(hz) Hz)")
+        note("obraz \(stats.fps) kl/s – poproszono system o tryb \(rate) Hz (ekran był \(hz) Hz)")
     }
     private func note(_ t: String) { if t != dispNote { dispNote = t; dlog("ekran", t) } }
     /// po wyjściu z odtwarzacza – ekran wraca do trybu systemowego
@@ -1022,7 +1025,11 @@ final class PlayerModel: NSObject, ObservableObject {
             if let id = channel?.id { vlcOnly.insert(id) }
             if avOpened && !pictureLogged { fallbackToVLC("uszkodzony dźwięk u dostawcy – odtwarzacz Apple nie ruszy"); return }
         }
-        if kind == .live, !vlcOpened, !avOpened, !Hub.shared.hasData, !directFallback, !noDataHandled, !placeholder, now.timeIntervalSince(sessionAt) > noDataLimit {
+        // Gdy źródło właśnie ponawia połączenie (czeka na zwolnienie połączenia u dostawcy albo dopiero co się połączyło),
+        // dajemy mu dokończyć – najwyżej do 15 s. Raport 3.9.0: ponowne połączenie ruszyło 0,7 s przed limitem i kanał
+        // niepotrzebnie przeszedł na inne konto.
+        if kind == .live, !vlcOpened, !avOpened, !Hub.shared.hasData, !directFallback, !noDataHandled, !placeholder, now.timeIntervalSince(sessionAt) > noDataLimit,
+           !(source?.retryInProgress == true && now.timeIntervalSince(sessionAt) < 15) {
             noDataHandled = true
             ttfbNote(provKey, noDataLimit * 1.5)
             dlog("odtwarzacz", "źródło „\(title)” nie przysłało danych przez \(noDataLimit.s1) s")

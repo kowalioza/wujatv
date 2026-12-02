@@ -78,6 +78,11 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
     /// ile czekać na odpowiedź serwera, zanim ponowimy to samo połączenie (raz) – ustawia odtwarzacz z historii konta
     var firstWait = 3.0
     private var gotResponse = false
+    private let busyLock = NSLock()
+    private var busyUntil = Date.distantPast
+    /// Źródło jest w trakcie ponownej próby: czeka na zwolnienie połączenia u dostawcy albo dopiero co się połączyło.
+    var retryInProgress: Bool { busyLock.lock(); defer { busyLock.unlock() }; return Date() < busyUntil }
+    private func busy(_ s: Double) { busyLock.lock(); busyUntil = Date().addingTimeInterval(s); busyLock.unlock() }
     private var earlyRetries = 0
     var slotCheck: (() async -> Int?)?
 
@@ -131,6 +136,7 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
         guard !stopped else { return }
         guard let chk = slotCheck, ConnGate.shared.needsWait(acct) else { connect(); return }
         let a = acct
+        if attempt > 0 { busy(ConnGate.shared.maxWait(a) + 4) }
         Task { [weak self] in
             let w = await ConnGate.shared.waitFree(a, check: chk)
             self?.q.async { [weak self] in
@@ -149,7 +155,7 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
         r.timeoutInterval = 20
         task = session.dataTask(with: r)
         gotThisAttempt = 0; attemptNew = 0; attemptAt = Date(); reconnecting = false; gotResponse = false
-        if attempt > 0 { filter.reconnected() }
+        if attempt > 0 { filter.reconnected(); busy(4) }
         attempt += 1
         task?.resume()
     }
@@ -180,6 +186,10 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
             // połączenie z tym samym źródłem zwykle od razu działa. Ponawiamy raz, zanim odtwarzacz sięgnie po inne konto.
             if !gotResponse, task != nil, earlyRetries < 1, now.timeIntervalSince(attemptAt) > firstWait {
                 earlyRetries += 1
+                // połączenie zawisło zaraz po czekaniu przerwanym limitem czasu (dostawca nadal pokazywał stare połączenie):
+                // na tym koncie trzeba czekać do faktycznego zwolnienia
+                if lagProbe { lagProbe = false; ConnGate.shared.hung(acct) }
+                busy(ConnGate.shared.maxWait(acct) + 5)
                 dlog("źródło", "serwer nie odpowiedział w \(firstWait.s1) s – ponawiam połączenie z tym samym źródłem")
                 reconnect("ponowienie bez odpowiedzi serwera", delay: 0, countFail: false)
                 return
@@ -633,11 +643,22 @@ final class ConnGate {
     /// Na takim koncie każda zmiana kanału kosztowała 4 s czekania. Po 2 takich udanych połączeniach czekamy najwyżej 1,2 s;
     /// gdy połączenie po skróconym czekaniu zostanie odrzucone – wracamy do pełnych 4 s.
     private var lagOK: [String: Int] = (UserDefaults.standard.dictionary(forKey: "connLag") as? [String: Int]) ?? [:]
-    func maxWait(_ acct: String) -> Double { lock.lock(); defer { lock.unlock() }; return (lagOK[acct] ?? 0) >= 2 ? 1.2 : 4 }
+    /// konta, na których połączenie przed faktycznym zwolnieniem poprzedniego zawisa – czekamy do zwolnienia, najwyżej 8 s
+    private var strict: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "connStrict") ?? [])
+    func maxWait(_ acct: String) -> Double { lock.lock(); defer { lock.unlock() }; return strict.contains(acct) ? 8 : (lagOK[acct] ?? 0) >= 2 ? 1.2 : 4 }
+    func hung(_ acct: String) {
+        lock.lock()
+        let new = strict.insert(acct).inserted
+        lagOK[acct] = 0
+        let s = Array(strict), d = lagOK
+        lock.unlock()
+        UserDefaults.standard.set(s, forKey: "connStrict"); UserDefaults.standard.set(d, forKey: "connLag")
+        if new { dlog("źródło", "konto: połączenie przed zwolnieniem poprzedniego zawisa – od teraz czekam na zwolnienie do 8 s") }
+    }
     func learned(_ acct: String, ok: Bool) {
         lock.lock()
         let before = lagOK[acct] ?? 0
-        lagOK[acct] = ok ? min(5, before + 1) : 0
+        lagOK[acct] = ok && !strict.contains(acct) ? min(5, before + 1) : 0
         let d = lagOK
         lock.unlock()
         UserDefaults.standard.set(d, forKey: "connLag")

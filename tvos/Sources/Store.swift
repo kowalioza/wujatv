@@ -54,6 +54,7 @@ struct AppSettings: Codable, Equatable {
         autoSubs = (try? c.decode(Bool.self, forKey: .autoSubs)) ?? true
         autoNext = (try? c.decode(Bool.self, forKey: .autoNext)) ?? true
         extEpg = (try? c.decode(Bool.self, forKey: .extEpg)) ?? true
+        matchRate = (try? c.decode(Bool.self, forKey: .matchRate)) ?? false
         evKeywords = (try? c.decode([String].self, forKey: .evKeywords)) ?? EventRules.defaultKeywords
         evCats = (try? c.decode([String: [String]].self, forKey: .evCats)) ?? [:]
         evNoRepeats = (try? c.decode(Bool.self, forKey: .evNoRepeats)) ?? true
@@ -80,6 +81,9 @@ struct AppSettings: Codable, Equatable {
     static let subPoss = ["nisko", "wyżej"]
     /// zewnętrzny program TV dla kanałów bez programu od dostawcy
     var extEpg = true
+    /// przełączanie trybu ekranu między 50 Hz (kanały europejskie) a 60 Hz (kanały z USA) – domyślnie wyłączone,
+    /// bo każde przełączenie to 1–2 s czarnego ekranu
+    var matchRate = false
     var latency: LatencyMode = .low
     var deinterlace: Bool = true
     var autoAlt: Bool = true
