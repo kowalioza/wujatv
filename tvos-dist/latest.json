@@ -1,11 +1,10 @@
 {
- "version": "3.11.1",
- "url": "https://github.com/kowalioza/wujatv/releases/download/tv-3.11.1/WujaTV.ipa",
- "sha256": "4313639bfc5945ae23f16a229186113d9283189521d383003f2d8759072a517c",
- "size": 20658612,
+ "version": "3.11.2",
+ "url": "https://github.com/kowalioza/wujatv/releases/download/tv-3.11.2/WujaTV.ipa",
+ "sha256": "8791c2fc54912e7a9e7339b0189894aa012785ba0236063a10171338f4cfab40",
+ "size": 20658933,
  "notes": [
-  "Zmiana kanału czekała do 8 s na „zwolnienie połączenia”: aplikacja uznała konto za wymagające długiego czekania po trafieniu na kanały wyłączone u dostawcy (zachowują się tak samo jak zawieszone połączenie). Teraz konto jest tak oznaczane dopiero, gdy ponowione połączenie faktycznie da obraz; dotychczasowe oznaczenie zostało skasowane.",
-  "Fałszywy „Brak sygnału”: czas czekania na zwolnienie połączenia nie liczy się już do limitu „kanał nie przysłał danych”.",
-  "Kanał odrzucany przez dostawcę (np. HTTP 407): po trzeciej odmowie od razu zapasowe źródło albo plansza, zamiast ponawiania przez kilkanaście sekund."
+  "Kanały, które dostawca uruchamia dopiero na żądanie (pierwsze dane po 3–5 s): aplikacja ponawiała połączenie po 4,5 s, czyli tuż przed pierwszymi danymi, i start zaczynał się od nowa, a często kończył przejściem na inne konto. Teraz cierpliwość zależy od typowego czasu odpowiedzi konta (do 7 s), a gdy serwer już przyjął połączenie, aplikacja czeka na dane zamiast zmieniać źródło.",
+  "Czas przeznaczony na ponowioną próbę nie jest już skracany przez późniejszy, krótszy wpis."
  ]
 }
