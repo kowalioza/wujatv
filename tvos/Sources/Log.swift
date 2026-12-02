@@ -50,6 +50,7 @@ final class Log {
         #endif
     }
 
+    var sizeKB: Int { q.sync { lines.reduce(0) { $0 + $1.utf8.count } / 1024 } }
     func text() -> String { q.sync { lines.joined(separator: "\n") } }
 
     static func mask(_ s: String) -> String {

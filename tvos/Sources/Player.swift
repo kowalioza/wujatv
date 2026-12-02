@@ -212,7 +212,7 @@ final class PlayerModel: NSObject, ObservableObject {
         if let s = alt { altTried.insert(s.id) }
         Store.shared.lastChannel[Store.shared.currentId ?? "-"] = ch.id
         Store.shared.touchChannel(ch.id)
-        stalls = []; sessionAt = Date(); minuteAt = Date(); stallStart = nil; setStalled(false); epg = []
+        stalls = []; sessionAt = Date(); minuteAt = Date(); stallStart = nil; setStalled(false); epg = []; memBase = 0
         videoSize = .zero; stats.videoSize = .zero; stats.fps = 0; stats.codec = ""
         vlcOpened = false; firstDataAt = nil; directFallback = false; directTried = false; rateNow = 1; noDataHandled = false; audioBadHandled = false
         gen = Hub.shared.reset()
@@ -382,6 +382,27 @@ final class PlayerModel: NSObject, ObservableObject {
     private var placeholder = false
     private var vlcReopenAt = Date.distantPast
     private var rescueAt = Date.distantPast
+    private var memBase = 0.0
+    private var memCheckAt = Date.distantPast
+    private var memRefreshAt = Date.distantPast
+
+    /// Zawór pamięci: odtwarzacz Apple potrafi przy długim oglądaniu jednego kanału zajmować coraz więcej pamięci
+    /// (zmierzone: ok. 45 MB na minutę przez pół godziny, aż do ostrzeżeń systemu, przycięć obrazu i zamknięcia aplikacji),
+    /// choć bufory aplikacji stoją w miejscu. Gdy odtwarzacz zajmie ponad 450 MB więcej niż na początku kanału
+    /// (albo do limitu zostaje mniej niż 500 MB), otwieramy go na nowo – oddaje wtedy pamięć. To krótkie, ok. 1 s mignięcie.
+    private func memoryValve(_ now: Date) {
+        guard kind == .live, now.timeIntervalSince(memCheckAt) >= 10 else { return }
+        memCheckAt = now
+        let m = Diag.memory()
+        if memBase == 0 || m.used < memBase { memBase = m.used }
+        let grown = m.used - memBase
+        guard grown > 450 || (m.left > 0 && m.left < 500), now.timeIntervalSince(memRefreshAt) > 120, stallStart == nil, !paused else { return }
+        memRefreshAt = now
+        dlog("pamięć", "odtwarzacz \(engineName) zajął \(Int(grown)) MB więcej niż na początku kanału (zajęte \(Int(m.used)) MB, do limitu \(Int(m.left)) MB) – otwieram go na nowo, żeby oddał pamięć")
+        if useAV && avOpened { av.replaceCurrentItem(with: nil); openAV() }
+        else if vlcOpened { openVLC(back: min(target, Hub.shared.bufferedSeconds)) }
+        memBase = 0
+    }
     private var avLogAt = Date()
 
     private func dropAV() {
@@ -880,6 +901,7 @@ final class PlayerModel: NSObject, ObservableObject {
             flash("Ten kanał nie odpowiada u dostawcy", 8)
         }
         if kind == .live && !vlcOpened && !Hub.shared.hasData { return }
+        memoryValve(now)
         // Strażnik ostatniej szansy: obraz stoi od 15 s, choć dane od dostawcy płyną – żadna z wcześniejszych reakcji nie pomogła.
         // Kanał uruchamiamy od nowa (najwyżej raz na minutę), zamiast zostawiać zamrożony obraz.
         if kind == .live, !paused, let s = stallStart, now.timeIntervalSince(s) > 15, now.timeIntervalSince(rescueAt) > 60,

@@ -98,7 +98,8 @@ enum Diag {
         if let d = try? JSONSerialization.data(withJSONObject: o) { statsLock.lock(); statsData = d; statsLock.unlock() }
         if Date().timeIntervalSince(lastMemLog) >= 60 {
             lastMemLog = Date()
-            dlog("pamięć", "zajęte \(Int(m.used)) MB, najwięcej \(Int(peakMB)) MB, do limitu \(Int(m.left)) MB")
+            // bufory aplikacji osobno: jeśli one stoją, a całość rośnie, pamięć zajmuje sam odtwarzacz (Apple/VLC)
+            dlog("pamięć", "zajęte \(Int(m.used)) MB, najwięcej \(Int(peakMB)) MB, do limitu \(Int(m.left)) MB; bufory aplikacji: kanał \(Int(Hub.shared.heldMB)) MB, odcinki dla odtwarzacza Apple \(Int(HLS.shared.heldMB)) MB (\(HLS.shared.count)), dziennik \(Log.shared.sizeKB) KB")
         }
         // mało pamięci do limitu – zwalniamy zawczasu, zanim system zamknie aplikację
         if m.left > 0 && m.left < 250 { freeCaches() }

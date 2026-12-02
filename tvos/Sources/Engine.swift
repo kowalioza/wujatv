@@ -90,6 +90,7 @@ final class Hub {
         return out
     }
     var bufferedSeconds: Double { lock.lock(); defer { lock.unlock() }; return Double(end - start) / rate }
+    var heldMB: Double { lock.lock(); defer { lock.unlock() }; return Double(end - start) / 1_048_576 }
 }
 
 // MARK: - Statystyki szybkiego ponownego połączenia (na kanał)
