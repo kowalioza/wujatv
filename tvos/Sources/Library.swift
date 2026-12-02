@@ -44,6 +44,15 @@ final class Library: ObservableObject {
     /// Kanały pozostałych kont (klucz nazwy → kanały) – zapasowe źródła z innego konta.
     private var foreign: [(profile: Profile, index: [String: [Channel]])] = []
     private var foreignLoading = false
+    /// liczba wczytanych innych kont – zmiana odświeża zakładkę Wydarzenia
+    @Published var foreignCount = 0
+    /// kanały pozostałych kont: konto + indeks nazw (do Wydarzeń – źródła ze wszystkich kont)
+    var foreignPools: [(profile: Profile, index: [String: [Channel]])] { foreign }
+    func foreignChannel(_ pid: String, _ id: Int) -> Channel? {
+        guard let f = foreign.first(where: { $0.profile.id == pid }) else { return nil }
+        for l in f.index.values { if let c = l.first(where: { $0.id == id }) { return c } }
+        return nil
+    }
     func foreignSiblings(of ch: Channel) -> [(Profile, Channel)] {
         guard let k = altKeyOf[ch.id], !k.isEmpty else { return [] }
         var out: [(Profile, Channel)] = []
@@ -59,6 +68,7 @@ final class Library: ObservableObject {
         let cur = Store.shared.currentId
         let others = Store.shared.profiles.filter { $0.id != cur }
         foreign.removeAll { f in !others.contains(f.profile) }
+        defer { foreignCount = foreign.count }
         for p in others where !foreign.contains(where: { $0.profile == p }) {
             guard let list = try? await Xtream(p: p).liveStreams(), !list.isEmpty else { dlog("biblioteka", "konto „\(p.name)” (zapasowe źródła): nie udało się wczytać kanałów"); continue }
             let idx = await Task.detached(priority: .utility) { () -> [String: [Channel]] in
@@ -67,8 +77,21 @@ final class Library: ObservableObject {
                 return d
             }.value
             foreign.append((p, idx))
+            foreignCount = foreign.count
             dlog("biblioteka", "konto „\(p.name)” jako zapasowe źródła: \(list.count) kanałów")
         }
+    }
+    /// zapasowe źródła dla kanału z innego konta (po nazwie): bieżące konto + pozostałe konta, bez samego kanału
+    func siblings(named name: String, from pid: String, id: Int) -> [(Profile?, Channel)] {
+        let k = altKey(name)
+        guard !k.isEmpty else { return [] }
+        var out: [(Profile?, Channel)] = (altIndex[k] ?? []).map { (nil, $0) }
+        for f in foreign {
+            for c in (f.index[k] ?? []).sorted(by: { EventRules.quality($0.name) > EventRules.quality($1.name) }).prefix(3) where !(f.profile.id == pid && c.id == id) {
+                out.append((f.profile, c))
+            }
+        }
+        return out
     }
     func siblings(of ch: Channel) -> [Channel] {
         guard let k = altKeyOf[ch.id], !k.isEmpty else { return [] }

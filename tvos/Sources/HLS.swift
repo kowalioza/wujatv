@@ -29,6 +29,19 @@ final class HLS {
     /// przed startem pierwszego odcinka: pakiety bieżącej klatki (na wypadek, gdyby okazała się kluczowa dopiero w dalszym pakiecie)
     private var preStart = Data()
     private var gops: [Double] = []
+    /// Rzadkie pełne klatki kluczowe (odstęp > 3,5 s): odcinki dla odtwarzacza Apple byłyby długie (do 10 s), a on trzyma
+    /// rezerwę 3 odcinków – start trwał wtedy do 9 s, opóźnienie rosło do 30 s, a odtwarzacz zgłaszał „za blisko nadawania”.
+    /// nil – jeszcze nie wiadomo.
+    var longGop: Bool? {
+        lock.lock(); defer { lock.unlock() }
+        if let m = gops.max(), m > 3.5 { return true }
+        if started, lastKeyTs >= 0, lastVideoTs >= 0 {
+            var d = lastVideoTs - lastKeyTs
+            if d < -(Int64(1) << 32) { d += Int64(1) << 33 }
+            if Double(d) / 90000 > 3.5 { return true }
+        }
+        return gops.count >= 2 ? false : nil
+    }
     var gopInfo: String {
         lock.lock(); defer { lock.unlock() }
         guard !gops.isEmpty else { return "" }
@@ -351,9 +364,9 @@ final class HLS {
                     }
                     if ts >= 0 { lastVideoTs = ts }
                     // Część kanałów ma przed klatką kluczową długie nagłówki (SEI itp.) – znacznik IDR/SPS wypada dopiero
-                    // w drugim albo trzecim pakiecie. Wtedy odcinek nie był cięty i miał 4 s zamiast 2 s, a to podnosiło
-                    // na stałe rezerwę odtwarzacza Apple (3 × najdłuższy odcinek). Sprawdzamy więc jeszcze 3 kolejne pakiety.
-                    lateScan = (!key && (videoType == 0x1B || videoType == 0x24)) ? 3 : 0
+                    // w dalszych pakietach (nagłówki SEI potrafią mieć ponad 1 KB). Wtedy odcinek nie był cięty i miał 4 s zamiast 2 s, a to podnosiło
+                    // na stałe rezerwę odtwarzacza Apple (3 × najdłuższy odcinek). Sprawdzamy więc jeszcze 12 kolejnych pakietów (ok. 2 KB).
+                    lateScan = (!key && (videoType == 0x1B || videoType == 0x24)) ? 12 : 0
                     latePesAt = cur.count; latePesTs = ts
                     preStart = (started || lateScan == 0) ? Data() : Data(p)
                     if key && ts >= 0 {

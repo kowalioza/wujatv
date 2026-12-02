@@ -73,6 +73,8 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
     var acct = "-"
     /// typowa przerwa w dostawie u tego dostawcy (s), z historii konta
     var typicalGap = 0.0
+    /// to połączenie poszło mimo „zajętego” konta w API – jego wynik uczy ConnGate, ile naprawdę trzeba czekać
+    private var lagProbe = false
     var slotCheck: (() async -> Int?)?
 
     init(url: URL, name: String, gen: Int) {
@@ -130,6 +132,7 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
             self?.q.async { [weak self] in
                 guard let self = self else { return }
                 if w.waited > 0.25 { dlog("źródło", "czekałem \(w.waited.s1) s, aż dostawca zwolni poprzednie połączenie (\(w.how))") }
+                self.lagProbe = w.timedOut
                 self.connect()
             }
         }
@@ -202,6 +205,7 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
     // MARK: URLSession
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
         if let h = response as? HTTPURLResponse, h.statusCode != 200 {
+            if lagProbe { lagProbe = false; ConnGate.shared.learned(acct, ok: false) }
             completionHandler(.cancel)
             if probeAt != nil {
                 dlog("źródło", "szybkie ponowne połączenie: HTTP \(h.statusCode) – " + QuickStats.shared.result(qkey, ok: false, hard: "HTTP \(h.statusCode)"))
@@ -265,6 +269,7 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
         let out = filter.process(data, rate: Hub.shared.rate)
         guard !out.isEmpty else { return }
         if !started { started = true; dlog("źródło", "pierwsze dane po \(Date().timeIntervalSince(attemptAt).s1) s") }
+        if lagProbe { lagProbe = false; ConnGate.shared.learned(acct, ok: true) }
         if let p = probeAt {
             probeNew += out.count
             if probeNew >= probeNeed {
@@ -610,21 +615,40 @@ final class ConnGate {
     /// czekamy tylko na kontach z limitem 1 i tylko, gdy połączenie zamknęliśmy przed chwilą
     func needsWait(_ acct: String) -> Bool { limit(acct) <= 1 && sinceClose(acct) < 5 }
 
+    /// Nauka konta: część dostawców jeszcze kilka sekund po rozłączeniu pokazuje w API nasze stare połączenie jako
+    /// aktywne, choć nowe przyjmuje bez problemu (raport: po każdym „limicie czasu 4 s” obraz przychodził po 0,2–0,3 s).
+    /// Na takim koncie każda zmiana kanału kosztowała 4 s czekania. Po 2 takich udanych połączeniach czekamy najwyżej 1,2 s;
+    /// gdy połączenie po skróconym czekaniu zostanie odrzucone – wracamy do pełnych 4 s.
+    private var lagOK: [String: Int] = (UserDefaults.standard.dictionary(forKey: "connLag") as? [String: Int]) ?? [:]
+    func maxWait(_ acct: String) -> Double { lock.lock(); defer { lock.unlock() }; return (lagOK[acct] ?? 0) >= 2 ? 1.2 : 4 }
+    func learned(_ acct: String, ok: Bool) {
+        lock.lock()
+        let before = lagOK[acct] ?? 0
+        lagOK[acct] = ok ? min(5, before + 1) : 0
+        let d = lagOK
+        lock.unlock()
+        UserDefaults.standard.set(d, forKey: "connLag")
+        if ok && before == 1 { dlog("źródło", "konto: dostawca przyjmuje nowe połączenie mimo „aktywnego” starego – czekanie skrócone do 1,2 s") }
+        if !ok && before >= 2 { dlog("źródło", "konto odrzuciło połączenie po skróconym czekaniu – wracam do 4 s") }
+    }
+
     /// Każde pytanie API konta ma własny limit czasu 1,5 s: przy chwilowej awarii sieci zapytanie potrafiło wisieć 25 s
     /// (zmierzone w raporcie: kanał czekał 25,2 s na „zwolnienie połączenia”). Całe czekanie trwa najwyżej ok. 4 s.
-    func waitFree(_ acct: String, check: @escaping () async -> Int?) async -> (waited: Double, how: String) {
+    func waitFree(_ acct: String, check: @escaping () async -> Int?) async -> (waited: Double, how: String, timedOut: Bool) {
         let t0 = Date()
-        while Date().timeIntervalSince(t0) < 4 {
-            let left = 4 - Date().timeIntervalSince(t0)
+        let cap = maxWait(acct)
+        while Date().timeIntervalSince(t0) < cap {
+            let left = cap - Date().timeIntervalSince(t0)
             let r = await ConnGate.within(min(1.5, max(0.3, left)), check)
             if r.done, let a = r.value {
-                if a < limit(acct) { return (Date().timeIntervalSince(t0), "aktywne połączenia: \(a)") }
+                if a < limit(acct) { return (Date().timeIntervalSince(t0), "aktywne połączenia: \(a)", false) }
             } else if sinceClose(acct) > 1.5 {
-                return (Date().timeIntervalSince(t0), r.done ? "brak odpowiedzi API konta – minęło 1,5 s" : "API konta nie odpowiedziało w 1,5 s – minęło 1,5 s od zamknięcia")
+                return (Date().timeIntervalSince(t0), r.done ? "brak odpowiedzi API konta – minęło 1,5 s" : "API konta nie odpowiedziało w 1,5 s – minęło 1,5 s od zamknięcia", true)
             }
+            if Date().timeIntervalSince(t0) + 0.35 >= cap { break }
             try? await Task.sleep(nanoseconds: 350_000_000)
         }
-        return (Date().timeIntervalSince(t0), "limit czasu 4 s")
+        return (Date().timeIntervalSince(t0), "limit czasu \(cap.s1) s", true)
     }
 
     /// Wynik pytania albo nic po `secs` sekundach (pytanie jest wtedy przerywane, nie czekamy na nie).

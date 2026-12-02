@@ -12,9 +12,11 @@ struct LiveEvent: Identifiable, Hashable {
     var stations: [String] = []
     /// stan z terminarza (np. wynik w trakcie meczu)
     var detail = ""
+    /// kanały z innych kont: klucz kanału (EventsModel.ckey) → id konta
+    var owners: [String: String] = [:]
 }
 
-struct EventReminder: Codable, Hashable { var id: String; var title: String; var start: Double; var chId: Int; var chName: String }
+struct EventReminder: Codable, Hashable { var id: String; var title: String; var start: Double; var chId: Int; var chName: String; var pid: String? = nil }
 
 enum EventRules {
     /// domyślne słowa kluczowe → dyscyplina (plakietka na karcie)
@@ -79,20 +81,41 @@ final class EventsModel: ObservableObject {
     func toggleReminder(_ e: LiveEvent) {
         if reminders[e.id] != nil { reminders[e.id] = nil; return }
         guard let ch = e.channels.first else { return }
-        reminders[e.id] = EventReminder(id: e.id, title: e.title, start: e.start.timeIntervalSince1970, chId: ch.id, chName: ch.name)
+        reminders[e.id] = EventReminder(id: e.id, title: e.title, start: e.start.timeIntervalSince1970, chId: ch.id, chName: ch.name, pid: e.owners[EventsModel.ckey(ch)])
     }
 
     /// przełączenie na kanał z przypomnienia
     func switchToDue() {
-        guard let r = due, let ch = Library.shared.chById[r.chId] else { due = nil; return }
+        guard let r = due else { return }
         due = nil
-        PlayerModel.shared.playLive(ch, in: Library.shared.chByCat[ch.catId] ?? [ch])
+        if let pid = r.pid, pid != Store.shared.currentId {
+            guard let p = Store.shared.profiles.first(where: { $0.id == pid }), let ch = Library.shared.foreignChannel(pid, r.chId) else { return }
+            PlayerModel.shared.playLive(ch, in: [ch], source: PlayerModel.Alt(ch: ch, profile: p))
+        } else {
+            guard let ch = Library.shared.chById[r.chId] else { return }
+            PlayerModel.shared.playLive(ch, in: Library.shared.chByCat[ch.catId] ?? [ch])
+        }
         PlayerModel.shared.fullscreen = true
     }
 
+    /// klucz kanału niezależny od konta (numery kanałów u różnych dostawców mogą się powtarzać)
+    nonisolated static func ckey(_ c: Channel) -> String { "\(c.id)#\(c.name)" }
+    /// nazwa konta, z którego pochodzi kanał wydarzenia (nil – bieżące konto)
+    func account(_ e: LiveEvent, _ c: Channel) -> String? {
+        guard let pid = e.owners[EventsModel.ckey(c)], pid != Store.shared.currentId else { return nil }
+        return Store.shared.profiles.first { $0.id == pid }?.name
+    }
+    func label(_ e: LiveEvent, _ c: Channel) -> String { account(e, c).map { "\(c.name) · konto „\($0)”" } ?? c.name }
+
     func play(_ e: LiveEvent, _ ch: Channel? = nil) {
         guard let c = ch ?? e.channels.first else { return }
-        PlayerModel.shared.playLive(c, in: e.channels.count > 1 ? e.channels : (Library.shared.chByCat[c.catId] ?? [c]))
+        if let pid = e.owners[EventsModel.ckey(c)], pid != Store.shared.currentId, let p = Store.shared.profiles.first(where: { $0.id == pid }) {
+            // kanał z innego konta: gra przez to konto (jak zapasowe źródło), lista do przełączania – tylko on
+            PlayerModel.shared.playLive(c, in: [c], source: PlayerModel.Alt(ch: c, profile: p))
+        } else {
+            let mine = e.channels.filter { e.owners[EventsModel.ckey($0)] == nil }
+            PlayerModel.shared.playLive(c, in: mine.count > 1 ? mine : (Library.shared.chByCat[c.catId] ?? [c]))
+        }
         PlayerModel.shared.fullscreen = true
     }
 
@@ -116,7 +139,8 @@ final class EventsModel: ObservableObject {
     func refresh(force: Bool = false) async {
         let store = Store.shared, lib = Library.shared
         guard store.profile != nil, !lib.channels.isEmpty, !loading else { return }
-        if !force, schedAt.timeIntervalSinceNow > -300, schedFor == store.currentId { return }
+        let forKey = "\(store.currentId ?? "-")|\(lib.foreignCount)"
+        if !force, schedAt.timeIntervalSinceNow > -300, schedFor == forKey { return }
         loading = true
         let t0 = Date()
         async let fxTask = SportFixtures.load()
@@ -138,6 +162,26 @@ final class EventsModel: ObservableObject {
             return c.name.range(of: re, options: [.regularExpression, .caseInsensitive]) != nil
                 || (catName[c.catId] ?? "").range(of: re, options: [.regularExpression, .caseInsensitive]) != nil
         }
+        // --- źródła ze wszystkich kont: kanały pozostałych kont (bez ukrytych w edycji list tamtego konta) ---
+        struct Pool { let pid: String; let index: [String: [Channel]]; let hiddenCats: Set<String>; let hiddenCh: Set<String> }
+        let pools: [Pool] = lib.foreignPools.map { f in
+            Pool(pid: f.profile.id, index: f.index,
+                 hiddenCats: store.edits["\(f.profile.id):live:cats"]?.hidden ?? [], hiddenCh: store.edits["\(f.profile.id):live:ch"]?.hidden ?? [])
+        }
+        var ownerAll: [String: String] = [:]
+        var foreignAll: [Channel] = []
+        for p in pools {
+            for l in p.index.values { for c in l where !p.hiddenCats.contains(c.catId) && !p.hiddenCh.contains(String(c.id)) { ownerAll[EventsModel.ckey(c)] = p.pid; foreignAll.append(c) } }
+        }
+        var poolLoose: [String: [String: [Channel]]] = [:]
+        func loose(_ p: Pool) -> [String: [Channel]] {
+            if let d = poolLoose[p.pid] { return d }
+            var d: [String: [Channel]] = [:]
+            for (key, v) in p.index { d[key.replacingOccurrences(of: " ", with: ""), default: []].append(contentsOf: v) }
+            poolLoose[p.pid] = d
+            return d
+        }
+        func isForeign(_ c: Channel) -> Bool { ownerAll[EventsModel.ckey(c)] != nil }
         var stationCache: [String: [Channel]] = [:]
         func channels(for station: String) -> [Channel] {
             if let c = stationCache[station] { return c }
@@ -145,9 +189,18 @@ final class EventsModel: ObservableObject {
             var found = lib.channels(forAltKey: k)
             if found.isEmpty { found = lib.channelsLoose(k) }
             found = found.filter(visible)
-            let pl = found.filter(polish)
-            // najpierw polskie warianty stacji (od najlepszej jakości), potem do 4 pozostałych – do wyboru na karcie
-            let byQ: (Channel, Channel) -> Bool = { EventRules.quality($0.name) > EventRules.quality($1.name) }
+            for p in pools {
+                var f = p.index[k] ?? []
+                if f.isEmpty { f = loose(p)[k.replacingOccurrences(of: " ", with: "")] ?? [] }
+                for c in f where ownerAll[EventsModel.ckey(c)] != nil && !found.contains(c) { found.append(c) }
+            }
+            let pl = found.filter { isForeign($0) ? $0.name.range(of: #"(^|[^a-z])(pl|pol|polska|poland)([^a-z]|$)"#, options: [.regularExpression, .caseInsensitive]) != nil : polish($0) }
+            // najpierw polskie warianty stacji (od najlepszej jakości; przy równej jakości – z bieżącego konta),
+            // potem do 4 pozostałych – do wyboru na karcie
+            let byQ: (Channel, Channel) -> Bool = {
+                let a = EventRules.quality($0.name), b = EventRules.quality($1.name)
+                return a != b ? a > b : (!isForeign($0) && isForeign($1))
+            }
             let out = pl.sorted(by: byQ) + found.filter { !pl.contains($0) }.sorted(by: byQ).prefix(4)
             stationCache[station] = out
             return out
@@ -185,11 +238,13 @@ final class EventsModel: ObservableObject {
         if !fixtures.isEmpty {
             let live = fixtures.filter { $0.end > now && $0.state != "post" }
             // nazwy kanałów (sprowadzone do małych liter bez znaków diakrytycznych) przeszukujemy poza głównym wątkiem
-            let all = lib.channels.filter(visible)
+            let all = lib.channels.filter(visible) + foreignAll
             let cats = catName
+            let foreignKeys = Set(ownerAll.keys)
             let hits: [String: [Channel]] = await Task.detached(priority: .userInitiated) {
                 let catN = cats.mapValues { SportFixtures.norm($0) }
-                let names = all.map { ($0, SportFixtures.norm($0.name), catN[$0.catId] ?? "") }
+                // kanały innych kont: bez nazwy kategorii (numery kategorii u różnych dostawców się powtarzają)
+                let names = all.map { ($0, SportFixtures.norm($0.name), foreignKeys.contains(EventsModel.ckey($0)) ? "" : (catN[$0.catId] ?? "")) }
                 // indeks słów z nazw kanałów – dla każdego meczu sprawdzamy tylko kanały zawierające słowo z nazwy drużyny
                 var index: [String: [Int]] = [:]
                 for (i, x) in names.enumerated() {
@@ -231,7 +286,9 @@ final class EventsModel: ObservableObject {
                 for b in f.networks {
                     let k = altKey(b)
                     if k.isEmpty { continue }
-                    let found = lib.channels(forAltKey: k).filter { visible($0) && isEnglish($0) }.sorted { EventRules.quality($0.name) > EventRules.quality($1.name) }.prefix(5)
+                    var pool = lib.channels(forAltKey: k).filter { visible($0) && isEnglish($0) }
+                    for p in pools { for c in p.index[k] ?? [] where ownerAll[EventsModel.ckey(c)] != nil && c.name.range(of: english, options: [.regularExpression, .caseInsensitive]) != nil { pool.append(c) } }
+                    let found = pool.sorted { EventRules.quality($0.name) > EventRules.quality($1.name) }.prefix(5)
                     if !found.isEmpty { net = true; if !stations.contains(b) { stations.append(b) } }
                     for c in found where !chans.contains(c) { chans.append(c) }
                 }
@@ -249,15 +306,22 @@ final class EventsModel: ObservableObject {
             }
             dlog("wydarzenia", "terminarze lig: meczów \(live.count), połączone z polską transmisją \(joined), z kanałem nazwanym drużynami \(byName), ze stacją z terminarza \(byNet)")
         }
+        // oznaczenie kanałów z innych kont (odtwarzane przez tamto konto)
+        for (k, var e) in merged {
+            var o: [String: String] = [:]
+            for c in e.channels { let ck = EventsModel.ckey(c); if let pid = ownerAll[ck] { o[ck] = pid } }
+            e.owners = o; merged[k] = e
+        }
+        let viaOther = merged.values.filter { !$0.owners.isEmpty }.count
         events = order.compactMap { merged[$0] }.sorted { a, b in
             if a.start != b.start { return a.start < b.start }
             if a.channels.isEmpty != b.channels.isEmpty { return !a.channels.isEmpty }
             return a.title < b.title
         }
-        schedAt = Date(); schedFor = store.currentId ?? ""
+        schedAt = Date(); schedFor = forKey
         let matched = events.filter { !$0.channels.isEmpty }.count
         info = ""
-        dlog("wydarzenia", "rozkład transmisji: pozycji \(rows.count), pominięte magazyny/powtórki \(skipped), wydarzeń \(events.count), z dopasowanym kanałem \(matched), czas \(Date().timeIntervalSince(t0).s1) s")
+        dlog("wydarzenia", "rozkład transmisji: pozycji \(rows.count), pominięte magazyny/powtórki \(skipped), wydarzeń \(events.count), z dopasowanym kanałem \(matched) (ze źródłami z innych kont: \(viaOther), kont dodatkowych: \(pools.count)), czas \(Date().timeIntervalSince(t0).s1) s")
         let miss = Set(events.filter { $0.channels.isEmpty }.flatMap { $0.stations })
         if !miss.isEmpty { dlog("wydarzenia", "stacje bez odpowiednika na liście kanałów: \(miss.sorted().joined(separator: ", "))") }
     }
@@ -420,11 +484,11 @@ struct EventsView: View {
                 .padding(.bottom, W.marginV)
             }
         }
-        .task(id: lib.channels.count) { await m.refresh() }
+        .task(id: "\(lib.channels.count)|\(lib.foreignCount)") { await m.refresh() }
         // wybór kanału, z którego oglądać wydarzenie (pierwszy na liście = najlepsze dopasowanie)
         .confirmationDialog(pick?.title ?? "", isPresented: Binding(get: { pick != nil }, set: { if !$0 { pick = nil } }), titleVisibility: .visible) {
             if let e = pick {
-                ForEach(e.channels.prefix(14)) { ch in Button(ch.name) { m.play(e, ch) } }
+                ForEach(Array(e.channels.prefix(14).enumerated()), id: \.offset) { _, ch in Button(m.label(e, ch)) { m.play(e, ch) } }
                 Button("Anuluj", role: .cancel) {}
             }
         }
@@ -462,7 +526,7 @@ struct EventsView: View {
         }
         .buttonStyle(CardStyle(radius: 22, padH: 22, padV: 20, scale: 1.05))
         .contextMenu {
-            ForEach(e.channels.prefix(14)) { ch in Button(ch.name) { m.play(e, ch) } }
+            ForEach(Array(e.channels.prefix(14).enumerated()), id: \.offset) { _, ch in Button(m.label(e, ch)) { m.play(e, ch) } }
             if !live { Button(m.reminders[e.id] != nil ? "Usuń przypomnienie" : "Przypomnij") { m.toggleReminder(e) } }
         }
     }

@@ -1,6 +1,7 @@
-Wersja 3.7.7.
+Wersja 3.8.0.
 
-- Krótsze odcinki dla odtwarzacza Apple: klatki kluczowe rozpoznawane także wtedy, gdy ich znacznik wypada dopiero w drugim–trzecim pakiecie (długie nagłówki). Wcześniej powstawały wtedy odcinki 4 s, a odtwarzacz Apple trzyma rezerwę 3 × najdłuższy odcinek – na Canal+ Sport opóźnienie rosło przez to z ok. 9 do 15 s. Długość odcinka w liście zaokrąglana zgodnie ze specyfikacją HLS (do najbliższej całości).
-- Bez zwalniania tempa (0,97): przez 2–3 minuty dawało nierówny rytm klatek, a raport pokazał, że odtwarzacz przy krawędzi i tak się nie zacinał.
-- Diagnostyka przycięć: na stronie ustawień (telefon/komputer) przycisk „Teraz było przycięcie obrazu” – zaznacza dokładną chwilę w raporcie. W dzienniku także komunikaty odtwarzacza Apple o problemach z listą odcinków.
-- Test przy każdym budowaniu: klatki kluczowe rozpoznawane w dalszym pakiecie.
+- Kanały z rzadkimi klatkami kluczowymi (co 5–10 s, częste u nowych kont) grają przez VLC: start w ułamku sekundy i małe opóźnienie. Odtwarzacz Apple startował na nich do 9 s i trzymał się 20–30 s za nadawaniem („za blisko nadawania”). Wybór zapamiętywany dla kanału.
+- Klatki kluczowe rozpoznawane także przy bardzo długich nagłówkach (do ok. 2 KB) – krótsze odcinki i szybszy start na pozostałych kanałach.
+- Konta, które w API długo pokazują stare połączenie jako aktywne, choć nowe przyjmują: aplikacja się tego uczy i przy zmianie kanału czeka najwyżej 1,2 s zamiast 4 s.
+- Kanał, który nie odpowiada: przełączenie na zapasowe źródło po czasie zależnym od tego, jak szybko konto zwykle odpowiada (4,5–8 s zamiast zawsze 8 s).
+- Wydarzenia: źródła ze wszystkich kont – kanały pozostałych kont są dopasowywane do meczów i transmisji, na liście wyboru z dopiskiem „konto …”, odtwarzane przez swoje konto (także przypomnienia). Przy równej jakości pierwszeństwo ma bieżące konto.

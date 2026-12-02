@@ -148,6 +148,24 @@ final class PlayerModel: NSObject, ObservableObject {
     private var avWait: Date?
     private var avStatus = ""
     private var vlcOnly: Set<Int> = []
+    /// Czas do pierwszych danych na tym koncie (średnia krocząca). Gdy kanał milczy wyraźnie dłużej niż zwykle, a jest
+    /// zapasowe źródło – przełączamy szybciej niż po stałych 8 s (konto, które zwykle odpowiada w 0,5 s, po 4 s już nie odpowie).
+    private var ttfb: [String: Double] = (UserDefaults.standard.dictionary(forKey: "ttfb") as? [String: Double]) ?? [:]
+    private func ttfbNote(_ k: String, _ v: Double) {
+        let x = min(max(v, 0.1), 12)
+        ttfb[k] = ttfb[k].map { $0 * 0.7 + x * 0.3 } ?? x
+        UserDefaults.standard.set(ttfb, forKey: "ttfb")
+    }
+    private var noDataLimit: Double {
+        guard alts.contains(where: { !altTried.contains($0.id) }) else { return 8 }
+        // czekanie na zwolnienie połączenia (konto z limitem 1) też jest wliczone – nie mniej niż 4,5 s
+        return min(8, max(4.5, (ttfb[provKey] ?? 3) * 3))
+    }
+    /// kanały (konto:kanał) z rzadkimi klatkami kluczowymi – od razu przez VLC
+    private var longGopChannels: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "longGopCh") ?? []) {
+        didSet { UserDefaults.standard.set(Array(longGopChannels.suffix(400)), forKey: "longGopCh") }
+    }
+    private var longGopSwitched = false
     private var freezeCh: Int?
     private var freezeCount = 0
     private var picCount = 0
@@ -211,19 +229,26 @@ final class PlayerModel: NSObject, ObservableObject {
         avReopens = 0; avBlackAt = nil
         kind = .live; channel = ch; self.list = list; title = ch.name; fullscreen = true   // kanał zawsze gra na pełnym ekranie
         if list.contains(ch) { listAnchor = ch }
+        // kanał z innego konta wybrany wprost (np. w Wydarzeniach): numer kanału należy do tamtego konta, więc zapasowe
+        // źródła szukamy po nazwie, a nie po numerze (numery u różnych dostawców się powtarzają)
+        let foreignOrigin = alt?.profile != nil && alt?.ch == ch
         alts = MainActor.assumeIsolated {
-            Library.shared.siblings(of: ch).map { Alt(ch: $0, profile: nil) } + Library.shared.foreignSiblings(of: ch).map { Alt(ch: $1, profile: $0) }
+            foreignOrigin
+                ? Library.shared.siblings(named: ch.name, from: alt?.profile?.id ?? "", id: ch.id).map { Alt(ch: $0.1, profile: $0.0) }
+                : Library.shared.siblings(of: ch).map { Alt(ch: $0, profile: nil) } + Library.shared.foreignSiblings(of: ch).map { Alt(ch: $1, profile: $0) }
         }
         if altTried.isEmpty || !(altTried.contains(":\(ch.id)") || srcProfile != nil) { altTried = [":\(ch.id)"] }
         if let s = alt { altTried.insert(s.id) }
-        Store.shared.lastChannel[Store.shared.currentId ?? "-"] = ch.id
-        Store.shared.touchChannel(ch.id)
+        if !foreignOrigin {
+            Store.shared.lastChannel[Store.shared.currentId ?? "-"] = ch.id
+            Store.shared.touchChannel(ch.id)
+        }
         stalls = []; sessionAt = Date(); minuteAt = Date(); stallStart = nil; setStalled(false); epg = []; memBase = 0
         videoSize = .zero; stats.videoSize = .zero; stats.fps = 0; stats.codec = ""
         vlcOpened = false; firstDataAt = nil; directFallback = false; directTried = false; rateNow = 1; noDataHandled = false; audioBadHandled = false
         gen = Hub.shared.reset()
         HLS.shared.reset(gen: gen)
-        engineDecided = false; useAV = false; avOpened = false; engineName = ""
+        engineDecided = false; useAV = false; avOpened = false; engineName = ""; longGopSwitched = false
         guard let url = liveURL() else { return }
         if let p = srcProfile, let c = srcCh { title = "\(ch.name) · konto „\(p.name)”"; dlog("odtwarzacz", "źródło z konta „\(p.name)”: „\(c.name)”") }
         let src = LiveSource(url: url, name: (srcCh ?? ch).name, gen: gen)
@@ -956,9 +981,10 @@ final class PlayerModel: NSObject, ObservableObject {
             if let id = channel?.id { vlcOnly.insert(id) }
             if avOpened && !pictureLogged { fallbackToVLC("uszkodzony dźwięk u dostawcy – odtwarzacz Apple nie ruszy"); return }
         }
-        if kind == .live, !vlcOpened, !avOpened, !Hub.shared.hasData, !directFallback, !noDataHandled, !placeholder, now.timeIntervalSince(sessionAt) > 8 {
+        if kind == .live, !vlcOpened, !avOpened, !Hub.shared.hasData, !directFallback, !noDataHandled, !placeholder, now.timeIntervalSince(sessionAt) > noDataLimit {
             noDataHandled = true
-            dlog("odtwarzacz", "źródło „\(title)” nie przysłało danych przez 8 s")
+            ttfbNote(provKey, noDataLimit * 1.5)
+            dlog("odtwarzacz", "źródło „\(title)” nie przysłało danych przez \(noDataLimit.s1) s")
             if alts.contains(where: { !altTried.contains($0.id) }) { switchAlt(auto: true); return }
             flash("Ten kanał nie odpowiada u dostawcy", 8)
         }
@@ -976,14 +1002,14 @@ final class PlayerModel: NSObject, ObservableObject {
             return
         }
         if kind == .live {
-            if firstDataAt == nil, Hub.shared.hasData { firstDataAt = now }
+            if firstDataAt == nil, Hub.shared.hasData { firstDataAt = now; ttfbNote(provKey, now.timeIntervalSince(sessionAt)) }
             // wybór odtwarzacza, gdy znana jest tabela strumieni kanału (albo po 3 s bez niej)
             if !engineDecided, !directFallback, let f = firstDataAt {
                 let pref = Store.shared.settings.engine ?? "auto"
                 let compat = HLS.shared.avCompatible
                 let il = HLS.shared.isInterlaced
                 // rodzaj klatek kluczowych znamy po dwóch pierwszych (serwer wysyła je od razu w pierwszej porcji) – czekamy najwyżej 0,6 s
-                let waitKind = compat == true && (HLS.shared.noIDR == nil && HLS.shared.codecName == "H.264" || !HLS.shared.audioKnown) && now.timeIntervalSince(f) < 0.6
+                let waitKind = compat == true && (HLS.shared.noIDR == nil && HLS.shared.codecName == "H.264" || !HLS.shared.audioKnown || HLS.shared.longGop == nil) && now.timeIntervalSince(f) < 0.6
                 if (compat != nil && !waitKind) || now.timeIntervalSince(f) > 3 {
                     engineDecided = true
                     stats.codec = HLS.shared.codecName + (il == true ? " · przeplot" : "")
@@ -992,7 +1018,11 @@ final class PlayerModel: NSObject, ObservableObject {
                     // (potwierdzone w raportach na kilku kanałach obu kont) – taki kanał idzie od razu przez VLC.
                     let noIdr = HLS.shared.noIDR == true
                     if noIdr && pref == "auto" { dlog("odtwarzacz", "strumień bez klatek IDR – używam VLC (odtwarzacz Apple nie pokazuje na nim obrazu)") }
-                    useAV = pref == "apple" || (pref != "vlc" && compat == true && !noIdr && !vlcOnly.contains((srcCh ?? channel)?.id ?? -1))
+                    // Rzadkie klatki kluczowe (co 5–10 s): VLC gra strumień bezpośrednio, bez dzielenia na odcinki – start w ułamku
+                    // sekundy i małe opóźnienie. Odtwarzacz Apple na takich kanałach startował do 9 s i trzymał się 20–30 s za nadawaniem.
+                    let longGop = HLS.shared.longGop == true || longGopChannels.contains(qKey)
+                    if longGop && !noIdr && pref == "auto" { dlog("odtwarzacz", "rzadkie klatki kluczowe (\(HLS.shared.gopInfo.isEmpty ? "ponad 3,5 s" : HLS.shared.gopInfo)) – używam VLC: szybszy start i mniejsze opóźnienie") }
+                    useAV = pref == "apple" || (pref != "vlc" && compat == true && !noIdr && !longGop && !vlcOnly.contains((srcCh ?? channel)?.id ?? -1))
                     dlog("odtwarzacz", "\(HLS.shared.describe) – używam: \(useAV ? "odtwarzacz Apple" : "VLC") (ustawienie: \(pref))")
                     if useAV {
                         if HLS.shared.noIDR == true {
@@ -1013,6 +1043,12 @@ final class PlayerModel: NSObject, ObservableObject {
                 }
             }
             if now.timeIntervalSince(minuteAt) >= 60 { Store.shared.qAdd(qKey, minutes: now.timeIntervalSince(minuteAt) / 60); minuteAt = now }
+        }
+        if useAV && kind == .live, Store.shared.settings.engine ?? "auto" == "auto", !longGopSwitched, let f = firstDataAt, now.timeIntervalSince(f) < 20, HLS.shared.longGop == true {
+            longGopSwitched = true
+            longGopChannels.insert(qKey)
+            fallbackToVLC("rzadkie klatki kluczowe (\(HLS.shared.gopInfo.isEmpty ? "ponad 3,5 s" : HLS.shared.gopInfo)) – przełączam na VLC (zapamiętane dla tego kanału)")
+            return
         }
         if useAV && kind == .live { tickAV(now); return }
         guard vlcOpened else { return }

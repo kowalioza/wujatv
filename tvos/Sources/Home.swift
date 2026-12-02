@@ -72,7 +72,7 @@ struct HomeView: View {
         .fullScreenCover(item: $seriesOpen) { s in SeriesDetail(s: s).environmentObject(store) }
         // nowości: filmy i seriale dopiero po chwili i tylko, gdy nic nie gra (mniej pamięci przy Live TV)
         .task { try? await Task.sleep(nanoseconds: 8_000_000_000); if PlayerModel.shared.kind == .none { await lib.ensureVOD() } }
-        .task(id: lib.channels.count) { await events.refresh() }
+        .task(id: "\(lib.channels.count)|\(lib.foreignCount)") { await events.refresh() }
         .task(id: newestKey) { await rebuildNewest() }
     }
 
