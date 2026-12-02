@@ -75,6 +75,10 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
     var typicalGap = 0.0
     /// to połączenie poszło mimo „zajętego” konta w API – jego wynik uczy ConnGate, ile naprawdę trzeba czekać
     private var lagProbe = false
+    /// ile czekać na odpowiedź serwera, zanim ponowimy to samo połączenie (raz) – ustawia odtwarzacz z historii konta
+    var firstWait = 3.0
+    private var gotResponse = false
+    private var earlyRetries = 0
     var slotCheck: (() async -> Int?)?
 
     init(url: URL, name: String, gen: Int) {
@@ -144,7 +148,7 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
         var r = URLRequest(url: url)
         r.timeoutInterval = 20
         task = session.dataTask(with: r)
-        gotThisAttempt = 0; attemptNew = 0; attemptAt = Date(); reconnecting = false
+        gotThisAttempt = 0; attemptNew = 0; attemptAt = Date(); reconnecting = false; gotResponse = false
         if attempt > 0 { filter.reconnected() }
         attempt += 1
         task?.resume()
@@ -172,6 +176,14 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
         let now = Date()
         Hub.shared.sampleRate(realtime: started && now.timeIntervalSince(attemptAt) > 30)
         if !started || gotThisAttempt == 0 {
+            // Serwer nie odpowiedział wcale (nawet nagłówkami): zwykle zawieszone połączenie po stronie dostawcy – drugie
+            // połączenie z tym samym źródłem zwykle od razu działa. Ponawiamy raz, zanim odtwarzacz sięgnie po inne konto.
+            if !gotResponse, task != nil, earlyRetries < 1, now.timeIntervalSince(attemptAt) > firstWait {
+                earlyRetries += 1
+                dlog("źródło", "serwer nie odpowiedział w \(firstWait.s1) s – ponawiam połączenie z tym samym źródłem")
+                reconnect("ponowienie bez odpowiedzi serwera", delay: 0, countFail: false)
+                return
+            }
             if now.timeIntervalSince(attemptAt) > 20 { reconnect("brak odpowiedzi serwera przez 20 s", delay: 0.5 * Double(fails + 1), countFail: true) }
             return
         }
@@ -204,6 +216,7 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
 
     // MARK: URLSession
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        gotResponse = true
         if let h = response as? HTTPURLResponse, h.statusCode != 200 {
             if lagProbe { lagProbe = false; ConnGate.shared.learned(acct, ok: false) }
             completionHandler(.cancel)

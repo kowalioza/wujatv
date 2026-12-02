@@ -158,8 +158,9 @@ final class PlayerModel: NSObject, ObservableObject {
     }
     private var noDataLimit: Double {
         guard alts.contains(where: { !altTried.contains($0.id) }) else { return 8 }
-        // czekanie na zwolnienie połączenia (konto z limitem 1) też jest wliczone – nie mniej niż 4,5 s
-        return min(8, max(4.5, (ttfb[provKey] ?? 3) * 3))
+        // czekanie na zwolnienie połączenia (konto z limitem 1) i jedna ponowna próba tego samego źródła (źródło ponawia,
+        // gdy serwer nie odpowie w ok. 3 s – raport: pierwsze połączenie wisiało 8 s, drugie dało obraz po 0,7 s) – nie mniej niż 7 s
+        return min(9, max(7, (ttfb[provKey] ?? 3) * 3))
     }
     /// kanały (konto:kanał) z rzadkimi klatkami kluczowymi – od razu przez VLC
     private var longGopChannels: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "longGopCh") ?? []) {
@@ -255,6 +256,7 @@ final class PlayerModel: NSObject, ObservableObject {
         src.acct = (srcProfile ?? Store.shared.profile)?.id ?? "-"
         // typowa przerwa w dostawie u tego dostawcy – cisza krótsza od niej to norma, nie powód do ponownego łączenia
         src.typicalGap = (UserDefaults.standard.dictionary(forKey: "provGap") as? [String: Double])?[provKey] ?? 0
+        src.firstWait = min(4.5, max(3, (ttfb[provKey] ?? 1) * 2.5))
         if let api = liveApi {
             src.slotCheck = { (try? await api.login()).flatMap { Int("\($0["active_cons"] ?? "")") } }
         }
@@ -673,13 +675,13 @@ final class PlayerModel: NSObject, ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: w)
     }
 
-    func switchAlt(auto: Bool = false) {
+    func switchAlt(auto: Bool = false, why: String = "Kanał się zacinał") {
         guard kind == .live, let ch = channel else { return }
         let cand = alts.filter { !altTried.contains($0.id) }
         guard let n = cand.first ?? alts.first else { flash("Brak zapasowych źródeł tego kanału"); return }
         altTried.insert(n.id); lastAltSwitch = Date()
         dlog("odtwarzacz", (auto ? "automatycznie: " : "") + "zapasowe źródło „\(n.ch.name)”\(n.profile.map { " (konto „\($0.name)”)" } ?? "") zamiast „\((srcCh ?? ch).name)”")
-        flash((auto ? "Kanał się zacinał – " : "") + "przełączam na zapasowe źródło" + (n.profile.map { " z konta „\($0.name)”" } ?? ""))
+        flash((auto ? "\(why) – " : "") + "przełączam na zapasowe źródło" + (n.profile.map { " z konta „\($0.name)”" } ?? ""))
         let l = list
         if n.profile == nil { playLive(n.ch, in: l) } else { playLive(ch, in: l, source: n) }
     }
@@ -701,7 +703,7 @@ final class PlayerModel: NSObject, ObservableObject {
 
     private func sourceFailed(_ why: String) {
         guard kind == .live else { return }
-        if Store.shared.settings.autoAlt, alts.contains(where: { !altTried.contains($0.id) }) { switchAlt(auto: true); return }
+        if Store.shared.settings.autoAlt, alts.contains(where: { !altTried.contains($0.id) }) { switchAlt(auto: true, why: "Źródło nie działa u dostawcy"); return }
         if !directFallback, let lu = liveURL() {
             // ostatnia próba: odtwarzanie bezpośrednio przez VLC (np. serwer wymaga HLS)
             directFallback = true
@@ -973,7 +975,7 @@ final class PlayerModel: NSObject, ObservableObject {
             audioBadHandled = true
             if Store.shared.settings.autoAlt, alts.contains(where: { !altTried.contains($0.id) }) {
                 dlog("odtwarzacz", "uszkodzony dźwięk u dostawcy – przełączam na zapasowe źródło")
-                switchAlt(auto: true)
+                switchAlt(auto: true, why: "Uszkodzony dźwięk u dostawcy")
                 flash("Dostawca nadaje to źródło z uszkodzonym dźwiękiem – przełączam na zapasowe", 8)
                 return
             }
@@ -985,7 +987,7 @@ final class PlayerModel: NSObject, ObservableObject {
             noDataHandled = true
             ttfbNote(provKey, noDataLimit * 1.5)
             dlog("odtwarzacz", "źródło „\(title)” nie przysłało danych przez \(noDataLimit.s1) s")
-            if alts.contains(where: { !altTried.contains($0.id) }) { switchAlt(auto: true); return }
+            if alts.contains(where: { !altTried.contains($0.id) }) { switchAlt(auto: true, why: "Kanał nie odpowiada u dostawcy"); return }
             flash("Ten kanał nie odpowiada u dostawcy", 8)
         }
         if kind == .live && !vlcOpened && !Hub.shared.hasData { return }
