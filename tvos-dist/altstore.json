@@ -10,18 +10,18 @@
    "iconURL": "https://raw.githubusercontent.com/kowalioza/wujatv/main/tvos-dist/icon.png",
    "versions": [
     {
-     "version": "3.8.0",
+     "version": "3.8.1",
      "date": "2026-12-02",
-     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.8.0/WujaTV.ipa",
-     "size": 20475103,
-     "localizedDescription": "Kanały z rzadkimi klatkami kluczowymi (co 5–10 s, częste u nowych kont) grają przez VLC: start w ułamku sekundy i małe opóźnienie. Odtwarzacz Apple startował na nich do 9 s i trzymał się 20–30 s za nadawaniem („za blisko nadawania”). Wybór zapamiętywany dla kanału.\nKlatki kluczowe rozpoznawane także przy bardzo długich nagłówkach (do ok. 2 KB) – krótsze odcinki i szybszy start na pozostałych kanałach.\nKonta, które w API długo pokazują stare połączenie jako aktywne, choć nowe przyjmują: aplikacja się tego uczy i przy zmianie kanału czeka najwyżej 1,2 s zamiast 4 s.\nKanał, który nie odpowiada: przełączenie na zapasowe źródło po czasie zależnym od tego, jak szybko konto zwykle odpowiada (4,5–8 s zamiast zawsze 8 s).\nWydarzenia: źródła ze wszystkich kont – kanały pozostałych kont są dopasowywane do meczów i transmisji, na liście wyboru z dopiskiem „konto …”, odtwarzane przez swoje konto (także przypomnienia). Przy równej jakości pierwszeństwo ma bieżące konto.",
+     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.8.1/WujaTV.ipa",
+     "size": 20475176,
+     "localizedDescription": "Gdy serwer dostawcy w ogóle nie odpowie na połączenie (ok. 3 s bez odpowiedzi), aplikacja raz ponawia połączenie z TYM SAMYM źródłem, zanim sięgnie po źródło z innego konta. Raport: pierwsze połączenie wisiało 8 s i kanał przełączał się na inne konto, a drugie połączenie dawało obraz po 0,7 s.\nPrzełączenie na zapasowe źródło po 7–9 s bez danych (z miejscem na tę ponowną próbę).\nKomunikat przy automatycznym przełączeniu podaje prawdziwy powód („Kanał nie odpowiada u dostawcy”, „Źródło nie działa u dostawcy”, „Kanał się zacinał”), a nie zawsze „zacinał się”.",
      "minOSVersion": "17.0"
     }
    ],
-   "version": "3.8.0",
+   "version": "3.8.1",
    "versionDate": "2026-12-02",
-   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.8.0/WujaTV.ipa",
-   "size": 20475103
+   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.8.1/WujaTV.ipa",
+   "size": 20475176
   }
  ]
 }
