@@ -10,18 +10,18 @@
    "iconURL": "https://raw.githubusercontent.com/kowalioza/wujatv/main/tvos-dist/icon.png",
    "versions": [
     {
-     "version": "3.16.1",
+     "version": "3.16.2",
      "date": "2026-12-03",
-     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.16.1/WujaTV.ipa",
-     "size": 20708713,
-     "localizedDescription": "Porównanie źródeł zapisuje ostatnie klatki, z których czytało zegar; są dostępne na stronie diagnostycznej aplikacji (do sprawdzenia, czego rozpoznawanie nie widzi).\nDodatkowy, drugi sposób rozpoznawania napisów w rogach obrazu, gdy pierwszy nie znajdzie zegara.",
+     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.16.2/WujaTV.ipa",
+     "size": 20709305,
+     "localizedDescription": "Znaleziona przyczyna nieodczytywania zegara (m.in. TVP Sport): kanał nadaje obraz z przeplotem, a z pojedynczej klatki kluczowej dekoduje się tylko jedno półpole – co druga linia jest pusta i drobne cyfry zegara były pocięte w paski. Aplikacja rozpoznaje teraz taki obraz i czyta zegar z samego dobrego półpola.",
      "minOSVersion": "17.0"
     }
    ],
-   "version": "3.16.1",
+   "version": "3.16.2",
    "versionDate": "2026-12-03",
-   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.16.1/WujaTV.ipa",
-   "size": 20708713
+   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.16.2/WujaTV.ipa",
+   "size": 20709305
   }
  ]
 }
