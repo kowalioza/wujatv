@@ -215,52 +215,142 @@ struct EdgeEstimator {
     var known: Bool { best < Double.greatestFiniteMagnitude }
 }
 
-/// Odczyt zegara meczu z klatki obrazu.
+/// Odczyt zegara meczu z obrazu.
+///
+/// Metoda (wersja 2):
+///  1. Napisy czytamy nie z całej klatki, lecz z powiększonych pasów – górnego i dolnego – bo tam jest belka wyniku;
+///     drobny zegar w pełnym kadrze bywał dla rozpoznawania za mały. Cała klatka zostaje jako ostatnia próba.
+///  2. Z każdego napisu wyciągamy wszystkie zapisy „mm:ss” (z typowymi pomyłkami rozpoznawania: O zamiast 0, l zamiast 1,
+///     inny znak rozdzielający) – to kandydaci, każdy z miejscem na ekranie.
+///  3. O tym, który kandydat jest zegarem gry, decyduje ruch: w dwóch–trzech klatkach z tego samego źródła zegar musi
+///     zmienić się o tyle sekund, ile upłynęło obrazu – w górę (piłka nożna, ręczna, rugby) albo w dół (koszykówka,
+///     hokej NHL, futbol amerykański). Godzina, wynik czy data stoją w miejscu, więc odpadają same.
+///     Nie polegamy już na godzinie rozpoczęcia z terminarza (bywała godziną początku studia, nie meczu).
+///  4. Zegar, który stoi (przerwa w grze), nie daje pomiaru – trzeba powtórzyć.
 enum ClockReader {
     struct Text { let string: String; let x: Double; let y: Double }   // środek napisu, 0…1, y liczone od dołu obrazu
+    struct Cand { let secs: Int; let x: Double; let y: Double; let alone: Bool }
+    struct Reading { let pts: Int64; let cands: [Cand] }
+    enum Track { case running(secs: Int, pts: Int64, dir: Int, frames: Int), stopped, single(secs: Int, pts: Int64), none }
 
-    private static let re = try! NSRegularExpression(pattern: #"(?<![\d:.])(\d{1,3})[:.](\d{2})(?![\d:.])"#)
+    private static let re = try! NSRegularExpression(pattern: #"(?<![\dA-Za-z:.])([\dOoIl|]{1,3}) ?([:;.]) ?([\dOoIl|]{2})(?![\d:.A-Za-z])"#)
+    private static func digits(_ s: String) -> Int? {
+        guard s.contains(where: { $0.isNumber }) else { return nil }   // same litery to nie liczba
+        var out = ""
+        for ch in s { out.append(ch == "O" || ch == "o" ? "0" : ch == "I" || ch == "l" || ch == "|" ? "1" : ch) }
+        return Int(out)
+    }
 
-    /// Zegar gry w sekundach. `expected` – dopuszczalny zakres (z godziny rozpoczęcia meczu); odrzuca np. godzinę 20:45 z planszy.
-    static func parse(_ texts: [Text], expected: ClosedRange<Int>?) -> Int? {
-        var best: (score: Double, secs: Int)?
+    /// Wszystkie zapisy czasu gry w rozpoznanych napisach.
+    static func candidates(_ texts: [Text]) -> [Cand] {
+        var out: [Cand] = []
         for t in texts {
             let s = t.string as NSString
             for m in re.matches(in: t.string, range: NSRange(location: 0, length: s.length)) {
-                guard let mm = Int(s.substring(with: m.range(at: 1))), let ss = Int(s.substring(with: m.range(at: 2))), mm <= 130, ss < 60 else { continue }
+                guard let mm = digits(s.substring(with: m.range(at: 1))), let ss = digits(s.substring(with: m.range(at: 3))), mm <= 130, ss < 60 else { continue }
+                let alone = s.length <= m.range.length + 1
                 // zapis z kropką bywa wynikiem lub datą – przyjmujemy go tylko, gdy napis nie zawiera nic poza zegarem
-                if s.substring(with: NSRange(location: m.range(at: 1).upperBound, length: 1)) == ".", s.length > m.range.length + 1 { continue }
-                let secs = mm * 60 + ss
-                if let e = expected, !e.contains(secs) { continue }
-                // zegar meczu jest zwykle w górnym rogu ekranu
-                var score = 0.0
-                if t.y > 0.62 { score += 2 }
-                score += abs(t.x - 0.5)
-                if s.length <= 6 { score += 0.5 }
-                if best == nil || score > best!.score { best = (score, secs) }
+                if s.substring(with: m.range(at: 2)) == ".", !alone { continue }
+                out.append(Cand(secs: mm * 60 + ss, x: t.x, y: t.y, alone: alone))
             }
+        }
+        return out
+    }
+
+    /// Wybór zegara z jednej klatki (bez potwierdzenia ruchem) – najpierw u góry ekranu, przy krawędzi, krótki napis.
+    static func parse(_ texts: [Text], expected: ClosedRange<Int>?) -> Int? {
+        var best: (score: Double, secs: Int)?
+        for c in candidates(texts) {
+            if let e = expected, !e.contains(c.secs) { continue }
+            let score = (c.y > 0.62 ? 2.0 : 0) + abs(c.x - 0.5) + (c.alone ? 0.5 : 0)
+            if best == nil || score > best!.score { best = (score, c.secs) }
         }
         return best?.secs
     }
 
-    /// Rozpoznanie napisów (Vision) i wybór zegara. Zwraca też rozpoznane napisy – do dziennika, gdy zegara nie znaleziono.
-    static func read(_ img: CGImage, expected: ClosedRange<Int>?) -> (secs: Int?, seen: [String]) {
+    /// Zegar potwierdzony ruchem. `readings` – klatki jednego źródła (dowolna kolejność).
+    static func track(_ readings: [Reading]) -> Track {
+        let rs = readings.sorted { ptsSeconds($0.pts, $1.pts) < 0 }
+        guard let newest = rs.last, !newest.cands.isEmpty else { return .none }
+        var best: (cand: Cand, dir: Int, frames: Int)?
+        var stopped = false
+        for c in newest.cands {
+            var up = 0, down = 0, still = 0
+            for o in rs.dropLast() {
+                let dp = ptsSeconds(newest.pts, o.pts)
+                guard dp >= 0.9 else { continue }
+                // ten sam napis: to samo miejsce na ekranie
+                for oc in o.cands where abs(oc.x - c.x) < 0.06 && abs(oc.y - c.y) < 0.05 {
+                    let dv = Double(c.secs - oc.secs)
+                    if abs(dv - dp) <= 1.6 { up += 1 } else if abs(dv + dp) <= 1.6 { down += 1 } else if dv == 0 && dp >= 2 { still += 1 }
+                }
+            }
+            let n = max(up, down)
+            if n > 0, best == nil || n > best!.frames { best = (c, up >= down ? 1 : -1, n) }
+            if still > 0 && n == 0 { stopped = true }
+        }
+        if let b = best { return .running(secs: b.cand.secs, pts: newest.pts, dir: b.dir, frames: b.frames + 1) }
+        if stopped { return .stopped }
+        if let s = parse(newest.cands.map { Text(string: String(format: "%d:%02d", $0.secs / 60, $0.secs % 60), x: $0.x, y: $0.y) }, expected: nil) {
+            return .single(secs: s, pts: newest.pts)
+        }
+        return .none
+    }
+
+    private static func ocr(_ img: CGImage, minHeight: Float) -> [Text] {
         let req = VNRecognizeTextRequest()
         req.recognitionLevel = .accurate
         req.usesLanguageCorrection = false
-        req.minimumTextHeight = 0.012
+        req.minimumTextHeight = minHeight
         let h = VNImageRequestHandler(cgImage: img, options: [:])
-        guard (try? h.perform([req])) != nil, let obs = req.results else { return (nil, []) }
+        guard (try? h.perform([req])) != nil, let obs = req.results else { return [] }
         var texts: [Text] = []
         for o in obs {
             guard let c = o.topCandidates(1).first else { continue }
             texts.append(Text(string: c.string, x: Double(o.boundingBox.midX), y: Double(o.boundingBox.midY)))
         }
-        return (parse(texts, expected: expected), texts.map { $0.string })
+        return texts
     }
 
-    /// Dopuszczalny zegar meczu piłkarskiego dla podanej liczby sekund od rozpoczęcia:
-    /// pierwsza połowa – zegar ≈ czas od rozpoczęcia; druga – mniejszy o przerwę (ok. 15–22 min).
+    /// Wycinek obrazu (ułamki wysokości liczone od dołu) powiększony `zoom` razy.
+    private static func band(_ img: CGImage, from y0: Double, to y1: Double, zoom: Double) -> CGImage? {
+        let w = Double(img.width), h = Double(img.height)
+        // CGImage.cropping liczy od góry
+        let rect = CGRect(x: 0, y: (1 - y1) * h, width: w, height: (y1 - y0) * h).integral
+        guard let part = img.cropping(to: rect) else { return nil }
+        let ow = Int(Double(part.width) * zoom), oh = Int(Double(part.height) * zoom)
+        guard ow > 8, oh > 8, let ctx = CGContext(data: nil, width: ow, height: oh, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                                  bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        ctx.interpolationQuality = .high
+        ctx.draw(part, in: CGRect(x: 0, y: 0, width: ow, height: oh))
+        return ctx.makeImage()
+    }
+
+    /// Napisy z klatki: powiększony pas górny i dolny, a gdy tam nie ma żadnego zapisu czasu – także cała klatka.
+    static func scan(_ img: CGImage) -> (cands: [Cand], seen: [String]) {
+        var texts: [Text] = []
+        let zoom = img.width >= 1800 ? 1.5 : img.width >= 1200 ? 2.0 : 3.0
+        for (y0, y1) in [(0.70, 1.0), (0.0, 0.24)] {
+            guard let b = band(img, from: y0, to: y1, zoom: zoom) else { continue }
+            for t in ocr(b, minHeight: 0.04) { texts.append(Text(string: t.string, x: t.x, y: y0 + t.y * (y1 - y0))) }
+        }
+        var cands = candidates(texts)
+        if cands.isEmpty {
+            let full = ocr(img, minHeight: 0.012)
+            texts.append(contentsOf: full)
+            cands = candidates(full)
+        }
+        return (cands, texts.map { $0.string })
+    }
+
+    /// Jedna klatka, bez potwierdzenia ruchem (zostawione dla testu i prostych przypadków).
+    static func read(_ img: CGImage, expected: ClosedRange<Int>?) -> (secs: Int?, seen: [String]) {
+        let s = scan(img)
+        let texts = s.cands.map { Text(string: String(format: "%d:%02d", $0.secs / 60, $0.secs % 60), x: $0.x, y: $0.y) }
+        return (parse(texts, expected: expected), s.seen)
+    }
+
+    /// Dopuszczalny zegar meczu piłkarskiego dla podanej liczby sekund od rozpoczęcia (pomocniczo, gdy jest tylko jedna klatka).
     static func expectedRange(sinceStart s: Double) -> ClosedRange<Int>? {
         guard s > -300 else { return nil }
         let e = Int(max(0, s))

@@ -461,6 +461,23 @@ do {
     eq(ClockReader.parse([T(string: "Wynik 2.1 po 02.12.2026", x: 0.5, y: 0.9)], expected: nil), nil, "data")
     eq(ClockReader.parse([T(string: "12:34:56", x: 0.5, y: 0.9)], expected: nil), nil, "godzina z sekundami")
     eq(ClockReader.parse([T(string: "5:07", x: 0.1, y: 0.9)], expected: ClockReader.expectedRange(sinceStart: 320)), 307, "początek meczu")
+    // c1) zegar potwierdzony ruchem: w górę, w dół, stojący; pomyłki rozpoznawania (O zamiast 0, l zamiast 1)
+    do {
+        typealias C = ClockReader.Cand
+        typealias R = ClockReader.Reading
+        func c(_ m: Int, _ s: Int, _ x: Double, _ y: Double) -> C { C(secs: m * 60 + s, x: x, y: y, alone: true) }
+        let p0: Int64 = 900_000, p4 = p0 + 4 * 90000, p2 = p0 + 2 * 90000
+        if case .running(let secs, let pts, let dir, let n) = ClockReader.track([R(pts: p0, cands: [c(67, 12, 0.2, 0.9), c(20, 45, 0.5, 0.1)]), R(pts: p4, cands: [c(67, 16, 0.2, 0.9), c(20, 45, 0.5, 0.1)]), R(pts: p2, cands: [c(67, 14, 0.2, 0.9)])]) {
+            guard secs == 67 * 60 + 16, pts == p4, dir == 1, n == 3 else { fail("zegar w górę: \(secs) \(dir) \(n)") }
+        } else { fail("zegar w górę: nie rozpoznano ruchu") }
+        if case .running(let secs, _, let dir, _) = ClockReader.track([R(pts: p0, cands: [c(8, 42, 0.8, 0.08)]), R(pts: p4, cands: [c(8, 38, 0.8, 0.08)])]) {
+            guard secs == 8 * 60 + 38, dir == -1 else { fail("zegar w dół: \(secs) \(dir)") }
+        } else { fail("zegar w dół: nie rozpoznano ruchu") }
+        if case .stopped = ClockReader.track([R(pts: p0, cands: [c(8, 42, 0.8, 0.08)]), R(pts: p4, cands: [c(8, 42, 0.8, 0.08)])]) {} else { fail("zegar stojący nie został rozpoznany") }
+        if case .single = ClockReader.track([R(pts: p0, cands: [c(8, 42, 0.8, 0.08)])]) {} else { fail("jedna klatka") }
+        let t = ClockReader.candidates([ClockReader.Text(string: "6O:l2", x: 0.1, y: 0.9), ClockReader.Text(string: "LAL 98 BOS 101  4th 2:07", x: 0.5, y: 0.05), ClockReader.Text(string: "OO:ll", x: 0.5, y: 0.5)])
+        guard t.count == 2, t[0].secs == 60 * 60 + 12, t[1].secs == 127 else { fail("kandydaci zegara: \(t.map { $0.secs })") }
+    }
     // odniesienie: kanał ligi z innym meczem (zegar o kwadrans dalej) nie może zostać „najszybszym źródłem”
     guard lagReference([1000, 1004, 1031, 100]) == 1000, lagReference([]) == nil, lagReference([7]) == 7, lagReference([50, 900, 905]) == 900 else { fail("odniesienie opóźnień") }
     guard qualityPenalty(height: 1080, fps: 50) < qualityPenalty(height: 1080, fps: 25), qualityPenalty(height: 1080, fps: 25) < qualityPenalty(height: 720, fps: 50), qualityPenalty(height: 2160, fps: 50) == 0 else { fail("ocena jakości źródeł") }

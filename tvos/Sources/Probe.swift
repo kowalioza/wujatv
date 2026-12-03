@@ -76,7 +76,11 @@ struct ProbeResult {
     /// „godzina urządzenia − zegar meczu” (s); mniejsza = bliżej nadawania. nil – zegara nie udało się odczytać.
     var lag: Double?
     var verified = false
+    /// kierunek zegara: 1 – liczy w górę, -1 – w dół
+    var dir = 1
     var note = ""
+    /// rozpoznane napisy (do dziennika, gdy zegara nie znaleziono)
+    var seen = ""
     var quality: String {
         guard height > 0 else { return "" }
         let res = height >= 2000 ? "4K" : height >= 1000 ? "1080p" : height >= 700 ? "720p" : "\(height)p"
@@ -199,10 +203,38 @@ final class SourceProbe: ObservableObject {
                 }
                 let r: ProbeResult = await Task.detached(priority: .userInitiated) { SourceProbe.analyse(raw, started: started, mode: mode) }.value
                 self.results[k] = r
-                dlog("porównanie", "„\(c.name)”: \(r.quality)" + (r.lag != nil ? ", zegar meczu odczytany\(r.verified ? " (potwierdzony drugą klatką)" : "")" : ", \(r.note)") + (raw.settled ? "" : " [pomiar przerwany limitem czasu]"))
+                dlog("porównanie", "„\(c.name)”: \(r.quality)" + (r.lag != nil ? ", zegar gry odczytany\(r.verified ? " (potwierdzony ruchem, liczy \(r.dir > 0 ? "w górę" : "w dół"))" : " z jednej klatki")" : ", \(r.note)\(r.seen.isEmpty ? "" : " – rozpoznane napisy: \(r.seen)")") + (raw.settled ? "" : " [pomiar przerwany limitem czasu]"))
             }
             // przerwane: stan wyczyścił już cancel() (mogło też ruszyć następne porównanie)
             guard let self = self, !Task.isCancelled else { return }
+            // Kontrola dla zegarów zatrzymywanych (koszykówka, hokej, futbol amerykański): pierwsze zmierzone źródło mierzymy
+            // jeszcze raz. Jeśli wynik różni się o ponad 2 s, zegar gry stał w trakcie porównania i różnic między źródłami
+            // nie da się wtedy ustalić – odrzucamy opóźnienia (jakość zostaje).
+            let measured = list.filter { self.results[SourceProbe.key(e, $0.0)]?.lag != nil }
+            let stopClock = mode != .football || measured.contains { self.results[SourceProbe.key(e, $0.0)]?.dir == -1 }
+            if stopClock, measured.count >= 2, let (c, acct) = measured.first, PlayerModel.shared.kind == .none,
+               let p = Store.shared.profiles.first(where: { $0.id == acct }), let before = self.results[SourceProbe.key(e, c)]?.lag {
+                self.progress = "kontrola zegara"
+                let api = Xtream(p: p)
+                if ConnGate.shared.needsWait(acct) {
+                    _ = await ConnGate.shared.waitFree(acct, check: { (try? await api.login()).flatMap { Int("\($0["active_cons"] ?? "")") } })
+                }
+                let raw = await ProbeRun().run(api.liveURL(c.id))
+                ConnGate.shared.closed(acct)
+                if Task.isCancelled { return }
+                var after: Double?
+                if let raw = raw { after = await Task.detached(priority: .userInitiated) { SourceProbe.analyse(raw, started: started, mode: mode) }.value.lag }
+                if let a = after, abs(a - before) <= 2 {
+                    dlog("porównanie", "kontrola zegara: pierwsze źródło zmierzone ponownie, różnica \((a - before).s1) s – zegar szedł przez całe porównanie")
+                } else {
+                    dlog("porównanie", "kontrola zegara: \(after.map { "różnica \(($0 - before).s1) s" } ?? "zegara nie udało się odczytać ponownie") – zegar gry stał w trakcie porównania, opóźnienia odrzucone")
+                    for (c2, _) in measured {
+                        let k = SourceProbe.key(e, c2)
+                        self.results[k]?.lag = nil
+                        self.results[k]?.note = "zegar gry stał w trakcie porównania – powtórz"
+                    }
+                }
+            }
             do {
                 // kolejność od najlepszego źródła zostaje przy wydarzeniu (także po odświeżeniu listy)
                 let best = self.sorted(e)
@@ -216,13 +248,16 @@ final class SourceProbe: ObservableObject {
         }
     }
 
-    /// Czy w tej dyscyplinie zegar na ekranie nadaje się do porównania (liczy w górę przez cały mecz)?
-    enum ClockMode { case football, other, none }
+    /// Rodzaj zegara gry w dyscyplinie:
+    ///  • football – liczy w górę bez zatrzymań (piłka nożna, ręczna, rugby): wystarczy odczyt z jednego źródła na raz;
+    ///  • stop – liczy w dół i jest zatrzymywany (koszykówka, hokej, futbol amerykański): odczyt musi być potwierdzony ruchem,
+    ///    a po zmierzeniu wszystkich źródeł pierwsze mierzymy jeszcze raz – jeśli zegar w międzyczasie stał, wynik odrzucamy;
+    ///  • other – nie wiadomo: traktujemy ostrożnie, jak „stop”.
+    enum ClockMode { case football, stop, other }
     nonisolated static func clockMode(_ badge: String) -> ClockMode {
         let b = SportFixtures.norm(badge)
-        // zegar liczony w dół i zatrzymywany – z jednej czy dwóch klatek nic pewnego nie wynika
-        if ["nba", "nhl", "nfl", "euroliga", "koszykowka", "hokej", "futbol amerykanski"].contains(where: { b.contains($0) }) { return .none }
-        if ["pilka nozna", "liga", "league", "serie a", "ligue", "ekstraklasa", "puchar", "copa", "mistrz"].contains(where: { b.contains($0) }) { return .football }
+        if ["nba", "nhl", "nfl", "euroliga", "koszykowka", "hokej", "futbol amerykanski"].contains(where: { b.contains($0) }) { return .stop }
+        if ["pilka nozna", "pilka reczna", "rugby", "liga", "league", "serie a", "ligue", "ekstraklasa", "puchar", "copa", "mistrz"].contains(where: { b.contains($0) }) { return .football }
         return .other
     }
 
@@ -231,32 +266,39 @@ final class SourceProbe: ObservableObject {
         var r = ProbeResult(state: .done)
         r.fps = [24, 25, 30, 50, 60].min { abs(Double($0) - raw.fps) < abs(Double($1) - raw.fps) } ?? Int(raw.fps.rounded())
         r.mbps = raw.mbps
-        guard !raw.keys.isEmpty else { r.note = "brak klatki kluczowej"; return r }
-        let range = mode == .football ? ClockReader.expectedRange(sinceStart: Date().timeIntervalSince(started)) : nil
-        func clock(_ k: ProbeDemux.Key) -> Int? {
+        guard let newest = raw.keys.last else { r.note = "brak klatki kluczowej"; return r }
+        // do trzech klatek: najnowsza, najstarsza (co najmniej 0,9 s wcześniej) i środkowa
+        var pick = [newest]
+        if let o = raw.keys.first(where: { ptsSeconds(newest.pts, $0.pts) >= 0.9 }) { pick.append(o) }
+        if raw.keys.count >= 4 { let m = raw.keys[raw.keys.count / 2]; if !pick.contains(where: { $0.pts == m.pts }) { pick.append(m) } }
+        var readings: [ClockReader.Reading] = []
+        var seen: [String] = []
+        for k in pick {
             var size = CGSize.zero
-            guard let img = LiveThumbs.decode(hevc: k.hevc, nals: k.nals, maxWidth: 1600, original: &size) else { return nil }
+            guard let img = LiveThumbs.decode(hevc: k.hevc, nals: k.nals, maxWidth: 1920, original: &size) else { continue }
             if size.height > 0 { r.height = Int(size.height) }
-            return mode == .none ? nil : ClockReader.read(img, expected: range).secs
-        }
-        // zegar bywa chwilowo zasłonięty (powtórka, plansza) – próbujemy do trzech ostatnich klatek kluczowych
-        var found: (key: ProbeDemux.Key, secs: Int)?
-        for k in raw.keys.reversed().prefix(mode == .none ? 1 : 3) {
-            if let c = clock(k) { found = (k, c); break }
+            let s = ClockReader.scan(img)
+            readings.append(ClockReader.Reading(pts: k.pts, cands: s.cands))
+            if seen.isEmpty { seen = s.seen }
         }
         guard r.height > 0 else { r.note = "nie udało się zdekodować obrazu"; return r }
-        guard let f = found else { r.note = mode == .none ? "" : "nie widać zegara meczu"; return r }
-        // potwierdzenie drugą klatką: najstarsza z zapamiętanych, co najmniej 0,9 s wcześniej – zegar musi iść równo z obrazem
-        if let o = raw.keys.first(where: { ptsSeconds(f.key.pts, $0.pts) >= 0.9 }), let co = clock(o) {
-            let dp = ptsSeconds(f.key.pts, o.pts)
-            if abs(Double(f.secs - co) - dp) <= 1.6 { r.verified = true }
-            else if f.secs == co && dp >= 2 { r.note = "zegar meczu stoi (przerwa w grze?)"; return r }
-            else { r.note = "zegar odczytany niepewnie"; return r }
+        func lag(_ secs: Int, _ pts: Int64, _ dir: Int) -> Double {
+            // godzina urządzenia, o której ta klatka była najświeższym obrazem źródła, minus zegar gry (dla zegara liczącego w dół: plus)
+            raw.edge + Double(pts) / 90000 - Double(dir * secs)
         }
-        // poza piłką nożną przyjmujemy tylko odczyt potwierdzony drugą klatką
-        if mode != .football && !r.verified { r.note = "zegar odczytany niepewnie"; return r }
-        // godzina urządzenia, o której ta klatka była najświeższym obrazem źródła, minus zegar meczu
-        r.lag = raw.edge + Double(f.key.pts) / 90000 - Double(f.secs)
+        switch ClockReader.track(readings) {
+        case .running(let secs, let pts, let dir, _):
+            r.verified = true; r.dir = dir; r.lag = lag(secs, pts, dir)
+        case .stopped:
+            r.note = "zegar gry stoi (przerwa) – powtórz w trakcie gry"
+        case .single(let secs, let pts):
+            // jedna klatka: tylko w dyscyplinach z zegarem bez zatrzymań i gdy wartość pasuje do czasu od rozpoczęcia
+            if mode == .football, ClockReader.expectedRange(sinceStart: Date().timeIntervalSince(started))?.contains(secs) ?? true { r.lag = lag(secs, pts, 1) }
+            else { r.note = "zegar odczytany z jednej klatki – niepewny" }
+        case .none:
+            r.note = "nie widać zegara gry"
+            r.seen = seen.prefix(14).map { String($0.prefix(18)) }.joined(separator: " | ")
+        }
         return r
     }
 }
@@ -284,7 +326,7 @@ struct EventSourcesView: View {
                         Label(busy ? "Przerwij porównywanie (\(probe.progress))" : "Porównaj jakość i opóźnienie źródeł", systemImage: busy ? "stop.fill" : "speedometer")
                     }
                     .buttonStyle(PillStyle()).focused($focus, equals: -1)
-                    Text(busy ? "Każde źródło włącza się na kilka sekund – w tym czasie odczytuję zegar meczu z obrazu." : "Źródeł: \(e.channels.count). Porównanie trwa ok. \(max(1, min(12, e.channels.count)) * 6) s; opóźnienie mierzę z zegara meczu na ekranie (piłka nożna, w trakcie gry).")
+                    Text(busy ? "Każde źródło włącza się na kilka sekund – w tym czasie odczytuję zegar meczu z obrazu." : "Źródeł: \(e.channels.count). Porównanie trwa ok. \(max(1, min(12, e.channels.count)) * 6) s; opóźnienie mierzę z zegara gry na ekranie – porównuj w trakcie gry, nie w przerwie.")
                         .font(.system(size: 20)).foregroundStyle(W.textSecondary).lineLimit(2)
                 }
                 ScrollView {

@@ -1,4 +1,6 @@
-Wersja 3.14.0 – opóźnienie wraca w dół.
+Wersja 3.15.0 – porównanie źródeł: nowy odczyt zegara gry.
 
-- Zapas podniesiony po zacięciach nie jest już pamiętany sztywno przez 3 godziny. Gdy źródło przez 5 minut nadąża z obrazem i nic się nie zacina, zapas wraca do tego, czego źródło faktycznie potrzebuje (największa przerwa w dostawie z tych 5 minut + 1,5 s).
-- Powrót bliżej nadawania po zacięciu i po obniżeniu zapasu: gdy odtwarzacz Apple nie pozwala na przeskok (dotąd nadmiar 5–10 s zostawał do końca oglądania), aplikacja otwiera go ponownie przy docelowej odległości – krótkie mignięcie, nie częściej niż raz na 2 minuty. Na torze VLC analogicznie.
+- Zegar czytany z powiększonych pasów obrazu (górnego i dolnego), a nie z całej klatki – drobna belka wyniku bywała dotąd za mała do rozpoznania. Odczyt toleruje typowe pomyłki (O zamiast 0, l zamiast 1, inny znak między minutami a sekundami).
+- O tym, który napis jest zegarem, decyduje ruch: w dwóch–trzech klatkach musi zmienić się o tyle, ile upłynęło obrazu. Nie zależy to już od godziny rozpoczęcia z terminarza.
+- Inne sporty: zegar liczący w dół (koszykówka, hokej, futbol amerykański) jest rozpoznawany tak samo; ponieważ bywa zatrzymywany, po zmierzeniu źródeł pierwsze mierzone jest ponownie – jeśli zegar w międzyczasie stał, opóźnienia są odrzucane z prośbą o powtórzenie.
+- Gdy zegara nie uda się znaleźć, dziennik zapisuje rozpoznane napisy.
