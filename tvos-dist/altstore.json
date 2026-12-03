@@ -10,18 +10,18 @@
    "iconURL": "https://raw.githubusercontent.com/kowalioza/wujatv/main/tvos-dist/icon.png",
    "versions": [
     {
-     "version": "3.12.3",
+     "version": "3.13.0",
      "date": "2026-12-03",
-     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.12.3/WujaTV.ipa",
-     "size": 20672395,
-     "localizedDescription": "Kanał oznaczony jako zacinający się: aplikacja nadal zaczyna od źródła, które działało lepiej, ale gdy wybierzesz ten sam kanał ponownie w ciągu 2 minut, włączy dokładnie jego. Wcześniej takiego kanału nie dało się włączyć wcale.\nMiernik napływu obrazu w dzienniku (z wersji 3.12.2).",
+     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.13.0/WujaTV.ipa",
+     "size": 20681342,
+     "localizedDescription": "Gdy oglądany kanał ma odpowiednik na innym koncie, aplikacja po 20 s oglądania łączy się z nim w tle i mierzy, czy tamto źródło nadąża z obrazem. Na ekranie nic się nie zmienia i nic nie jest przełączane – dziennik i raport zapisują, w których chwilach rezerwa przejęłaby obraz (główne źródło nie nadążało, a rezerwa tak).\nRezerwa używa zawsze innego konta niż grające źródło. Działa, gdy w Ustawieniach włączone są automatyczne zapasowe źródła.",
      "minOSVersion": "17.0"
     }
    ],
-   "version": "3.12.3",
+   "version": "3.13.0",
    "versionDate": "2026-12-03",
-   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.12.3/WujaTV.ipa",
-   "size": 20672395
+   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.13.0/WujaTV.ipa",
+   "size": 20681342
   }
  ]
 }
