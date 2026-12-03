@@ -205,6 +205,12 @@ final class PlayerModel: NSObject, ObservableObject {
     private var swappedAt = Date.distantPast
     private var flowAt = Date.distantPast
     private var flowHist: [Int] = []
+    // zapas wraca w dół, gdy źródło znów nadąża; po obniżeniu jednorazowa korekta odległości od nadawania
+    private var healthySince = Date()
+    private var relaxAt = Date.distantPast
+    private var trimAt: Date?
+    private var trimReopenAt = Date.distantPast
+    private var vlcBack = 0.0
     private var stallsFor = ""
     var sessionStalls: Int { stalls.count }
 
@@ -273,7 +279,7 @@ final class PlayerModel: NSObject, ObservableObject {
         // historia zacięć zostaje, gdy to samo źródło jest tylko uruchamiane od nowa (strażnik, powrót do nadawania) –
         // inaczej kolejne zacięcia nigdy nie sumowały się do progu przejścia na zapasowe źródło
         if qKey != stallsFor { stalls = []; stallsFor = qKey }
-        flowAt = .distantPast; flowHist = []
+        flowAt = .distantPast; flowHist = []; healthySince = Date(); trimAt = nil
         sessionAt = Date(); minuteAt = Date(); stallStart = nil; setStalled(false); epg = []; memBase = 0
         videoSize = .zero; stats.videoSize = .zero; stats.fps = 0; stats.codec = ""
         vlcOpened = false; firstDataAt = nil; directFallback = false; directTried = false; rateNow = 1; noDataHandled = false; audioBadHandled = false
@@ -322,7 +328,7 @@ final class PlayerModel: NSObject, ObservableObject {
         }
         vlc.media = m
         vlc.play()
-        vlcOpened = true; vlcLagExtra = 0
+        vlcOpened = true; vlcLagExtra = 0; vlcBack = max(0, back)
         lastT = -1; lastMove = Date(); pictureLogged = false; openedAt = Date()
         avView.isHidden = true; videoView.isHidden = false; engineName = "VLC"
     }
@@ -420,6 +426,7 @@ final class PlayerModel: NSObject, ObservableObject {
         av.replaceCurrentItem(with: nil)
         if let s = stallStart { endStall(Date().timeIntervalSince(s)) }
         openAV()
+        avCatchAt = Date().addingTimeInterval(5)   // 8 s po ponownym otwarciu: sprawdzenie, czy nie zostało dodatkowe opóźnienie
         return true
     }
 
@@ -600,12 +607,33 @@ final class PlayerModel: NSObject, ObservableObject {
             avSeeked = true
             if excess >= 3, jump("start") { return }
         }
-        if let t = avCatchAt, now.timeIntervalSince(t) >= 0.5 {
+        // Powrót bliżej nadawania 3 s po zacięciu (wtedy dostawca zdążył już dosłać zaległy obraz) albo po obniżeniu zapasu.
+        // Najpierw przeskok; gdy odtwarzacz Apple na niego nie pozwala (raporty 3.12: nadmiar 5–10 s zostawał, bo przeskok
+        // sięga tylko do końca zakresu odtwarzacza) – ponowne otwarcie przy docelowej odległości: mignięcie ok. 0,3 s,
+        // nie częściej niż raz na 2 minuty.
+        func closer(_ why: String, need: Double) -> Bool {
+            guard mode != .stable, !timeshift, excess >= need else { return false }
+            if jump(why) { return true }
+            guard excess >= 4, now.timeIntervalSince(trimReopenAt) > 120 else { return false }
+            trimReopenAt = now
+            dlog("apple", "\(why): zapas \(real.s1) s, docelowy \(goal.s1) s – ponowne otwarcie bliżej nadawania")
+            av.replaceCurrentItem(with: nil)
+            openAV()
+            return true
+        }
+        if let t = avCatchAt, now.timeIntervalSince(t) >= 3 {
             avCatchAt = nil
-            if mode != .stable, !timeshift, excess >= 2.5, jump("po zacięciu") { return }
+            if closer("po zacięciu", need: 2.5) { return }
+        }
+        if let t = trimAt, now.timeIntervalSince(t) >= 1 {
+            trimAt = nil
+            if closer("mniejszy zapas", need: 3) { return }
         }
         // rzadki przypadek: zapas urósł bez zacięcia (np. dostawca dosłał zaległy obraz) – jeden przeskok, nie częściej niż co 30 s
-        if !timeshift, excess >= (mode == .stable ? 20 : 8), now.timeIntervalSince(avJumpAt) > 30 { _ = jump("nadmiar zapasu") }
+        if !timeshift, now.timeIntervalSince(avJumpAt) > 30 {
+            if mode == .stable { if excess >= 20 { _ = jump("nadmiar zapasu") } }
+            else if excess >= 8 { _ = closer("nadmiar zapasu", need: 8) }
+        }
     }
 
     // MARK: liczba klatek i tryb ekranu
@@ -1229,6 +1257,24 @@ final class PlayerModel: NSObject, ObservableObject {
             if flowAt != .distantPast, wall < 40 {
                 let pct = Int((f.media / wall * 100).rounded())
                 flowHist.append(pct); if flowHist.count > 240 { flowHist.removeFirst() }
+                if pct < 90 { healthySince = now }
+                else if mode != .stable, now.timeIntervalSince(healthySince) >= 300, now.timeIntervalSince(relaxAt) >= 300 {
+                    // Źródło od 5 minut nadąża i nie było zacięcia: zapas podniesiony po wcześniejszych kłopotach (pamiętany dotąd
+                    // sztywno 3 h) wraca do tego, czego źródło faktycznie potrzebuje – największa przerwa w dostawie z tych 5 minut + 1,5 s.
+                    relaxAt = now
+                    let g5 = source?.recentGap(within: 300) ?? 0
+                    let old = target
+                    let want = max(0, g5 + 1.5 - mode.base)
+                    if (Store.shared.latExtra[chKey] ?? 0) > want + 1 || (Store.shared.gapMem[chKey]?.s ?? 0) > g5 + 1 {
+                        Store.shared.latExtra[chKey] = want > 0.5 ? want : nil
+                        Store.shared.gapMem[chKey] = g5 >= 1.5 ? GapMem(s: g5, at: Date()) : nil
+                        let new = target
+                        if old - new >= 2 {
+                            dlog("odtwarzacz", "źródło od 5 min nadąża bez zacięć (największa przerwa w dostawie \(g5.s1) s) – zapas docelowy \(old.s1) s → \(new.s1) s")
+                            trimAt = now
+                        }
+                    }
+                }
                 dlog("napływ", "\(f.media.s1) s obrazu w \(wall.s1) s (\(pct)%)\(pct < 90 ? " – ŹRÓDŁO NIE NADĄŻA" : ""); odcinki: \(f.closes), najdłuższy \(f.maxSeg.s1) s, najdłuższa przerwa między odcinkami \(f.maxWait.s1) s (lista: odcinek docelowy \(HLS.shared.targetDuration) s)")
             }
             flowAt = now
@@ -1347,6 +1393,15 @@ final class PlayerModel: NSObject, ObservableObject {
         // VLC po zacięciu wznawia od miejsca, w którym stanął – każde zacięcie zostawało jako dodatkowe opóźnienie do końca
         // oglądania. Sekundę po zacięciu (obraz i tak dopiero co ruszył) otwieramy go raz jeszcze przy docelowym zapasie.
         // Tylko gdy uzbierało się co najmniej 5 s i nie częściej niż raz na 2 minuty; nie w trybie stabilnym i nie po pauzie.
+        if kind == .live, let t = trimAt, now.timeIntervalSince(t) >= 1 {
+            trimAt = nil
+            let have = Hub.shared.bufferedSeconds
+            if mode != .stable, !timeshift, !directFallback, !paused, vlcBack + vlcLagExtra - target >= 3, have >= 2 {
+                dlog("odtwarzacz", "VLC, mniejszy zapas: otwieram ponownie przy \(min(target, have).s1) s (było ok. \((vlcBack + vlcLagExtra).s1) s)")
+                openVLC(back: min(target, have)); pictureLogged = true
+                return
+            }
+        }
         if kind == .live, let t0 = vlcCatchAt, now.timeIntervalSince(t0) >= 1.0 {
             vlcCatchAt = nil
             let have = Hub.shared.bufferedSeconds
@@ -1370,7 +1425,8 @@ final class PlayerModel: NSObject, ObservableObject {
     private func endStall(_ dur: Double) {
         guard let s = stallStart else { return }
         stallStart = nil; setStalled(false)
-        if dur < 1.5 { return }   // chwilowy przestój odtwarzacza, niewidoczny dla widza – nie liczymy jako zacięcie
+        if dur < 1.5 { return }
+        healthySince = Date()   // chwilowy przestój odtwarzacza, niewidoczny dla widza – nie liczymy jako zacięcie
         let gap = source?.recentGap(within: dur + 6) ?? 0
         let prov = gap >= 1.2
         let why = prov ? "dostawca (przerwa w dostawie danych \(gap.s1) s)" : "odtwarzacz lub sieć (dane od dostawcy płynęły)"
