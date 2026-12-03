@@ -465,6 +465,17 @@ do {
     guard lagReference([1000, 1004, 1031, 100]) == 1000, lagReference([]) == nil, lagReference([7]) == 7, lagReference([50, 900, 905]) == 900 else { fail("odniesienie opóźnień") }
     guard qualityPenalty(height: 1080, fps: 50) < qualityPenalty(height: 1080, fps: 25), qualityPenalty(height: 1080, fps: 25) < qualityPenalty(height: 720, fps: 50), qualityPenalty(height: 2160, fps: 50) == 0 else { fail("ocena jakości źródeł") }
     print(String(format: "porównanie źródeł: klatki kluczowe, świeżość źródła (7,0 s, ustalona po %.1f s), zegar z napisów – OK", settledAt))
+    // c2) ten sam strumień z dwóch źródeł: klatki zgodne co do bajta; inny strumień: brak zgodnych
+    do {
+        let s1 = randStream(frames: 0..<200, seed: 5), s2 = randStream(frames: 0..<200, seed: 6)
+        func hashed(_ st: [UInt8]) -> ProbeDemux { let x = ProbeDemux(); x.collectKeys = false; x.hashing = true; x.feed(Data(st)); return x }
+        let a = hashed(s1), b = hashed(s1), c = hashed(s2)
+        let same = matchFrames(a.hashes, b.hashes), other = matchFrames(a.hashes, c.hashes)
+        guard a.hashes.count == 199, same.share > 0.99, same.offset != nil, same.samePts, other.share < 0.01, other.offset == nil else {
+            fail("porównanie klatek źródeł: klatek \(a.hashes.count), ten sam strumień \(same.share), inny \(other.share)")
+        }
+        print("  porównanie klatek dwóch źródeł (ten sam strumień / inne kodowanie) – OK")
+    }
     // d) pełny odczyt z obrazu (Vision): narysowany pasek wyniku
     let W = 1280, H = 720
     if let ctx = CGContext(data: nil, width: W, height: H, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {

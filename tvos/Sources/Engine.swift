@@ -323,6 +323,7 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
     private func process(_ data: Data) {
         let out = filter.process(data, rate: Hub.shared.rate)
         guard !out.isEmpty else { return }
+        FrameTap.shared.feed(out)
         if !started { started = true; dlog("źródło", "pierwsze dane po \(Date().timeIntervalSince(attemptAt).s1) s") }
         if hangSuspect { hangSuspect = false; ConnGate.shared.hung(acct) }
         if lagProbe { lagProbe = false; ConnGate.shared.learned(acct, ok: true) }

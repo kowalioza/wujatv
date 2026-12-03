@@ -1,4 +1,4 @@
-Wersja 3.13.0 – gorąca rezerwa, etap 1 (tryb pomiaru).
+Wersja 3.13.1 – gorąca rezerwa, tryb pomiaru: porównanie klatek.
 
-- Gdy oglądany kanał ma odpowiednik na innym koncie, aplikacja po 20 s oglądania łączy się z nim w tle i mierzy, czy tamto źródło nadąża z obrazem. Na ekranie nic się nie zmienia i nic nie jest przełączane – dziennik i raport zapisują, w których chwilach rezerwa przejęłaby obraz (główne źródło nie nadążało, a rezerwa tak).
-- Rezerwa używa zawsze innego konta niż grające źródło. Działa, gdy w Ustawieniach włączone są automatyczne zapasowe źródła.
+- Rezerwa w tle porównuje teraz klatki obu źródeł. Raport pokazuje dla oglądanego kanału, czy źródło z drugiego konta to ten sam zakodowany strumień (klatki identyczne co do bajta) czy inne kodowanie, oraz o ile sekund jest przed głównym źródłem albo za nim.
+- Nadal nic nie jest przełączane i nic nie zmienia się na ekranie.

@@ -64,6 +64,22 @@ final class ProbeDemux {
     private(set) var lastPts: Int64 = -1
     private(set) var bytes = 0
     private(set) var keys: [Key] = []
+    /// zbierać klatki kluczowe do dekodowania (pomiar jakości); wyłączone, gdy potrzebne są tylko czasy i skróty klatek
+    var collectKeys = true
+    /// Skróty klatek: do sprawdzenia, czy dwa źródła nadają ten sam zakodowany strumień (wtedy klatki są identyczne co do
+    /// bajta) i o ile jedno jest przesunięte względem drugiego. `at` – chwila odebrania klatki.
+    var hashing = false
+    private(set) var hashes: [(h: UInt64, pts: Int64, at: Double)] = []
+    private(set) var hashTotal = 0
+    private func hashAU() {
+        guard hashing, auOpen, auPts >= 0, au.count >= 64 else { return }
+        var h: UInt64 = 0xcbf29ce484222325
+        let n = min(au.count, 2048)
+        var i = 0
+        while i < n { h = (h ^ UInt64(au[i])) &* 0x100000001b3; i += 1 }
+        hashes.append((h, auPts, Date().timeIntervalSince1970)); hashTotal += 1
+        if hashes.count > 3600 { hashes.removeFirst(600) }
+    }
 
     func feed(_ d: Data) {
         bytes += d.count
@@ -115,7 +131,8 @@ final class ProbeDemux {
             }
         } else if videoPid >= 0 && pid == videoPid {
             if pusi {
-                closeAU()
+                hashAU()
+                if collectKeys { closeAU() }
                 au.removeAll(keepingCapacity: true); auPts = -1; auRai = rai; auOpen = true
                 if off + 9 <= end, carry[off] == 0, carry[off + 1] == 0, carry[off + 2] == 1 {
                     let flags = carry[off + 7]
@@ -273,4 +290,41 @@ func lagReference(_ lags: [Double], window: Double = 150) -> Double? {
         if best == nil || n > best!.n { best = (n, lo) }
     }
     return best?.lo
+}
+
+/// Porównanie klatek dwóch źródeł. Zwraca: jaka część klatek `b` ma identyczny odpowiednik w `a` oraz – gdy to ten sam
+/// strumień – o ile sekund `b` przychodzi później niż `a` (ujemne: wcześniej) i czy czasy obrazu (PTS) są takie same.
+func matchFrames(_ a: [(h: UInt64, pts: Int64, at: Double)], _ b: [(h: UInt64, pts: Int64, at: Double)]) -> (share: Double, offset: Double?, samePts: Bool) {
+    guard !a.isEmpty, !b.isEmpty else { return (0, nil, false) }
+    var idx: [UInt64: Int] = [:]
+    for (i, x) in a.enumerated() { idx[x.h] = i }
+    var deltas: [Double] = [], same = 0
+    for y in b {
+        guard let i = idx[y.h] else { continue }
+        deltas.append(y.at - a[i].at)
+        if a[i].pts == y.pts { same += 1 }
+    }
+    let share = Double(deltas.count) / Double(b.count)
+    guard deltas.count >= 20 else { return (share, nil, false) }
+    deltas.sort()
+    return (share, deltas[deltas.count / 2], same * 2 > deltas.count)
+}
+
+/// Podsłuch klatek głównego (grającego) źródła – tylko gdy działa rezerwa w tle.
+final class FrameTap {
+    static let shared = FrameTap()
+    private let lock = NSLock()
+    private var demux: ProbeDemux?
+    func set(active: Bool) {
+        lock.lock(); defer { lock.unlock() }
+        if active { let d = ProbeDemux(); d.collectKeys = false; d.hashing = true; demux = d } else { demux = nil }
+    }
+    func feed(_ d: Data) {
+        lock.lock(); defer { lock.unlock() }
+        demux?.feed(d)
+    }
+    func snapshot() -> [(h: UInt64, pts: Int64, at: Double)] {
+        lock.lock(); defer { lock.unlock() }
+        return demux?.hashes ?? []
+    }
 }
