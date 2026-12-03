@@ -1,4 +1,4 @@
-Wersja 3.13.1 – gorąca rezerwa, tryb pomiaru: porównanie klatek.
+Wersja 3.13.2.
 
-- Rezerwa w tle porównuje teraz klatki obu źródeł. Raport pokazuje dla oglądanego kanału, czy źródło z drugiego konta to ten sam zakodowany strumień (klatki identyczne co do bajta) czy inne kodowanie, oraz o ile sekund jest przed głównym źródłem albo za nim.
-- Nadal nic nie jest przełączane i nic nie zmienia się na ekranie.
+- Usunięta rezerwa w tle (tryb pomiaru z 3.13.0–3.13.1): aplikacja nie łączy się już z drugim kontem podczas oglądania.
+- Zostaje miernik napływu obrazu w dzienniku i raporcie.
