@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Jedno krótkie połączenie ze źródłem: czytamy transmisję, aż dojdziemy do najświeższego obrazu (zwykle 3–6 s).
 final class ProbeRun: NSObject, URLSessionDataDelegate {
@@ -281,6 +282,7 @@ final class SourceProbe: ObservableObject {
             guard let img = LiveThumbs.decode(hevc: k.hevc, nals: k.nals, maxWidth: 1920, original: &size) else { continue }
             if size.height > 0 { r.height = Int(size.height) }
             let s = ClockReader.scan(img)
+            FrameDump.shared.add(img, note: s.cands.isEmpty ? "bez zegara" : "zegar")
             readings.append(ClockReader.Reading(pts: k.pts, cands: s.cands))
             if seen.count < 14 { seen.append(contentsOf: s.seen) }
         }
@@ -405,4 +407,16 @@ final class AltCheck: NSObject, URLSessionDataDelegate {
         if demux.frames >= 15 { finish(true) }   // przyszło kilkanaście klatek obrazu – źródło żyje
     }
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) { finish(false) }
+}
+
+/// Ostatnie klatki, z których porównanie źródeł czytało zegar – do podejrzenia przez stronę diagnostyczną (/klatka0.jpg … /klatka5.jpg).
+final class FrameDump {
+    static let shared = FrameDump()
+    private let lock = NSLock()
+    private var frames: [Data] = []
+    func add(_ img: CGImage, note: String) {
+        guard let d = UIImage(cgImage: img).jpegData(compressionQuality: 0.9) else { return }
+        lock.lock(); frames.insert(d, at: 0); if frames.count > 6 { frames.removeLast() }; lock.unlock()
+    }
+    func get(_ n: Int) -> Data? { lock.lock(); defer { lock.unlock() }; return n < frames.count ? frames[n] : nil }
 }

@@ -303,9 +303,9 @@ enum ClockReader {
         return .none
     }
 
-    private static func ocr(_ img: CGImage, minHeight: Float) -> [Text] {
+    private static func ocr(_ img: CGImage, minHeight: Float, fast: Bool = false) -> [Text] {
         let req = VNRecognizeTextRequest()
-        req.recognitionLevel = .accurate
+        req.recognitionLevel = fast ? .fast : .accurate
         req.usesLanguageCorrection = false
         req.recognitionLanguages = ["en-US"]   // bez tego cyfry bywały czytane jako litery innych alfabetów („Л:44”)
         req.minimumTextHeight = minHeight
@@ -346,6 +346,14 @@ enum ClockReader {
             for t in ocr(b, minHeight: 0.05) { texts.append(Text(string: t.string, x: x0 + t.x * (x1 - x0), y: y0 + t.y * (y1 - y0))) }
         }
         var cands = candidates(texts)
+        if cands.isEmpty {
+            // drugi sposób rozpoznawania (szybki, znak po znaku) – z cyframi w belkach wyniku radzi sobie czasem lepiej
+            for (x0, x1, y0, y1, zoom) in regions.prefix(3) {
+                guard let b = crop(img, x0: x0, x1: x1, y0: y0, y1: y1, zoom: zoom) else { continue }
+                for t in ocr(b, minHeight: 0.05, fast: true) { texts.append(Text(string: t.string, x: x0 + t.x * (x1 - x0), y: y0 + t.y * (y1 - y0))) }
+            }
+            cands = candidates(texts)
+        }
         if cands.isEmpty {
             let full = ocr(img, minHeight: 0.012)
             texts.append(contentsOf: full)

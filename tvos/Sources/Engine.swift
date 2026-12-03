@@ -580,6 +580,10 @@ final class LocalServer {
             respond(c, d.isEmpty ? 404 : 200, "image/png", d)
         case "/api/stats":
             respond(c, 200, "application/json; charset=utf-8", Diag.stats())
+        case "/klatka0.jpg", "/klatka1.jpg", "/klatka2.jpg", "/klatka3.jpg", "/klatka4.jpg", "/klatka5.jpg":
+            // diagnostyka odczytu zegara: ostatnie klatki, z których porównanie źródeł próbowało go odczytać
+            let n = Int(String(path.dropFirst(7).prefix(1))) ?? 0
+            if let d = FrameDump.shared.get(n) { respond(c, 200, "image/jpeg", d) } else { respond(c, 404, "text/plain; charset=utf-8", Data("brak".utf8)) }
         case "/api/mark":
             // widz zaznacza z telefonu chwilę przycięcia obrazu – w raporcie widać, co się wtedy działo
             dlog("widz", "▶▶▶ ZAZNACZONE PRZYCIĘCIE OBRAZU (przycisk na stronie ustawień)")
