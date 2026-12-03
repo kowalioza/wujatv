@@ -89,6 +89,8 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
     var sinceResponse: Double? { busyLock.lock(); defer { busyLock.unlock() }; return respondedAt.map { Date().timeIntervalSince($0) } }
     private var earlyRetries = 0
     var slotCheck: (() async -> Int?)?
+    /// największa przerwa w dostawie zapamiętana dla tego kanału (z poprzednich włączeń)
+    var knownGap = 0.0
     /// ile łącznie czekaliśmy na zwolnienie poprzedniego połączenia u dostawcy (do pomiaru startu kanału)
     private var gateTotal = 0.0
     private var gateBusy = false
@@ -222,7 +224,10 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
         let usual = gaps.filter { now.timeIntervalSince($0.at) < 180 }.map { $0.len }.max() ?? 0
         // także typowa przerwa całego konta: na kanale świeżo włączonym historia z 3 min jest pusta, a dostawca nadający
         // porcjami co 2 s dawał wtedy próg 2,5 s – ponowne łączenie bez potrzeby (na koncie z limitem 1 kosztuje ok. 4 s czekania)
-        var quickAfter = min(6, max(2.5, max(usual, typicalGap) + 1.2))
+        // Źródło nadające porcjami co ok. 10 s (raport 3.15.0, Polsat Sport Extra 4): cisza 7–9 s jest tam normą, a próg
+        // ograniczony do 6 s powodował ponowne łączenie co 20 s – za każdym razem serwer powtarzał 9 s starego obrazu,
+        // a aplikacja uznawała to za „pomogło”. Próg rośnie więc razem z przerwami tego kanału (także zapamiętanymi), do 14 s.
+        var quickAfter = min(14, max(2.5, max(usual, knownGap) * 1.3 + 1.2, typicalGap + 1.2))
         // Konto z limitem 1 połączenia: ponowne połączenie kosztuje tu ok. 4–5 s (dostawca długo zgłasza nasze stare
         // połączenie jako zajęte – raport 3.7.4: cisza 2,6 s + 4,3 s czekania = zacięcie 2 s, a serwer zwykle sam wznawia
         // nadawanie po ok. 2 s). Łączymy się więc od nowa dopiero przy wyraźnej awarii.

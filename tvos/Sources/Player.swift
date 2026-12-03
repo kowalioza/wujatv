@@ -211,6 +211,9 @@ final class PlayerModel: NSObject, ObservableObject {
     private var trimAt: Date?
     private var trimReopenAt = Date.distantPast
     private var vlcBack = 0.0
+    private var burstWaitLogged = false
+    private var vlcDeepenAt = Date.distantPast
+    private var prevPct = 100
     private var stallsFor = ""
     var sessionStalls: Int { stalls.count }
 
@@ -279,7 +282,7 @@ final class PlayerModel: NSObject, ObservableObject {
         // historia zacięć zostaje, gdy to samo źródło jest tylko uruchamiane od nowa (strażnik, powrót do nadawania) –
         // inaczej kolejne zacięcia nigdy nie sumowały się do progu przejścia na zapasowe źródło
         if qKey != stallsFor { stalls = []; stallsFor = qKey }
-        flowAt = .distantPast; flowHist = []; healthySince = Date(); trimAt = nil
+        flowAt = .distantPast; flowHist = []; healthySince = Date(); trimAt = nil; burstWaitLogged = false; prevPct = 100
         sessionAt = Date(); minuteAt = Date(); stallStart = nil; setStalled(false); epg = []; memBase = 0
         videoSize = .zero; stats.videoSize = .zero; stats.fps = 0; stats.codec = ""
         vlcOpened = false; firstDataAt = nil; directFallback = false; directTried = false; rateNow = 1; noDataHandled = false; audioBadHandled = false
@@ -295,6 +298,7 @@ final class PlayerModel: NSObject, ObservableObject {
         // Dostawca uruchamiający kanał dopiero na żądanie odpowiada po 3–5 s (raport 3.11.1): ponowienie po 4,5 s przerywało
         // start tuż przed pierwszymi danymi i zaczynało go od nowa. Cierpliwość zależy od typowego czasu odpowiedzi konta.
         src.firstWait = min(7, max(3, (ttfb[provKey] ?? 1) * 2))
+        if let g = Store.shared.gapMem[chKey], Date().timeIntervalSince(g.at) < 3 * 3600 { src.knownGap = g.s }
         if let api = liveApi {
             src.slotCheck = { (try? await api.login()).flatMap { Int("\($0["active_cons"] ?? "")") } }
         }
@@ -328,7 +332,7 @@ final class PlayerModel: NSObject, ObservableObject {
         }
         vlc.media = m
         vlc.play()
-        vlcOpened = true; vlcLagExtra = 0; vlcBack = max(0, back)
+        vlcOpened = true; vlcLagExtra = 0; vlcBack = max(0, min(back, Hub.shared.bufferedSeconds))
         lastT = -1; lastMove = Date(); pictureLogged = false; openedAt = Date()
         avView.isHidden = true; videoView.isHidden = false; engineName = "VLC"
     }
@@ -1242,6 +1246,13 @@ final class PlayerModel: NSObject, ObservableObject {
                 // start, gdy pierwsza porcja od serwera została odebrana (zwykle ok. 0,5 s), najpóźniej po 1,5 s
                 if mode == .stable { openVLC(back: -1) } else if (now.timeIntervalSince(f) > 0.5 && HLS.shared.settled) || now.timeIntervalSince(f) > 1.5 {
                     let have = Hub.shared.bufferedSeconds
+                    // Kanał znany z nadawania porcjami co kilka sekund: VLC otwarty z małym zapasem zacinałby się przy każdej
+                    // porcji. Czekamy, aż zbierze się zapas pokrywający taką przerwę (dłuższy start, potem płynnie).
+                    let known = source?.knownGap ?? 0
+                    if known >= 4, have < min(target, known + 1.5) - 0.5, now.timeIntervalSince(f) < known + 4 {
+                        if !burstWaitLogged { burstWaitLogged = true; dlog("odtwarzacz", "kanał nadaje porcjami (przerwy do \(known.s1) s) – zbieram zapas przed startem") }
+                        return
+                    }
                     dlog("odtwarzacz", "start: serwer przysłał \(have.s1) s zapasu, zostawiam \(min(have, target).s1) s")
                     openVLC(back: target)
                 }
@@ -1257,7 +1268,23 @@ final class PlayerModel: NSObject, ObservableObject {
             if flowAt != .distantPast, wall < 40 {
                 let pct = Int((f.media / wall * 100).rounded())
                 flowHist.append(pct); if flowHist.count > 240 { flowHist.removeFirst() }
-                if pct < 90 { healthySince = now }
+                // ocena z dwóch okien (30 s): źródło nadające porcjami co 10 s daje na przemian ok. 67% i 131%, choć nadąża
+                let pct2 = (pct + prevPct) / 2
+                prevPct = pct
+                // przerwy w dostawie zapamiętujemy także wtedy, gdy nie skończyły się wykrytym zacięciem
+                let g90 = source?.recentGap(within: 90) ?? 0
+                if g90 >= 3 { gapRemember(g90); source?.knownGap = max(source?.knownGap ?? 0, g90) }
+                // VLC gra z zapasem mniejszym niż przerwy tego źródła: obraz zacina się przy każdej porcji. Jednorazowo
+                // otwieramy go ponownie z właściwym zapasem (obraz cofa się o kilka sekund), nie częściej niż raz na 2 minuty.
+                if !useAV, vlcOpened, !directFallback, !timeshift, !paused, mode != .stable, g90 >= 3 {
+                    let lagNow = vlcBack + vlcLagExtra, have = Hub.shared.bufferedSeconds
+                    if g90 > lagNow - 1, target - lagNow >= 3, have >= min(target, g90 + 2), now.timeIntervalSince(vlcDeepenAt) > 120 {
+                        vlcDeepenAt = now
+                        dlog("odtwarzacz", "VLC: zapas ok. \(lagNow.s1) s jest mniejszy niż przerwy tego źródła (\(g90.s1) s) – otwieram ponownie z zapasem \(min(target, have).s1) s")
+                        openVLC(back: min(target, have)); pictureLogged = true
+                    }
+                }
+                if pct2 < 90 { healthySince = now }
                 else if mode != .stable, now.timeIntervalSince(healthySince) >= 300, now.timeIntervalSince(relaxAt) >= 300 {
                     // Źródło od 5 minut nadąża i nie było zacięcia: zapas podniesiony po wcześniejszych kłopotach (pamiętany dotąd
                     // sztywno 3 h) wraca do tego, czego źródło faktycznie potrzebuje – największa przerwa w dostawie z tych 5 minut + 1,5 s.
@@ -1275,7 +1302,7 @@ final class PlayerModel: NSObject, ObservableObject {
                         }
                     }
                 }
-                dlog("napływ", "\(f.media.s1) s obrazu w \(wall.s1) s (\(pct)%)\(pct < 90 ? " – ŹRÓDŁO NIE NADĄŻA" : ""); odcinki: \(f.closes), najdłuższy \(f.maxSeg.s1) s, najdłuższa przerwa między odcinkami \(f.maxWait.s1) s (lista: odcinek docelowy \(HLS.shared.targetDuration) s)")
+                dlog("napływ", "\(f.media.s1) s obrazu w \(wall.s1) s (\(pct)%)\(pct2 < 88 ? " – ŹRÓDŁO NIE NADĄŻA (średnio \(pct2)% z 30 s)" : ""); odcinki: \(f.closes), najdłuższy \(f.maxSeg.s1) s, najdłuższa przerwa między odcinkami \(f.maxWait.s1) s (lista: odcinek docelowy \(HLS.shared.targetDuration) s)")
             }
             flowAt = now
         }
