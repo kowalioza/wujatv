@@ -10,18 +10,18 @@
    "iconURL": "https://raw.githubusercontent.com/kowalioza/wujatv/main/tvos-dist/icon.png",
    "versions": [
     {
-     "version": "3.12.2",
+     "version": "3.12.3",
      "date": "2026-12-03",
-     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.12.2/WujaTV.ipa",
-     "size": 20670337,
-     "localizedDescription": "Miernik napływu obrazu: co 15 s dziennik zapisuje, ile sekund obrazu przyszło od dostawcy w tym czasie, ile odcinków powstało dla odtwarzacza i jak długie były przerwy między nimi. Pozwala odróżnić źródło, które wysyła obraz wolniej, niż on trwa, od usterki po stronie aplikacji.",
+     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.12.3/WujaTV.ipa",
+     "size": 20672395,
+     "localizedDescription": "Kanał oznaczony jako zacinający się: aplikacja nadal zaczyna od źródła, które działało lepiej, ale gdy wybierzesz ten sam kanał ponownie w ciągu 2 minut, włączy dokładnie jego. Wcześniej takiego kanału nie dało się włączyć wcale.\nMiernik napływu obrazu w dzienniku (z wersji 3.12.2).",
      "minOSVersion": "17.0"
     }
    ],
-   "version": "3.12.2",
+   "version": "3.12.3",
    "versionDate": "2026-12-03",
-   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.12.2/WujaTV.ipa",
-   "size": 20670337
+   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.12.3/WujaTV.ipa",
+   "size": 20672395
   }
  ]
 }
