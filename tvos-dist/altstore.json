@@ -10,18 +10,18 @@
    "iconURL": "https://raw.githubusercontent.com/kowalioza/wujatv/main/tvos-dist/icon.png",
    "versions": [
     {
-     "version": "3.18.0",
+     "version": "3.18.1",
      "date": "2026-12-03",
-     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.18.0/WujaTV.ipa",
-     "size": 20727438,
-     "localizedDescription": "Źródło, które przez 10 minut gra z równym napływem i bez zacięć, jest zapamiętywane jako stabilne. Przy następnym włączeniu gra przez VLC, który trzyma się bliżej nadawania niż odtwarzacz Apple (ten nie podchodzi bliżej niż trzy odcinki listy).\nNa takich źródłach własny bufor VLC jest krótszy: 1,0 s zamiast 1,5 s.\nJeśli VLC na takim źródle zatnie się z własnej winy (dane płynęły), źródło wraca na 3 dni do odtwarzacza Apple.\nNie dotyczy kanałów z przeplotem, trybu stabilnego ani ręcznie wybranego odtwarzacza.",
+     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.18.1/WujaTV.ipa",
+     "size": 20727439,
+     "localizedDescription": "Źródło jest zapamiętywane jako stabilne po 10 minutach bez zacięć, bez wymogu równego napływu. Dotąd źródło nadające porcjami co kilka sekund nie było uznawane, choć grało bez jednego zacięcia (Polsat Sport 3: 19 minut), więc nie przechodziło na VLC.\nPorównanie źródeł: gdy na ekranie nie ma zegara (studio, wywiad, powtórka), komunikat mówi to wprost.",
      "minOSVersion": "17.0"
     }
    ],
-   "version": "3.18.0",
+   "version": "3.18.1",
    "versionDate": "2026-12-03",
-   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.18.0/WujaTV.ipa",
-   "size": 20727438
+   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.18.1/WujaTV.ipa",
+   "size": 20727439
   }
  ]
 }
