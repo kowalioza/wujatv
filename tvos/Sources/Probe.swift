@@ -362,3 +362,47 @@ struct EventSourcesView: View {
         .onDisappear { if probe.runningFor == event.id { probe.cancel() } }
     }
 }
+
+/// Krótkie sprawdzenie zapasowego źródła w chwili, gdy główne przestało wysyłać obraz: łączymy się na kilka sekund
+/// i patrzymy, czy przychodzą klatki. Dopiero sprawdzone źródło przejmuje oglądanie.
+final class AltCheck: NSObject, URLSessionDataDelegate {
+    private let demux = ProbeDemux()
+    private var session: URLSession?
+    private var done: ((Bool) -> Void)?
+    private var finished = false
+    private let q: OperationQueue = { let q = OperationQueue(); q.maxConcurrentOperationCount = 1; q.qualityOfService = .userInitiated; return q }()
+
+    /// `done` jest wołane raz, na głównym wątku: true – źródło daje obraz.
+    func start(_ url: URL, done: @escaping (Bool) -> Void) {
+        q.addOperation {
+            self.done = done
+            self.demux.collectKeys = false
+            let cfg = URLSessionConfiguration.ephemeral
+            cfg.httpAdditionalHeaders = ["User-Agent": playerUserAgent, "Accept": "*/*", "Accept-Encoding": "identity"]
+            cfg.timeoutIntervalForRequest = 6
+            let s = URLSession(configuration: cfg, delegate: self, delegateQueue: self.q)
+            self.session = s
+            s.dataTask(with: url).resume()
+        }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 6) { [weak self] in self?.q.addOperation { self?.finish(false) } }
+    }
+    func cancel() { q.addOperation { self.done = nil; self.finish(false) } }
+
+    private func finish(_ ok: Bool) {
+        guard !finished else { return }
+        finished = true
+        session?.invalidateAndCancel(); session = nil
+        let d = done; done = nil
+        if let d = d { DispatchQueue.main.async { d(ok) } }
+    }
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        if let h = response as? HTTPURLResponse, h.statusCode != 200 { completionHandler(.cancel); finish(false); return }
+        completionHandler(.allow)
+    }
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        guard !finished else { return }
+        demux.feed(data)
+        if demux.frames >= 15 { finish(true) }   // przyszło kilkanaście klatek obrazu – źródło żyje
+    }
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) { finish(false) }
+}

@@ -217,6 +217,59 @@ final class PlayerModel: NSObject, ObservableObject {
     private var trimReopenAt = Date.distantPast
     private var vlcBack = 0.0
     private var burstWaitLogged = false
+    // szybkie wznowienie po przerwie i sprawdzona rezerwa
+    private var resumeAt = Date.distantPast
+    private var realAtWait = 0.0
+    private var altCheck: AltCheck?
+    private var altCheckAt = Date.distantPast
+    private var altVerified: Alt?
+
+    private var altCheckAcct = ""
+    private func cancelAltCheck() {
+        if altCheck != nil { ConnGate.shared.closed(altCheckAcct) }
+        altCheck?.cancel(); altCheck = nil; altVerified = nil
+    }
+
+    /// Sprawdzona rezerwa: gdy obraz stoi, bo źródło przestało wysyłać, łączymy się na chwilę z zapasem z innego konta.
+    /// Jeśli zapas daje obraz, a główne źródło nadal milczy – przełączamy po ok. 5 s stania (zamiast po 15 s i na ślepo).
+    private func standbyTick(_ now: Date) -> Bool {
+        guard kind == .live, Store.shared.settings.autoAlt, !timeshift, !paused, !directFallback, let s = stallStart else {
+            if altCheck != nil || altVerified != nil { cancelAltCheck() }
+            return false
+        }
+        let stalled = now.timeIntervalSince(s)
+        let silent = (source?.recentGap(within: 3) ?? 0) >= 1.5
+        if altCheck == nil, altVerified == nil, stalled >= 3, silent, now.timeIntervalSince(lastAltSwitch) > 30, now.timeIntervalSince(altCheckAt) > 7 {
+            let cur = Store.shared.currentId ?? "-"
+            let playing = (srcProfile ?? Store.shared.profile)?.id ?? "-"
+            if let a = alts.first(where: { !altTried.contains($0.id) && ($0.profile?.id ?? cur) != playing && !PlayerModel.failedRecently("\($0.profile?.id ?? cur):\($0.ch.id)") }),
+               let p = a.profile ?? Store.shared.profile {
+                altCheckAt = now
+                let key = "\(p.id):\(a.ch.id)"
+                dlog("odtwarzacz", "obraz stoi \(stalled.s1) s, źródło milczy – sprawdzam zapasowe „\(a.ch.name)” (konto „\(p.name)”)")
+                let chk = AltCheck()
+                altCheck = chk; altCheckAcct = p.id
+                chk.start(Xtream(p: p).liveURL(a.ch.id)) { [weak self] ok in
+                    ConnGate.shared.closed(p.id)
+                    guard let self = self, self.altCheck === chk else { return }
+                    self.altCheck = nil
+                    if ok { self.altVerified = a; dlog("odtwarzacz", "zapasowe „\(a.ch.name)” daje obraz") }
+                    else { PlayerModel.markFailed(key); dlog("odtwarzacz", "zapasowe „\(a.ch.name)” nie odpowiada – pomijam") }
+                }
+            }
+        }
+        if let a = altVerified, stalled >= 5, silent, let ch = channel {
+            altVerified = nil
+            stalls.append((s, stalled, true, "źródło przestało wysyłać obraz"))
+            altTried.insert(a.id); lastAltSwitch = now
+            dlog("odtwarzacz", "automatycznie: sprawdzone zapasowe źródło „\(a.ch.name)”\(a.profile.map { " (konto „\($0.name)”)" } ?? "") po \(stalled.s1) s stania")
+            flash("Źródło przestało wysyłać obraz – przełączam na sprawdzone zapasowe" + (a.profile.map { " z konta „\($0.name)”" } ?? ""))
+            let l = list
+            if a.profile == nil { playLive(a.ch, in: l) } else { playLive(ch, in: l, source: a) }
+            return true
+        }
+        return false
+    }
     private var vlcDeepenAt = Date.distantPast
     private var prevPct = 100
     private var stallsFor = ""
@@ -562,7 +615,21 @@ final class PlayerModel: NSObject, ObservableObject {
             if starting, el > 3 { starting = false }
             if let s = stallStart { endStall(now.timeIntervalSince(s)); avCatchAt = now }
         } else if tcs == .waitingToPlayAtSpecifiedRate && avPlayed && !paused {
-            if avWait == nil { avWait = now }
+            if avWait == nil { avWait = now; realAtWait = realNow ?? 0 }
+            // Szybkie wznowienie: dostawca znów wysyła i zebrało się dość nowego obrazu, a odtwarzacz dalej czeka
+            // (raport 3.12.3: stał 6 s, mając 11,8 s obrazu). Otwieramy go od razu, bez czekania na próg 6 s.
+            if !avDirect, !placeholder, let w = avWait, now.timeIntervalSince(w) > 1.5, let real = realNow,
+               real >= max(avTarget, realAtWait + 2), (source?.recentGap(within: 2) ?? 0) < 1.5,
+               now.timeIntervalSince(openedAt) > 4, now.timeIntervalSince(resumeAt) > 8 {
+                resumeAt = now
+                dlog("odtwarzacz", "odtwarzacz Apple stoi \(now.timeIntervalSince(w).s1) s, a nowego obrazu jest już \(real.s1) s – otwieram od razu")
+                LocalServer.shared.ensureAlive()
+                av.replaceCurrentItem(with: nil)
+                if let s = stallStart { endStall(now.timeIntervalSince(s)) }
+                openAV()
+                avCatchAt = Date().addingTimeInterval(5)
+                return
+            }
             if stallStart == nil, let w = avWait, now.timeIntervalSince(w) > 0.7 { stallStart = w }
             // Odtwarzacz stoi ponad 6 s, choć dane od dostawcy płyną – otwieramy go na nowo (zamiast czekać w nieskończoność).
             if !avDirect, !placeholder, let w = avWait, now.timeIntervalSince(w) > 6, (source?.recentGap(within: 6) ?? 0) < 1.5, now.timeIntervalSince(openedAt) > 8 {
@@ -1113,6 +1180,7 @@ final class PlayerModel: NSObject, ObservableObject {
         if avOpened { av.pause(); av.replaceCurrentItem(with: nil) }
         avOpened = false; useAV = false; paused = false
         source?.stop(); source = nil
+        cancelAltCheck()
         if !keepKind { kind = .none; channel = nil; fullscreen = false; _ = Hub.shared.reset(); resetDisplay(); starting = false; noSignal = nil }
         // przy przełączaniu kanałów zapis jest odkładany (jeden na serię zmian); przy wyjściu – od razu
         if keepKind { Store.shared.saveRuntimeSoon() } else { Store.shared.saveRuntime() }
@@ -1321,6 +1389,7 @@ final class PlayerModel: NSObject, ObservableObject {
             fallbackToVLC("rzadkie klatki kluczowe (\(HLS.shared.gopInfo.isEmpty ? "ponad 3,5 s" : HLS.shared.gopInfo)) – przełączam na VLC (zapamiętane dla tego kanału)")
             return
         }
+        if standbyTick(now) { return }
         if useAV && kind == .live { tickAV(now); return }
         guard vlcOpened else { return }
         let st = vlc.state
@@ -1393,6 +1462,17 @@ final class PlayerModel: NSObject, ObservableObject {
             if starting, kind == .live, now.timeIntervalSince(openedAt) > 3 { starting = false; noSignal = nil }   // sam dźwięk (radio)
         } else if !paused && st != .paused && lastT > 0 && stallStart == nil && now.timeIntervalSince(lastMove) > 1.5 {
             stallStart = lastMove
+        }
+        // Szybkie wznowienie: VLC stoi, choć od dostawcy znów płyną dane i czeka na niego co najmniej 3 s nieodebranego
+        // obrazu (raport 3.14.0: stał 11,5 s, mając 15 s). Otwieramy go ponownie od razu.
+        if kind == .live, !directFallback, !paused, let s = stallStart, now.timeIntervalSince(s) > 3, Hub.shared.cushion >= 3,
+           (source?.recentGap(within: 2) ?? 0) < 1.5, now.timeIntervalSince(resumeAt) > 10, now.timeIntervalSince(openedAt) > 5 {
+            resumeAt = now
+            let have = Hub.shared.bufferedSeconds, d = now.timeIntervalSince(s)
+            dlog("odtwarzacz", "VLC stoi \(d.s1) s, a czeka na niego \(Hub.shared.cushion.s1) s obrazu – otwieram od razu przy zapasie \(min(target, have).s1) s")
+            endStall(d)
+            openVLC(back: mode == .stable ? -1 : min(target, have)); pictureLogged = true
+            return
         }
         if (st == .error || st == .ended || st == .stopped), pictureLogged, now.timeIntervalSince(vlcReopenAt) > 3, now.timeIntervalSince(openedAt) > 3 {
             vlcReopenAt = now

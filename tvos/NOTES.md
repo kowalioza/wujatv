@@ -1,6 +1,4 @@
-Wersja 3.15.2 – zegar gry i kolejność zapasowych źródeł.
+Wersja 3.16.0 – krótsze przerwy (punkty 1 i 2 planu).
 
-- Zegar gry: czytane są mocno powiększone wycinki obrazu (oba górne rogi, środek góry, pas dolny), rozpoznawanie ograniczone do alfabetu łacińskiego (cyfry bywały czytane jako litery innych alfabetów), do czterech klatek zamiast trzech.
-- Zegar odczytany w starszej klatce liczy się także wtedy, gdy w najnowszej belka jest zasłonięta (dotąd wynik brzmiał „nie widać zegara”, choć był odczytany).
-- Piłka nożna: zegar u góry ekranu odczytany z jednej klatki jest przyjmowany bez porównywania z godziną z terminarza.
-- Zapasowe źródła: źródło, które w ostatnich 15 minutach nie dało obrazu (przy włączaniu albo w porównaniu źródeł), idzie na koniec kolejki.
+- Szybkie wznowienie: gdy dostawca po przerwie znów wysyła obraz, a odtwarzacz nadal stoi, aplikacja otwiera go od razu (odtwarzacz Apple po ok. 1,5 s, VLC po ok. 3 s), zamiast czekać 6 s albo aż ruszy sam.
+- Sprawdzona rezerwa: gdy obraz stoi 3 s, bo źródło milczy, aplikacja łączy się na chwilę z zapasowym źródłem z innego konta. Jeśli daje ono obraz, a główne nadal milczy, przełącza po ok. 5 s stania. Źródło, które nie odpowiedziało, jest pomijane.
