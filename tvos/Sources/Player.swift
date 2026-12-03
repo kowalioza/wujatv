@@ -223,6 +223,8 @@ final class PlayerModel: NSObject, ObservableObject {
     /// źródła, na których VLC wybrany z tego powodu zaciął się z własnej winy – tam zostaje odtwarzacz Apple
     private var vlcBad: [String: Double] = (UserDefaults.standard.dictionary(forKey: "vlcBad") as? [String: Double]) ?? [:]
     private var vlcByStable = false
+    /// od kiedy w tej sesji nie było zacięcia (do oceny „źródło stabilne”)
+    private var cleanSince = Date()
     private var stableLogged = false
     /// własny bufor VLC w sekundach (krótszy, gdy źródło jest stabilne)
     private var vlcCacheS: Double { vlcByStable ? 1.0 : 1.5 }
@@ -359,7 +361,7 @@ final class PlayerModel: NSObject, ObservableObject {
         // inaczej kolejne zacięcia nigdy nie sumowały się do progu przejścia na zapasowe źródło
         if qKey != stallsFor { stalls = []; stallsFor = qKey }
         flowAt = .distantPast; flowHist = []; healthySince = Date(); trimAt = nil; burstWaitLogged = false; prevPct = 100
-        vlcByStable = false; stableLogged = false
+        vlcByStable = false; stableLogged = false; cleanSince = Date()
         sessionAt = Date(); minuteAt = Date(); stallStart = nil; setStalled(false); epg = []; memBase = 0
         videoSize = .zero; stats.videoSize = .zero; stats.fps = 0; stats.codec = ""
         vlcOpened = false; firstDataAt = nil; directFallback = false; directTried = false; rateNow = 1; noDataHandled = false; audioBadHandled = false
@@ -1387,13 +1389,15 @@ final class PlayerModel: NSObject, ObservableObject {
                         openVLC(back: min(target, have)); pictureLogged = true
                     }
                 }
-                // 10 minut równego napływu bez zacięć: źródło zapamiętane jako stabilne (następnym razem zagra przez VLC)
-                if pct2 >= 90, !stableLogged, now.timeIntervalSince(healthySince) >= 600 {
+                // 10 minut bez zacięć: źródło zapamiętane jako stabilne (następnym razem zagra przez VLC).
+                // Nie wymagamy równego napływu: raport 3.18.0 – źródło nadające porcjami co ok. 5 s grało 19 minut bez
+                // jednego zacięcia, a i tak nie zostało uznane. Zapas VLC i tak jest dobierany do przerw źródła.
+                if !stableLogged, now.timeIntervalSince(cleanSince) >= 600 {
                     stableLogged = true
                     stableSrc[qKey] = now.timeIntervalSince1970
                     if stableSrc.count > 400 { stableSrc = stableSrc.filter { now.timeIntervalSince1970 - $0.value < 14 * 86400 } }
                     UserDefaults.standard.set(stableSrc, forKey: "stableSrc")
-                    dlog("odtwarzacz", "źródło stabilne od 10 minut (równy napływ, bez zacięć) – zapamiętane")
+                    dlog("odtwarzacz", "źródło od 10 minut bez zacięć – zapamiętane jako stabilne (następnym razem VLC, bliżej nadawania)")
                 }
                 if pct2 < 90 { healthySince = now }
                 else if mode != .stable, now.timeIntervalSince(healthySince) >= 300, now.timeIntervalSince(relaxAt) >= 300 {
@@ -1577,7 +1581,7 @@ final class PlayerModel: NSObject, ObservableObject {
         guard let s = stallStart else { return }
         stallStart = nil; setStalled(false)
         if dur < 1.5 { return }
-        healthySince = Date()   // chwilowy przestój odtwarzacza, niewidoczny dla widza – nie liczymy jako zacięcie
+        healthySince = Date(); cleanSince = Date()   // chwilowy przestój odtwarzacza, niewidoczny dla widza – nie liczymy jako zacięcie
         let gap = source?.recentGap(within: dur + 6) ?? 0
         let prov = gap >= 1.2
         let why = prov ? "dostawca (przerwa w dostawie danych \(gap.s1) s)" : "odtwarzacz lub sieć (dane od dostawcy płynęły)"

@@ -302,7 +302,7 @@ final class SourceProbe: ObservableObject {
             if mode == .football, top || (ClockReader.expectedRange(sinceStart: Date().timeIntervalSince(started))?.contains(secs) ?? true) { r.lag = lag(secs, pts, 1) }
             else { r.note = "zegar odczytany z jednej klatki – niepewny" }
         case .none:
-            r.note = "nie widać zegara gry"
+            r.note = "nie widać zegara gry (na ekranie studio, wywiad lub powtórka?)"
             r.seen = seen.prefix(14).map { String($0.prefix(18)) }.joined(separator: " | ")
         }
         return r
