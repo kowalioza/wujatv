@@ -475,6 +475,10 @@ do {
         } else { fail("zegar w dół: nie rozpoznano ruchu") }
         if case .stopped = ClockReader.track([R(pts: p0, cands: [c(8, 42, 0.8, 0.08)]), R(pts: p4, cands: [c(8, 42, 0.8, 0.08)])]) {} else { fail("zegar stojący nie został rozpoznany") }
         if case .single = ClockReader.track([R(pts: p0, cands: [c(8, 42, 0.8, 0.08)])]) {} else { fail("jedna klatka") }
+        // najnowsza klatka bez belki (powtórka): liczą się dwie starsze
+        if case .running(let secs, let pts, let dir, _) = ClockReader.track([R(pts: p0, cands: [c(39, 0, 0.1, 0.92)]), R(pts: p2, cands: [c(39, 2, 0.1, 0.92)]), R(pts: p4, cands: [])]) {
+            guard secs == 39 * 60 + 2, pts == p2, dir == 1 else { fail("zegar ze starszych klatek: \(secs) \(dir)") }
+        } else { fail("zegar ze starszych klatek nie został rozpoznany") }
         let t = ClockReader.candidates([ClockReader.Text(string: "6O:l2", x: 0.1, y: 0.9), ClockReader.Text(string: "LAL 98 BOS 101  4th 2:07", x: 0.5, y: 0.05), ClockReader.Text(string: "OO:ll", x: 0.5, y: 0.5)])
         guard t.count == 2, t[0].secs == 60 * 60 + 12, t[1].secs == 127 else { fail("kandydaci zegara: \(t.map { $0.secs })") }
     }

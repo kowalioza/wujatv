@@ -231,7 +231,7 @@ enum ClockReader {
     struct Text { let string: String; let x: Double; let y: Double }   // środek napisu, 0…1, y liczone od dołu obrazu
     struct Cand { let secs: Int; let x: Double; let y: Double; let alone: Bool }
     struct Reading { let pts: Int64; let cands: [Cand] }
-    enum Track { case running(secs: Int, pts: Int64, dir: Int, frames: Int), stopped, single(secs: Int, pts: Int64), none }
+    enum Track { case running(secs: Int, pts: Int64, dir: Int, frames: Int), stopped, single(secs: Int, pts: Int64, top: Bool), none }
 
     private static let re = try! NSRegularExpression(pattern: #"(?<![\dA-Za-z:.])([\dOoIl|]{1,3}) ?([:;.]) ?([\dOoIl|]{2})(?![\d:.A-Za-z])"#)
     private static func digits(_ s: String) -> Int? {
@@ -269,31 +269,37 @@ enum ClockReader {
     }
 
     /// Zegar potwierdzony ruchem. `readings` – klatki jednego źródła (dowolna kolejność).
+    /// Punktem wyjścia jest najnowsza klatka, w której w ogóle widać jakiś zapis czasu (w najnowszej klatce belka bywa
+    /// zasłonięta powtórką – raport 3.15.1: zegar „39:00” był odczytany w starszej klatce, a wynik brzmiał „nie widać”).
     static func track(_ readings: [Reading]) -> Track {
         let rs = readings.sorted { ptsSeconds($0.pts, $1.pts) < 0 }
-        guard let newest = rs.last, !newest.cands.isEmpty else { return .none }
+        guard let anchor = rs.last(where: { !$0.cands.isEmpty }) else { return .none }
         var best: (cand: Cand, dir: Int, frames: Int)?
         var stopped = false
-        for c in newest.cands {
+        for c in anchor.cands {
             var up = 0, down = 0, still = 0
-            for o in rs.dropLast() {
-                let dp = ptsSeconds(newest.pts, o.pts)
-                guard dp >= 0.9 else { continue }
+            for o in rs where o.pts != anchor.pts {
+                let dp = ptsSeconds(anchor.pts, o.pts)   // dodatnie: klatka `o` jest starsza
+                guard abs(dp) >= 0.9 else { continue }
                 // ten sam napis: to samo miejsce na ekranie
                 for oc in o.cands where abs(oc.x - c.x) < 0.06 && abs(oc.y - c.y) < 0.05 {
                     let dv = Double(c.secs - oc.secs)
-                    if abs(dv - dp) <= 1.6 { up += 1 } else if abs(dv + dp) <= 1.6 { down += 1 } else if dv == 0 && dp >= 2 { still += 1 }
+                    if abs(dv - dp) <= 1.6 { up += 1 } else if abs(dv + dp) <= 1.6 { down += 1 } else if dv == 0 && abs(dp) >= 2 { still += 1 }
                 }
             }
             let n = max(up, down)
             if n > 0, best == nil || n > best!.frames { best = (c, up >= down ? 1 : -1, n) }
             if still > 0 && n == 0 { stopped = true }
         }
-        if let b = best { return .running(secs: b.cand.secs, pts: newest.pts, dir: b.dir, frames: b.frames + 1) }
+        if let b = best { return .running(secs: b.cand.secs, pts: anchor.pts, dir: b.dir, frames: b.frames + 1) }
         if stopped { return .stopped }
-        if let s = parse(newest.cands.map { Text(string: String(format: "%d:%02d", $0.secs / 60, $0.secs % 60), x: $0.x, y: $0.y) }, expected: nil) {
-            return .single(secs: s, pts: newest.pts)
+        // bez potwierdzenia: najlepszy kandydat z jednej klatki (u góry ekranu, przy krawędzi, sam w napisie)
+        var top: (score: Double, c: Cand)?
+        for c in anchor.cands {
+            let score = (c.y > 0.62 ? 2.0 : 0) + abs(c.x - 0.5) + (c.alone ? 0.5 : 0)
+            if top == nil || score > top!.score { top = (score, c) }
         }
+        if let t = top { return .single(secs: t.c.secs, pts: anchor.pts, top: t.c.y > 0.62) }
         return .none
     }
 
@@ -301,6 +307,7 @@ enum ClockReader {
         let req = VNRecognizeTextRequest()
         req.recognitionLevel = .accurate
         req.usesLanguageCorrection = false
+        req.recognitionLanguages = ["en-US"]   // bez tego cyfry bywały czytane jako litery innych alfabetów („Л:44”)
         req.minimumTextHeight = minHeight
         let h = VNImageRequestHandler(cgImage: img, options: [:])
         guard (try? h.perform([req])) != nil, let obs = req.results else { return [] }
@@ -312,11 +319,11 @@ enum ClockReader {
         return texts
     }
 
-    /// Wycinek obrazu (ułamki wysokości liczone od dołu) powiększony `zoom` razy.
-    private static func band(_ img: CGImage, from y0: Double, to y1: Double, zoom: Double) -> CGImage? {
+    /// Wycinek obrazu (ułamki szerokości i wysokości; wysokość liczona od dołu) powiększony `zoom` razy.
+    private static func crop(_ img: CGImage, x0: Double, x1: Double, y0: Double, y1: Double, zoom: Double) -> CGImage? {
         let w = Double(img.width), h = Double(img.height)
         // CGImage.cropping liczy od góry
-        let rect = CGRect(x: 0, y: (1 - y1) * h, width: w, height: (y1 - y0) * h).integral
+        let rect = CGRect(x: x0 * w, y: (1 - y1) * h, width: (x1 - x0) * w, height: (y1 - y0) * h).integral
         guard let part = img.cropping(to: rect) else { return nil }
         let ow = Int(Double(part.width) * zoom), oh = Int(Double(part.height) * zoom)
         guard ow > 8, oh > 8, let ctx = CGContext(data: nil, width: ow, height: oh, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
@@ -326,13 +333,17 @@ enum ClockReader {
         return ctx.makeImage()
     }
 
-    /// Napisy z klatki: powiększony pas górny i dolny, a gdy tam nie ma żadnego zapisu czasu – także cała klatka.
+    /// Napisy z klatki. Belka wyniku leży w rogu albo w pasie przy krawędzi, więc czytamy mocno powiększone wycinki:
+    /// oba górne rogi, środek góry i pas dolny. Dopiero gdy nigdzie nie ma zapisu czasu – całą klatkę.
     static func scan(_ img: CGImage) -> (cands: [Cand], seen: [String]) {
         var texts: [Text] = []
-        let zoom = img.width >= 1800 ? 1.5 : img.width >= 1200 ? 2.0 : 3.0
-        for (y0, y1) in [(0.70, 1.0), (0.0, 0.24)] {
-            guard let b = band(img, from: y0, to: y1, zoom: zoom) else { continue }
-            for t in ocr(b, minHeight: 0.04) { texts.append(Text(string: t.string, x: t.x, y: y0 + t.y * (y1 - y0))) }
+        let k = img.width >= 1800 ? 1.0 : img.width >= 1200 ? 1.5 : 2.2   // 1080p: rogi ×3, pas dolny ×1,5
+        let regions: [(Double, Double, Double, Double, Double)] = [
+            (0.0, 0.42, 0.76, 1.0, 3.0 * k), (0.58, 1.0, 0.76, 1.0, 3.0 * k), (0.30, 0.70, 0.80, 1.0, 3.0 * k), (0.0, 1.0, 0.0, 0.24, 1.5 * k),
+        ]
+        for (x0, x1, y0, y1, zoom) in regions {
+            guard let b = crop(img, x0: x0, x1: x1, y0: y0, y1: y1, zoom: zoom) else { continue }
+            for t in ocr(b, minHeight: 0.05) { texts.append(Text(string: t.string, x: x0 + t.x * (x1 - x0), y: y0 + t.y * (y1 - y0))) }
         }
         var cands = candidates(texts)
         if cands.isEmpty {
@@ -340,7 +351,10 @@ enum ClockReader {
             texts.append(contentsOf: full)
             cands = candidates(full)
         }
-        return (cands, texts.map { $0.string })
+        // ten sam zegar odczytany w dwóch nakładających się wycinkach liczy się raz
+        var uniq: [Cand] = []
+        for c in cands where !uniq.contains(where: { $0.secs == c.secs && abs($0.x - c.x) < 0.06 && abs($0.y - c.y) < 0.05 }) { uniq.append(c) }
+        return (uniq, texts.map { $0.string })
     }
 
     /// Jedna klatka, bez potwierdzenia ruchem (zostawione dla testu i prostych przypadków).

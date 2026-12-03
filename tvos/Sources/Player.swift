@@ -201,6 +201,11 @@ final class PlayerModel: NSObject, ObservableObject {
     /// klucz jakości konkretnego źródła (konto + kanał), żeby zacięcia źródła zapasowego nie obciążały głównego
     private var qKey: String { "\(srcProfile?.id ?? Store.shared.currentId ?? "-"):\((srcCh ?? channel)?.id ?? -1)" }
     private var autoPicking = false
+    /// Źródła, które przed chwilą nie odpowiedziały (przy włączaniu albo w porównaniu źródeł) – przez 15 minut idą na koniec
+    /// kolejki zapasowych. Raport 3.15.1: pierwszym zapasem było źródło, które kwadrans wcześniej dwa razy nie dało obrazu.
+    private static var recentFail: [String: Date] = [:]
+    static func markFailed(_ key: String) { recentFail[key] = Date(); if recentFail.count > 200 { recentFail = recentFail.filter { Date().timeIntervalSince($0.value) < 900 } } }
+    static func failedRecently(_ key: String) -> Bool { recentFail[key].map { Date().timeIntervalSince($0) < 900 } ?? false }
     private var swappedCh: Int?
     private var swappedAt = Date.distantPast
     private var flowAt = Date.distantPast
@@ -268,6 +273,7 @@ final class PlayerModel: NSObject, ObservableObject {
             func rank(_ a: Alt) -> (Int, Int, Int) {
                 let k = "\(a.profile?.id ?? cur):\(a.ch.id)"
                 let q = Store.shared.qLevel(k)
+                if PlayerModel.failedRecently(k) { return (9, 0, 0) }
                 return (q == 1 ? 0 : q == 0 ? 1 : q, (srcFps[k] ?? 0) >= 48 ? 0 : 1, -EventRules.quality(a.ch.name))
             }
             alts = alts.enumerated().map { ($0.offset, $0.element, rank($0.element)) }
@@ -787,6 +793,7 @@ final class PlayerModel: NSObject, ObservableObject {
     private func startDone(_ now: Date) {
         guard kind == .live else { return }
         starting = false; noSignal = nil; deadTries = 0
+        PlayerModel.recentFail[qKey] = nil
         guard !startLogged else { return }
         startLogged = true
         let total = now.timeIntervalSince(sessionAt)
@@ -848,6 +855,7 @@ final class PlayerModel: NSObject, ObservableObject {
     }
 
     private func sourceFailed(_ why: String) {
+        PlayerModel.markFailed(qKey)
         guard kind == .live else { return }
         if Store.shared.settings.autoAlt, alts.contains(where: { !altTried.contains($0.id) }) { switchAlt(auto: true, why: "Źródło nie działa u dostawcy"); return }
         if !directFallback, let lu = liveURL() {
@@ -1182,6 +1190,7 @@ final class PlayerModel: NSObject, ObservableObject {
            now.timeIntervalSince(sessionAt) - (source?.gateWaited ?? 0) > noDataLimit,   // czekanie na zwolnienie połączenia to nie „brak danych”
            !(source?.retryInProgress == true && now.timeIntervalSince(sessionAt) < 15) {
             noDataHandled = true
+            PlayerModel.markFailed(qKey)
             ttfbNote(provKey, noDataLimit * 1.5)
             dlog("odtwarzacz", "źródło „\(title)” nie przysłało danych przez \(noDataLimit.s1) s")
             if alts.contains(where: { !altTried.contains($0.id) }) { switchAlt(auto: true, why: "Kanał nie odpowiada u dostawcy"); return }

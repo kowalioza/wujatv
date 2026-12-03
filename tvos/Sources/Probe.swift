@@ -198,6 +198,7 @@ final class SourceProbe: ObservableObject {
                 if Task.isCancelled { break }
                 guard let raw = raw else {
                     self.results[k] = ProbeResult(state: .failed, note: "źródło nie odpowiada")
+                    PlayerModel.markFailed("\(acct):\(c.id)")
                     dlog("porównanie", "„\(c.name)”: brak obrazu")
                     continue
                 }
@@ -267,10 +268,12 @@ final class SourceProbe: ObservableObject {
         r.fps = [24, 25, 30, 50, 60].min { abs(Double($0) - raw.fps) < abs(Double($1) - raw.fps) } ?? Int(raw.fps.rounded())
         r.mbps = raw.mbps
         guard let newest = raw.keys.last else { r.note = "brak klatki kluczowej"; return r }
-        // do trzech klatek: najnowsza, najstarsza (co najmniej 0,9 s wcześniej) i środkowa
+        // do czterech klatek: najnowsza, najstarsza (co najmniej 0,9 s wcześniej) i dwie pośrednie
         var pick = [newest]
         if let o = raw.keys.first(where: { ptsSeconds(newest.pts, $0.pts) >= 0.9 }) { pick.append(o) }
-        if raw.keys.count >= 4 { let m = raw.keys[raw.keys.count / 2]; if !pick.contains(where: { $0.pts == m.pts }) { pick.append(m) } }
+        for i in [raw.keys.count / 2, raw.keys.count / 2 - 1] where i > 0 && i < raw.keys.count && pick.count < 4 {
+            let m = raw.keys[i]; if !pick.contains(where: { $0.pts == m.pts }) { pick.append(m) }
+        }
         var readings: [ClockReader.Reading] = []
         var seen: [String] = []
         for k in pick {
@@ -279,7 +282,7 @@ final class SourceProbe: ObservableObject {
             if size.height > 0 { r.height = Int(size.height) }
             let s = ClockReader.scan(img)
             readings.append(ClockReader.Reading(pts: k.pts, cands: s.cands))
-            if seen.isEmpty { seen = s.seen }
+            if seen.count < 14 { seen.append(contentsOf: s.seen) }
         }
         guard r.height > 0 else { r.note = "nie udało się zdekodować obrazu"; return r }
         func lag(_ secs: Int, _ pts: Int64, _ dir: Int) -> Double {
@@ -291,9 +294,10 @@ final class SourceProbe: ObservableObject {
             r.verified = true; r.dir = dir; r.lag = lag(secs, pts, dir)
         case .stopped:
             r.note = "zegar gry stoi (przerwa) – powtórz w trakcie gry"
-        case .single(let secs, let pts):
-            // jedna klatka: tylko w dyscyplinach z zegarem bez zatrzymań i gdy wartość pasuje do czasu od rozpoczęcia
-            if mode == .football, ClockReader.expectedRange(sinceStart: Date().timeIntervalSince(started))?.contains(secs) ?? true { r.lag = lag(secs, pts, 1) }
+        case .single(let secs, let pts, let top):
+            // jedna klatka: tylko w dyscyplinach z zegarem bez zatrzymań; zapis u góry ekranu przyjmujemy zawsze (godzina
+            // z terminarza bywa początkiem studia, nie meczu), w innym miejscu – gdy pasuje do czasu od rozpoczęcia
+            if mode == .football, top || (ClockReader.expectedRange(sinceStart: Date().timeIntervalSince(started))?.contains(secs) ?? true) { r.lag = lag(secs, pts, 1) }
             else { r.note = "zegar odczytany z jednej klatki – niepewny" }
         case .none:
             r.note = "nie widać zegara gry"
