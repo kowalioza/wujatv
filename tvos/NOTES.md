@@ -1,3 +1,3 @@
-Wersja 3.12.1 – poprawka po raporcie z 3.12.0.
+Wersja 3.12.2 – pomiar (bez zmian w odtwarzaniu).
 
-- Źródło, które wysyła obraz wolniej, niż on trwa (porcje co 2–4 s): aplikacja trzy razy z rzędu uruchamiała to samo źródło od nowa, bo po każdym uruchomieniu licznik zacięć zaczynał od zera. Teraz historia zacięć zostaje przy źródle, a gdy obraz stoi 15 s i jest zapasowe źródło, aplikacja od razu na nie przechodzi. Przejście następuje też po dwóch długich zacięciach (razem co najmniej 12 s), bez czekania na trzecie.
+- Miernik napływu obrazu: co 15 s dziennik zapisuje, ile sekund obrazu przyszło od dostawcy w tym czasie, ile odcinków powstało dla odtwarzacza i jak długie były przerwy między nimi. Pozwala odróżnić źródło, które wysyła obraz wolniej, niż on trwa, od usterki po stronie aplikacji.

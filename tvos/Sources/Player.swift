@@ -201,6 +201,8 @@ final class PlayerModel: NSObject, ObservableObject {
     /// klucz jakości konkretnego źródła (konto + kanał), żeby zacięcia źródła zapasowego nie obciążały głównego
     private var qKey: String { "\(srcProfile?.id ?? Store.shared.currentId ?? "-"):\((srcCh ?? channel)?.id ?? -1)" }
     private var autoPicking = false
+    private var flowAt = Date.distantPast
+    private var flowHist: [Int] = []
     private var stallsFor = ""
     var sessionStalls: Int { stalls.count }
 
@@ -264,6 +266,7 @@ final class PlayerModel: NSObject, ObservableObject {
         // historia zacięć zostaje, gdy to samo źródło jest tylko uruchamiane od nowa (strażnik, powrót do nadawania) –
         // inaczej kolejne zacięcia nigdy nie sumowały się do progu przejścia na zapasowe źródło
         if qKey != stallsFor { stalls = []; stallsFor = qKey }
+        flowAt = .distantPast; flowHist = []
         sessionAt = Date(); minuteAt = Date(); stallStart = nil; setStalled(false); epg = []; memBase = 0
         videoSize = .zero; stats.videoSize = .zero; stats.fps = 0; stats.codec = ""
         vlcOpened = false; firstDataAt = nil; directFallback = false; directTried = false; rateNow = 1; noDataHandled = false; audioBadHandled = false
@@ -1211,6 +1214,18 @@ final class PlayerModel: NSObject, ObservableObject {
             if now.timeIntervalSince(minuteAt) >= 60 { Store.shared.qAdd(qKey, minutes: now.timeIntervalSince(minuteAt) / 60); minuteAt = now }
         }
         if kind == .live, stats.fps == 0, pictureLogged { let f = HLS.shared.frameRate; if f > 0 { fpsKnown(f) } }
+        // Miernik napływu (co 15 s): ile sekund obrazu przyszło w tym czasie. Poniżej 100% zapas musi się skończyć, choć
+        // „dane płyną” – to odróżnia źródło, które nie nadąża, od usterki po naszej stronie (odcinki, odtwarzacz).
+        if kind == .live, !directFallback, firstDataAt != nil, now.timeIntervalSince(flowAt) >= 15 {
+            let wall = now.timeIntervalSince(flowAt)
+            let f = HLS.shared.flowSample()
+            if flowAt != .distantPast, wall < 40 {
+                let pct = Int((f.media / wall * 100).rounded())
+                flowHist.append(pct); if flowHist.count > 240 { flowHist.removeFirst() }
+                dlog("napływ", "\(f.media.s1) s obrazu w \(wall.s1) s (\(pct)%)\(pct < 90 ? " – ŹRÓDŁO NIE NADĄŻA" : ""); odcinki: \(f.closes), najdłuższy \(f.maxSeg.s1) s, najdłuższa przerwa między odcinkami \(f.maxWait.s1) s (lista: odcinek docelowy \(HLS.shared.targetDuration) s)")
+            }
+            flowAt = now
+        }
         if useAV && kind == .live, enginePref == "auto", !longGopSwitched, let f = firstDataAt, now.timeIntervalSince(f) < 20, HLS.shared.longGop == true {
             longGopSwitched = true
             longGopChannels.insert(qKey)
@@ -1420,6 +1435,10 @@ final class PlayerModel: NSObject, ObservableObject {
             if !gi.isEmpty { r += "Strumień: \(gi)\n" }
             r += "Ekran: \(UIScreen.main.maximumFramesPerSecond) Hz, obraz \(stats.fps) kl/s\(HLS.shared.isInterlaced == true ? " z przeplotem" : "")\(dispNote.isEmpty ? "" : " – " + dispNote)\n"
             r += "Zacięcia w tej sesji: \(stalls.count)\n"
+            if !flowHist.isEmpty {
+                let low = flowHist.filter { $0 < 90 }.count
+                r += "Napływ obrazu (okna 15 s): \(flowHist.count) pomiarów, najmniej \(flowHist.min() ?? 0)%, poniżej 90%: \(low)\n"
+            }
             for x in stalls { r += "  \(x.at): \(x.dur.s1) s – \(x.why)\n" }
         }
         if !starts.isEmpty {

@@ -157,8 +157,26 @@ final class HLS {
     var codecName: String { lock.lock(); defer { lock.unlock() }; return videoType == 0x24 ? "HEVC" : videoType == 0x1B ? "H.264" : videoType == 0x02 || videoType == 0x01 ? "MPEG-2" : "" }
     var describe: String { lock.lock(); defer { lock.unlock() }; return info }
 
+    // --- miernik napływu: ile sekund obrazu przyszło (z czasów klatek), ile odcinków zamknięto i jak długo trwały przerwy ---
+    private var flowMaxTs: Int64 = -1
+    private var flowTicks: Int64 = 0
+    private var flowCloses = 0
+    private var flowMaxWait = 0.0
+    private var flowMaxSeg = 0.0
+    private var flowLastClose = Date.distantPast
+    /// Odczyt i wyzerowanie miernika (wołane co kilkanaście sekund).
+    func flowSample() -> (media: Double, closes: Int, maxWait: Double, maxSeg: Double) {
+        lock.lock(); defer { lock.unlock() }
+        // trwająca przerwa od ostatniego zamknięcia też się liczy
+        let open = flowLastClose == .distantPast ? 0 : Date().timeIntervalSince(flowLastClose)
+        let r = (Double(flowTicks) / 90000, flowCloses, max(flowMaxWait, open), flowMaxSeg)
+        flowTicks = 0; flowCloses = 0; flowMaxWait = 0; flowMaxSeg = 0
+        return r
+    }
+
     func reset(gen g: Int) {
         lock.lock(); defer { lock.unlock() }
+        flowMaxTs = -1; flowTicks = 0; flowCloses = 0; flowMaxWait = 0; flowMaxSeg = 0; flowLastClose = .distantPast
         interlaced = nil; spsLogged = false; floorSeq = nil; audioPid = -1; lastVideoTs = -1; audioChecked = 0; audioOffCount = 0; audioBrokenFlag = false; probe = []; probeLeft = 0; idrCount = 0; softKeyCount = 0; kindLogged = false; startMode = .normal; segs.removeAll(); bytes = 0; heldDur = 0; gen = g; nextSeq = 0; discRemoved = 0; targetDur = 2; base = Date(); mediaPos = 0; lastKeyTs = -1; gops = []; fpsN = 0; fpsEst = 0; lateScan = 0; latePesAt = 0; latePesTs = -1; preStart = Data()
         cur.removeAll(); pat = nil; pmt = nil; pmtPid = -1; videoPid = -1; videoType = 0; pmtSeen = false
         started = false; segStart = -1; firstAt = nil; pendingDisc = false; info = ""; avOK = nil
@@ -253,6 +271,8 @@ final class HLS {
         segs.append(Seg(seq: nextSeq, data: cur, dur: d, disc: pendingDisc, pos: mediaPos))
         mediaPos += d
         nextSeq += 1; bytes += cur.count; pendingDisc = false; lastCloseAt = Date()
+        if flowLastClose != .distantPast { flowMaxWait = max(flowMaxWait, lastCloseAt.timeIntervalSince(flowLastClose)) }
+        flowLastClose = lastCloseAt; flowCloses += 1; flowMaxSeg = max(flowMaxSeg, d)
         // EXT-X-TARGETDURATION: długość odcinka zaokrąglona do najbliższej całości (tak każe specyfikacja HLS).
         // Wcześniej w górę: odcinek 2,04 s podnosił ją na stałe do 3, a odtwarzacz Apple trzyma rezerwę 3 × ta wartość.
         targetDur = max(targetDur, Int(d.rounded()))
@@ -366,6 +386,15 @@ final class HLS {
                         }
                     }
                     if ts >= 0 { lastVideoTs = ts }
+                    if ts >= 0 {
+                        // przyrost najpóźniejszego czasu obrazu (klatki przychodzą w kolejności dekodowania, więc liczymy tylko postęp)
+                        if flowMaxTs < 0 { flowMaxTs = ts } else {
+                            var fd = ts - flowMaxTs
+                            if fd < -(Int64(1) << 32) { fd += Int64(1) << 33 }
+                            if fd > 0 { if fd < 90000 * 5 { flowTicks += fd }; flowMaxTs = ts }
+                            else if fd < -90000 * 5 { flowMaxTs = ts }   // skok czasu wstecz (nowe odliczanie u nadawcy)
+                        }
+                    }
                     if ts >= 0 {
                         if fpsN == 0 { fpsMin = ts; fpsMax = ts } else { if ts < fpsMin { fpsMin = ts }; if ts > fpsMax { fpsMax = ts } }
                         fpsN += 1
