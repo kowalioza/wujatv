@@ -1,10 +1,10 @@
 {
- "version": "3.13.1",
- "url": "https://github.com/kowalioza/wujatv/releases/download/tv-3.13.1/WujaTV.ipa",
- "sha256": "5f2b989adea548854850a36747f2c9537daa3476be4f8036a035cb65ba186119",
- "size": 20686227,
+ "version": "3.13.2",
+ "url": "https://github.com/kowalioza/wujatv/releases/download/tv-3.13.2/WujaTV.ipa",
+ "sha256": "bf0d06c58859ed68abf81c54b52fcb8f3a391bbc6b8c182f42bab7153b5c5bda",
+ "size": 20673239,
  "notes": [
-  "Rezerwa w tle porównuje teraz klatki obu źródeł. Raport pokazuje dla oglądanego kanału, czy źródło z drugiego konta to ten sam zakodowany strumień (klatki identyczne co do bajta) czy inne kodowanie, oraz o ile sekund jest przed głównym źródłem albo za nim.",
-  "Nadal nic nie jest przełączane i nic nie zmienia się na ekranie."
+  "Usunięta rezerwa w tle (tryb pomiaru z 3.13.0–3.13.1): aplikacja nie łączy się już z drugim kontem podczas oglądania.",
+  "Zostaje miernik napływu obrazu w dzienniku i raporcie."
  ]
 }
