@@ -1,9 +1,11 @@
 {
- "version": "3.16.2",
- "url": "https://github.com/kowalioza/wujatv/releases/download/tv-3.16.2/WujaTV.ipa",
- "sha256": "1207aad01d0e18076b533048ec632aa9ae6765c276d3f01f7c2dee5e716fc712",
- "size": 20709305,
+ "version": "3.17.0",
+ "url": "https://github.com/kowalioza/wujatv/releases/download/tv-3.17.0/WujaTV.ipa",
+ "sha256": "b69b0c0b8ec56585d521021729c9039138507dbe50438ad6f4f758ffa9a3a191",
+ "size": 20725829,
  "notes": [
-  "Znaleziona przyczyna nieodczytywania zegara (m.in. TVP Sport): kanał nadaje obraz z przeplotem, a z pojedynczej klatki kluczowej dekoduje się tylko jedno półpole – co druga linia jest pusta i drobne cyfry zegara były pocięte w paski. Aplikacja rozpoznaje teraz taki obraz i czyta zegar z samego dobrego półpola."
+  "Ustawienia → Odtwarzanie → „Sprawdź, czy konta pozwalają na dwa połączenia naraz”: dla każdego konta aplikacja znajduje dwa działające kanały, otwiera je jednocześnie i przez 12 s sprawdza, czy oba dają obraz. Wynik widać na ekranie i w raporcie.",
+  "Gdy konto pozwala na dwa połączenia, zmiana kanału na tym koncie nie czeka już na zwolnienie poprzedniego połączenia.",
+  "Zegar gry na kanałach z przeplotem (z wersji 3.16.2)."
  ]
 }
