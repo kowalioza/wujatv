@@ -1,4 +1,3 @@
-Wersja 3.18.1 – poprawka po raporcie z 3.18.0.
+Wersja 3.18.2.
 
-- Źródło jest zapamiętywane jako stabilne po 10 minutach bez zacięć, bez wymogu równego napływu. Dotąd źródło nadające porcjami co kilka sekund nie było uznawane, choć grało bez jednego zacięcia (Polsat Sport 3: 19 minut), więc nie przechodziło na VLC.
-- Porównanie źródeł: gdy na ekranie nie ma zegara (studio, wywiad, powtórka), komunikat mówi to wprost.
+- Wyłączone przełączanie stabilnych źródeł na VLC z mniejszym zapasem (z wersji 3.18.0): dawało ok. 2 s mniej opóźnienia kosztem mniejszej ochrony przed przerwami u dostawcy. Pierwszeństwo ma stabilność – kanały grają jak przed 3.18.0.

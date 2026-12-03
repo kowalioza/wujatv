@@ -223,6 +223,7 @@ final class PlayerModel: NSObject, ObservableObject {
     /// źródła, na których VLC wybrany z tego powodu zaciął się z własnej winy – tam zostaje odtwarzacz Apple
     private var vlcBad: [String: Double] = (UserDefaults.standard.dictionary(forKey: "vlcBad") as? [String: Double]) ?? [:]
     private var vlcByStable = false
+    static let stableVlcEnabled = false
     /// od kiedy w tej sesji nie było zacięcia (do oceny „źródło stabilne”)
     private var cleanSince = Date()
     private var stableLogged = false
@@ -1333,7 +1334,9 @@ final class PlayerModel: NSObject, ObservableObject {
                     let nowS = Date().timeIntervalSince1970
                     let stable = stableSrc[qKey].map { nowS - $0 < 14 * 86400 } ?? false
                     let bad = vlcBad[qKey].map { nowS - $0 < 3 * 86400 } ?? false
-                    vlcByStable = pref == "auto" && compat == true && !noIdr && !longGop && il != true && stable && !bad && mode != .stable
+                    // Wyłączone na życzenie widza (3.18.2): ok. 2 s mniej opóźnienia nie jest warte mniejszego zapasu –
+                    // pierwszeństwo ma stabilność. Mechanizm zostaje w kodzie, gdyby trzeba było do niego wrócić.
+                    vlcByStable = PlayerModel.stableVlcEnabled && pref == "auto" && compat == true && !noIdr && !longGop && il != true && stable && !bad && mode != .stable
                     if vlcByStable { dlog("odtwarzacz", "źródło ostatnio stabilne – używam VLC, żeby grać bliżej nadawania (zapas \(target.s1) s + bufor VLC 1,0 s)") }
                     useAV = pref == "apple" || (pref != "vlc" && compat == true && !noIdr && !longGop && !vlcByStable && !vlcOnly.contains((srcCh ?? channel)?.id ?? -1))
                     dlog("odtwarzacz", "\(HLS.shared.describe) – używam: \(useAV ? "odtwarzacz Apple" : "VLC") (ustawienie: \(pref))")
@@ -1392,7 +1395,7 @@ final class PlayerModel: NSObject, ObservableObject {
                 // 10 minut bez zacięć: źródło zapamiętane jako stabilne (następnym razem zagra przez VLC).
                 // Nie wymagamy równego napływu: raport 3.18.0 – źródło nadające porcjami co ok. 5 s grało 19 minut bez
                 // jednego zacięcia, a i tak nie zostało uznane. Zapas VLC i tak jest dobierany do przerw źródła.
-                if !stableLogged, now.timeIntervalSince(cleanSince) >= 600 {
+                if PlayerModel.stableVlcEnabled, !stableLogged, now.timeIntervalSince(cleanSince) >= 600 {
                     stableLogged = true
                     stableSrc[qKey] = now.timeIntervalSince1970
                     if stableSrc.count > 400 { stableSrc = stableSrc.filter { now.timeIntervalSince1970 - $0.value < 14 * 86400 } }
