@@ -201,6 +201,8 @@ final class PlayerModel: NSObject, ObservableObject {
     /// klucz jakości konkretnego źródła (konto + kanał), żeby zacięcia źródła zapasowego nie obciążały głównego
     private var qKey: String { "\(srcProfile?.id ?? Store.shared.currentId ?? "-"):\((srcCh ?? channel)?.id ?? -1)" }
     private var autoPicking = false
+    private var swappedCh: Int?
+    private var swappedAt = Date.distantPast
     private var flowAt = Date.distantPast
     private var flowHist: [Int] = []
     private var stallsFor = ""
@@ -219,9 +221,14 @@ final class PlayerModel: NSObject, ObservableObject {
     func playLive(_ ch: Channel, in list: [Channel], source alt0: Alt? = nil) {
         guard api != nil else { return }
         var alt = alt0
-        if alt == nil, !autoPicking, Store.shared.settings.autoAlt, let b = betterSource(for: ch) {
+        // Wybór widza ma pierwszeństwo: gdy ten sam kanał zostanie wybrany ponownie w ciągu 2 minut od zastąpienia go
+        // innym źródłem, włączamy dokładnie ten kanał (inaczej „zacinającego się” kanału nie dało się w ogóle włączyć).
+        let insist = swappedCh == ch.id && Date().timeIntervalSince(swappedAt) < 120
+        if insist { dlog("odtwarzacz", "„\(ch.name)” wybrany ponownie – włączam ten kanał mimo historii zacięć"); swappedCh = nil }
+        if alt == nil, !autoPicking, !deadRetry, !insist, Store.shared.settings.autoAlt, let b = betterSource(for: ch) {
+            swappedCh = ch.id; swappedAt = Date()
             dlog("odtwarzacz", "„\(ch.name)” ostatnio często się zacinał – zaczynam od źródła, które działało lepiej: „\(b.ch.name)”\(b.profile.map { " (konto „\($0.name)”)" } ?? "")")
-            flash("Ten kanał ostatnio się zacinał – włączam źródło, które działało lepiej", 5)
+            flash("Ten kanał ostatnio się zacinał – włączam źródło, które działało lepiej. Wybierz go ponownie, aby włączyć mimo to.", 7)
             if b.profile == nil { autoPicking = true; playLive(b.ch, in: list); autoPicking = false; return }
             alt = b
         }
