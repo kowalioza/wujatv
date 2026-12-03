@@ -461,18 +461,19 @@ struct LiveOverlay: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text(p.channel?.name ?? "").font(.system(size: 21, weight: .bold)).tracking(1.5).foregroundStyle(W.accentRuby).lineLimit(1)
                 Text("Opcje kanału").font(.system(size: 40, weight: .heavy)).padding(.bottom, 6)
-                opt(0, "Źródło", p.alts.isEmpty ? "ten kanał ma jedno źródło" : "zapasowych: \(p.alts.count), także z innego konta", p.alts.isEmpty ? "–" : "zmień") { p.switchAlt() }
-                opt(1, "Dźwięk", "ścieżki dźwięku tego kanału", "\(max(p.audioTracks.count, 1))") { audio = true }
-                opt(2, "Napisy", "napisy nadawane z kanałem", p.subTracks.isEmpty ? "brak" : "\(p.subTracks.count)") { subs = true }
+                if p.timeshift { opt(8, "Wróć do nadawania", "oglądasz z opóźnieniem po pauzie", "włącz") { p.backToLive(); closePanel() } }
+                opt(0, "Poprzedni kanał", "wróć do ostatnio oglądanego", "włącz") { p.prevChannel(); closePanel() }
+                opt(1, "Źródło", p.alts.isEmpty ? "ten kanał ma jedno źródło" : "zapasowych: \(p.alts.count), także z innego konta", p.alts.isEmpty ? "–" : "zmień") { p.switchAlt() }
+                opt(2, "Dźwięk", "ścieżki dźwięku tego kanału", "\(max(p.audioTracks.count, 1))") { audio = true }
+                opt(3, "Napisy", "napisy nadawane z kanałem", p.subTracks.isEmpty ? "brak" : "\(p.subTracks.count)") { subs = true }
                 if let ch = p.channel {
-                    opt(3, "Ulubione", "kanał na liście ulubionych", store.isFav("live", String(ch.id)) ? "tak" : "nie") { store.toggleFav("live", String(ch.id)) }
+                    opt(4, "Ulubione", "kanał na liście ulubionych", store.isFav("live", String(ch.id)) ? "tak" : "nie") { store.toggleFav("live", String(ch.id)) }
                 }
-                opt(4, "Opóźnienie", "działa od następnego włączenia kanału", store.settings.latency == .low ? "minimalne" : store.settings.latency == .balanced ? "zrównoważone" : "stabilne") {
+                opt(5, "Opóźnienie", "działa od następnego włączenia kanału", store.settings.latency == .low ? "minimalne" : store.settings.latency == .balanced ? "zrównoważone" : "stabilne") {
                     let all = LatencyMode.allCases
                     store.settings.latency = all[((all.firstIndex(of: store.settings.latency) ?? 0) + 1) % all.count]
                 }
-                opt(5, "Odtwarzacz", "dla tego kanału: Apple albo VLC (VLC zwykle bliżej nadawania)", p.engineChoice == "apple" ? "Apple" : p.engineChoice == "vlc" ? "VLC" : "auto") { p.cycleEngine() }
-                opt(6, "Poprzedni kanał", "wróć do ostatnio oglądanego", "włącz") { p.prevChannel(); closePanel() }
+                opt(6, "Odtwarzacz", "dla tego kanału: Apple albo VLC (VLC zwykle bliżej nadawania)", p.engineChoice == "apple" ? "Apple" : p.engineChoice == "vlc" ? "VLC" : "auto") { p.cycleEngine() }
                 opt(7, "Program kanału", "audycje na najbliższe godziny", "otwórz") { epgSheet = true }
                 Text([st.streamLabel, "zapas \(st.cushion.s1) s", p.engineName].filter { !$0.isEmpty }.joined(separator: " · ")).font(.system(size: 20)).foregroundStyle(soft).lineLimit(1).padding(.top, 6)
                 Spacer()

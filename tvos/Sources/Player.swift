@@ -229,7 +229,7 @@ final class PlayerModel: NSObject, ObservableObject {
         stopAll(keepKind: true)
         LocalServer.shared.ensureAlive()   // odtwarzacz pobiera obraz z lokalnego serwera – najpierw pewność, że odpowiada
         avReopens = 0; avBlackAt = nil
-        starting = true; startLogged = false; engineAt = nil; epgLoaded = false; zapEpg = nil
+        starting = true; startLogged = false; engineAt = nil; epgLoaded = false; zapEpg = nil; timeshift = false; vlcCatchAt = nil
         if !deadRetry { noSignal = nil; deadTries = 0 }
         kind = .live; channel = ch; self.list = list; title = ch.name; fullscreen = true   // kanał zawsze gra na pełnym ekranie
         if list.contains(ch) { listAnchor = ch }
@@ -241,6 +241,18 @@ final class PlayerModel: NSObject, ObservableObject {
             foreignOrigin
                 ? Library.shared.siblings(named: ch.name, from: alt?.profile?.id ?? "", id: ch.id).map { Alt(ch: $0.1, profile: $0.0) }
                 : Library.shared.siblings(of: ch).map { Alt(ch: $0, profile: nil) } + Library.shared.foreignSiblings(of: ch).map { Alt(ch: $1, profile: $0) }
+        }
+        // Zapasowe źródła od najlepszego: najpierw te, które ostatnio grały bez zacięć, potem nieznane, na końcu zacinające się;
+        // przy równej historii – źródło z płynniejszym ruchem (50 kl/s), potem wyższa jakość z nazwy.
+        do {
+            let cur = Store.shared.currentId ?? "-"
+            func rank(_ a: Alt) -> (Int, Int, Int) {
+                let k = "\(a.profile?.id ?? cur):\(a.ch.id)"
+                let q = Store.shared.qLevel(k)
+                return (q == 1 ? 0 : q == 0 ? 1 : q, (srcFps[k] ?? 0) >= 48 ? 0 : 1, -EventRules.quality(a.ch.name))
+            }
+            alts = alts.enumerated().map { ($0.offset, $0.element, rank($0.element)) }
+                .sorted { $0.2 != $1.2 ? $0.2 < $1.2 : $0.0 < $1.0 }.map { $0.1 }
         }
         if altTried.isEmpty || !(altTried.contains(":\(ch.id)") || srcProfile != nil) { altTried = [":\(ch.id)"] }
         if let s = alt { altTried.insert(s.id) }
@@ -296,7 +308,7 @@ final class PlayerModel: NSObject, ObservableObject {
         }
         vlc.media = m
         vlc.play()
-        vlcOpened = true
+        vlcOpened = true; vlcLagExtra = 0
         lastT = -1; lastMove = Date(); pictureLogged = false; openedAt = Date()
         avView.isHidden = true; videoView.isHidden = false; engineName = "VLC"
     }
@@ -576,10 +588,10 @@ final class PlayerModel: NSObject, ObservableObject {
         }
         if let t = avCatchAt, now.timeIntervalSince(t) >= 0.5 {
             avCatchAt = nil
-            if mode != .stable, excess >= 2.5, jump("po zacięciu") { return }
+            if mode != .stable, !timeshift, excess >= 2.5, jump("po zacięciu") { return }
         }
         // rzadki przypadek: zapas urósł bez zacięcia (np. dostawca dosłał zaległy obraz) – jeden przeskok, nie częściej niż co 30 s
-        if excess >= (mode == .stable ? 20 : 8), now.timeIntervalSince(avJumpAt) > 30 { _ = jump("nadmiar zapasu") }
+        if !timeshift, excess >= (mode == .stable ? 20 : 8), now.timeIntervalSince(avJumpAt) > 30 { _ = jump("nadmiar zapasu") }
     }
 
     // MARK: liczba klatek i tryb ekranu
@@ -980,13 +992,43 @@ final class PlayerModel: NSObject, ObservableObject {
         if subs.active { startSubTimer() }
     }
 
+    /// Pauza na żywo ma jasne zasady: do 40 s wznowienie od miejsca pauzy (oglądasz z opóźnieniem, bez samoczynnych
+    /// przeskoków, do czasu „Wróć do nadawania” albo zmiany kanału); dłuższa – powrót do nadawania, bo pamięć kanału
+    /// sięga ok. 50 s wstecz.
+    @Published var timeshift = false
+    private var pausedAt = Date()
     func togglePause() {
+        let was = paused
         if useAV {
             if av.timeControlStatus == .paused { av.play(); paused = false } else { av.pause(); paused = true }
-            return
+        } else if vlc.isPlaying { vlc.pause(); paused = true } else { vlc.play(); paused = false }
+        guard kind == .live else { return }
+        if !was && paused { pausedAt = Date() }
+        else if was && !paused {
+            let d = Date().timeIntervalSince(pausedAt)
+            if d > 40 {
+                dlog("odtwarzacz", "pauza trwała \(Int(d)) s – dłużej niż pamięć kanału, wracam do nadawania")
+                backToLive()
+                flash("Pauza trwała dłużej niż pamięć kanału – wracam do nadawania", 5)
+            } else if d > 3 {
+                timeshift = true
+                dlog("odtwarzacz", "wznowienie po pauzie \(Int(d)) s – odtwarzanie z opóźnieniem do czasu powrotu do nadawania")
+                flash("Oglądasz ok. \(Int(d)) s za nadawaniem. Powrót: ▶ opcje → „Wróć do nadawania”", 6)
+            }
         }
-        if vlc.isPlaying { vlc.pause(); paused = true } else { vlc.play(); paused = false }
     }
+    /// Ten sam kanał i to samo źródło od nowa, przy nadawaniu.
+    func backToLive() {
+        guard kind == .live, let ch = channel else { return }
+        let alt: Alt? = srcProfile.flatMap { pr in srcCh.map { Alt(ch: $0, profile: pr) } }
+        let keep = altTried
+        playLive(ch, in: list, source: alt)
+        altTried = keep
+    }
+    // tor VLC: szacowane dodatkowe opóźnienie od otwarcia (suma zacięć) i jednorazowy powrót bliżej nadawania po zacięciu
+    private var vlcLagExtra = 0.0
+    private var vlcCatchAt: Date?
+    private var vlcCatchLast = Date.distantPast
     func seek(_ by: Double) {
         guard kind == .vod else { return }
         let t = max(0, Double(vlc.time.intValue) / 1000 + by)
@@ -1227,7 +1269,11 @@ final class PlayerModel: NSObject, ObservableObject {
         // --- zacięcia: czas obrazu nie idzie do przodu, a nie jest pauza ---
         if t != lastT && t > 0 {
             lastT = t; lastMove = now
-            if let s = stallStart { endStall(now.timeIntervalSince(s) + 0.5) }
+            if let s = stallStart {
+                let d = now.timeIntervalSince(s) + 0.5
+                if d >= 1.5, kind == .live { vlcLagExtra += d; vlcCatchAt = now }
+                endStall(d)
+            }
             if starting, kind == .live, now.timeIntervalSince(openedAt) > 3 { starting = false; noSignal = nil }   // sam dźwięk (radio)
         } else if !paused && st != .paused && lastT > 0 && stallStart == nil && now.timeIntervalSince(lastMove) > 1.5 {
             stallStart = lastMove
@@ -1264,6 +1310,19 @@ final class PlayerModel: NSObject, ObservableObject {
         cushionNow = c
         if abs(c - stats.cushion) >= 0.5 { stats.cushion = c }
         realNow = nil
+        // VLC po zacięciu wznawia od miejsca, w którym stanął – każde zacięcie zostawało jako dodatkowe opóźnienie do końca
+        // oglądania. Sekundę po zacięciu (obraz i tak dopiero co ruszył) otwieramy go raz jeszcze przy docelowym zapasie.
+        // Tylko gdy uzbierało się co najmniej 5 s i nie częściej niż raz na 2 minuty; nie w trybie stabilnym i nie po pauzie.
+        if kind == .live, let t0 = vlcCatchAt, now.timeIntervalSince(t0) >= 1.0 {
+            vlcCatchAt = nil
+            let have = Hub.shared.bufferedSeconds
+            if mode != .stable, !timeshift, !directFallback, !paused, vlcLagExtra >= 5, have >= 2, now.timeIntervalSince(vlcCatchLast) > 120 {
+                vlcCatchLast = now
+                dlog("odtwarzacz", "VLC po zacięciu: szacowane dodatkowe opóźnienie \(vlcLagExtra.s1) s – otwieram ponownie przy zapasie \(min(target, have).s1) s")
+                openVLC(back: min(target, have)); pictureLogged = true
+                return
+            }
+        }
         // VLC: bez zmian tempa – zmiana tempa na żywo powodowała w VLC gubienie klatek
         if kind == .live, now.timeIntervalSince(avLogAt) >= 15 {
             avLogAt = now
