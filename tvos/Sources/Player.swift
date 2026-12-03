@@ -201,6 +201,7 @@ final class PlayerModel: NSObject, ObservableObject {
     /// klucz jakości konkretnego źródła (konto + kanał), żeby zacięcia źródła zapasowego nie obciążały głównego
     private var qKey: String { "\(srcProfile?.id ?? Store.shared.currentId ?? "-"):\((srcCh ?? channel)?.id ?? -1)" }
     private var autoPicking = false
+    private var stallsFor = ""
     var sessionStalls: Int { stalls.count }
 
     /// Źródło, które ostatnio działało wyraźnie lepiej niż wybrany kanał (historia zacięć z 3 dni).
@@ -260,7 +261,10 @@ final class PlayerModel: NSObject, ObservableObject {
             Store.shared.lastChannel[Store.shared.currentId ?? "-"] = ch.id
             Store.shared.touchChannel(ch.id)
         }
-        stalls = []; sessionAt = Date(); minuteAt = Date(); stallStart = nil; setStalled(false); epg = []; memBase = 0
+        // historia zacięć zostaje, gdy to samo źródło jest tylko uruchamiane od nowa (strażnik, powrót do nadawania) –
+        // inaczej kolejne zacięcia nigdy nie sumowały się do progu przejścia na zapasowe źródło
+        if qKey != stallsFor { stalls = []; stallsFor = qKey }
+        sessionAt = Date(); minuteAt = Date(); stallStart = nil; setStalled(false); epg = []; memBase = 0
         videoSize = .zero; stats.videoSize = .zero; stats.fps = 0; stats.codec = ""
         vlcOpened = false; firstDataAt = nil; directFallback = false; directTried = false; rateNow = 1; noDataHandled = false; audioBadHandled = false
         gen = Hub.shared.reset()
@@ -1149,6 +1153,14 @@ final class PlayerModel: NSObject, ObservableObject {
         if kind == .live, !paused, let s = stallStart, now.timeIntervalSince(s) > 15, now.timeIntervalSince(rescueAt) > 60,
            (source?.recentGap(within: 6) ?? 99) < 3, let ch = channel {
             rescueAt = now
+            // Raport 3.12.0: dane „płynęły”, ale porcjami co 2–4 s i wolniej, niż trwa obraz – ponowne uruchomienie tego samego
+            // źródła nic nie dawało (trzy razy z rzędu). Gdy jest zapasowe źródło, przechodzimy na nie.
+            if Store.shared.settings.autoAlt, alts.contains(where: { !altTried.contains($0.id) }) {
+                dlog("odtwarzacz", "strażnik: obraz stoi od \(Int(now.timeIntervalSince(s))) s, źródło nie nadąża z wysyłaniem obrazu – przechodzę na zapasowe")
+                stalls.append((s, now.timeIntervalSince(s), true, "źródło nie nadąża z wysyłaniem obrazu"))
+                switchAlt(auto: true, why: "Źródło nie nadąża z wysyłaniem obrazu")
+                return
+            }
             dlog("odtwarzacz", "strażnik: obraz stoi od \(Int(now.timeIntervalSince(s))) s, choć dane od dostawcy płyną – uruchamiam kanał od nowa")
             let alt: Alt? = srcProfile.flatMap { pr in srcCh.map { Alt(ch: $0, profile: pr) } }
             playLive(ch, in: list, source: alt)
@@ -1351,7 +1363,9 @@ final class PlayerModel: NSObject, ObservableObject {
         }
         // automatyczne zapasowe źródło: 3 zacięcia z winy dostawcy w 3 minuty
         let recent = stalls.filter { $0.prov && Date().timeIntervalSince($0.at) < 180 }
-        if Store.shared.settings.autoAlt, recent.count >= 3, !alts.isEmpty, Date().timeIntervalSince(lastAltSwitch) > 120,
+        // także: dwa długie zacięcia (razem co najmniej 12 s) – nie czekamy na trzecie
+        let long = recent.count >= 2 && recent.reduce(0) { $0 + $1.dur } >= 12
+        if Store.shared.settings.autoAlt, recent.count >= 3 || long, !alts.isEmpty, Date().timeIntervalSince(lastAltSwitch) > 120,
            alts.contains(where: { !altTried.contains($0.id) }) {
             switchAlt(auto: true)
         }
