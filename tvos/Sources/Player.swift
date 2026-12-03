@@ -205,6 +205,7 @@ final class PlayerModel: NSObject, ObservableObject {
     private var swappedAt = Date.distantPast
     private var flowAt = Date.distantPast
     private var flowHist: [Int] = []
+    private var standbyTried = false
     private var stallsFor = ""
     var sessionStalls: Int { stalls.count }
 
@@ -273,7 +274,7 @@ final class PlayerModel: NSObject, ObservableObject {
         // historia zacięć zostaje, gdy to samo źródło jest tylko uruchamiane od nowa (strażnik, powrót do nadawania) –
         // inaczej kolejne zacięcia nigdy nie sumowały się do progu przejścia na zapasowe źródło
         if qKey != stallsFor { stalls = []; stallsFor = qKey }
-        flowAt = .distantPast; flowHist = []
+        flowAt = .distantPast; flowHist = []; standbyTried = false
         sessionAt = Date(); minuteAt = Date(); stallStart = nil; setStalled(false); epg = []; memBase = 0
         videoSize = .zero; stats.videoSize = .zero; stats.fps = 0; stats.codec = ""
         vlcOpened = false; firstDataAt = nil; directFallback = false; directTried = false; rateNow = 1; noDataHandled = false; audioBadHandled = false
@@ -1073,6 +1074,7 @@ final class PlayerModel: NSObject, ObservableObject {
         if avOpened { av.pause(); av.replaceCurrentItem(with: nil) }
         avOpened = false; useAV = false; paused = false
         source?.stop(); source = nil
+        Standby.shared.stop()
         if !keepKind { kind = .none; channel = nil; fullscreen = false; _ = Hub.shared.reset(); resetDisplay(); starting = false; noSignal = nil }
         // przy przełączaniu kanałów zapis jest odkładany (jeden na serię zmian); przy wyjściu – od razu
         if keepKind { Store.shared.saveRuntimeSoon() } else { Store.shared.saveRuntime() }
@@ -1229,6 +1231,16 @@ final class PlayerModel: NSObject, ObservableObject {
             if flowAt != .distantPast, wall < 40 {
                 let pct = Int((f.media / wall * 100).rounded())
                 flowHist.append(pct); if flowHist.count > 240 { flowHist.removeFirst() }
+                // rezerwa w tle (tryb pomiaru): start po 20 s stabilnego obrazu, potem porównanie w każdym oknie
+                if !standbyTried, pictureLogged, Store.shared.settings.autoAlt, now.timeIntervalSince(sessionAt) > 20 {
+                    standbyTried = true
+                    let cur = Store.shared.currentId ?? "-"
+                    let playing = (srcProfile ?? Store.shared.profile)?.id ?? "-"
+                    if let a = alts.first(where: { ($0.profile?.id ?? cur) != playing }), let p = a.profile ?? Store.shared.profile {
+                        Standby.shared.start(url: Xtream(p: p).liveURL(a.ch.id), name: "\(a.ch.name) · konto „\(p.name)”", acct: p.id)
+                    }
+                }
+                Standby.shared.window(mainPct: pct)
                 dlog("napływ", "\(f.media.s1) s obrazu w \(wall.s1) s (\(pct)%)\(pct < 90 ? " – ŹRÓDŁO NIE NADĄŻA" : ""); odcinki: \(f.closes), najdłuższy \(f.maxSeg.s1) s, najdłuższa przerwa między odcinkami \(f.maxWait.s1) s (lista: odcinek docelowy \(HLS.shared.targetDuration) s)")
             }
             flowAt = now
@@ -1453,6 +1465,7 @@ final class PlayerModel: NSObject, ObservableObject {
             r += "Start kanałów (ostatnie \(starts.count)): mediana \(sorted[sorted.count / 2].s1) s, najdłuższy \(sorted[sorted.count - 1].s1) s\n"
             for x in starts.suffix(8) { r += "  „\(x.name)”: \(x.text)\n" }
         }
+        r += Standby.shared.report
         r += LogoStore.shared.report + EpgStats.shared.report
         r += "\n--- dziennik ---\n" + Log.shared.text()
         if !Log.shared.previous.isEmpty { r += "\n\n--- poprzednie uruchomienie aplikacji (koniec dziennika) ---\n" + Log.shared.previous }
