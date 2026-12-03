@@ -674,7 +674,10 @@ final class ConnGate {
     private var limits: [String: Int] = [:]
     func setLimit(_ acct: String, _ n: Int) { lock.lock(); limits[acct] = n; lock.unlock() }
     /// nieznany limit traktujemy ostrożnie jak 1
-    func limit(_ acct: String) -> Int { lock.lock(); defer { lock.unlock() }; return limits[acct] ?? 1 }
+    func limit(_ acct: String) -> Int { lock.lock(); defer { lock.unlock() }; return max(limits[acct] ?? 1, tested[acct] ?? 0) }
+    /// wynik testu jednoczesnych połączeń (Ustawienia): gdy dwa połączenia naraz działały, konto nie wymaga czekania na zwolnienie
+    private var tested: [String: Int] = (UserDefaults.standard.dictionary(forKey: "connTested") as? [String: Int]) ?? [:]
+    func setTested(_ acct: String, _ n: Int) { lock.lock(); tested[acct] = n; let t = tested; lock.unlock(); UserDefaults.standard.set(t, forKey: "connTested") }
     func closed(_ acct: String) { lock.lock(); closedAt[acct] = Date(); lock.unlock() }
     func sinceClose(_ acct: String) -> Double { lock.lock(); defer { lock.unlock() }; return closedAt[acct].map { Date().timeIntervalSince($0) } ?? 999 }
     /// czekamy tylko na kontach z limitem 1 i tylko, gdy połączenie zamknęliśmy przed chwilą

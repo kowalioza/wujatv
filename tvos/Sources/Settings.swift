@@ -5,6 +5,7 @@ struct SettingsView: View {
     @EnvironmentObject var store: Store
     @ObservedObject var upd = Updater.shared
     @ObservedObject var lib = Library.shared
+    @ObservedObject var connTest = ConnLimitTest.shared
     @State private var edit: Profile?
     @State private var adding = false
     @State private var resetAsk = false
@@ -115,6 +116,14 @@ struct SettingsView: View {
             toggle("Usuwanie przeplotu w VLC (1080i/576i)", $store.settings.deinterlace)
             toggle("Przełączaj ekran 50/60 Hz dla kanałów z USA (ekran gaśnie na 1–2 s)", $store.settings.matchRate)
             toggle("Automatyczne zapasowe źródło, gdy kanał się zacina", $store.settings.autoAlt)
+            head("Jednoczesne połączenia")
+            Button { connTest.run() } label: {
+                Text(connTest.running ? "Test trwa…" : "Sprawdź, czy konta pozwalają na dwa połączenia naraz").font(.system(size: 22, weight: .semibold)).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(CardStyle(radius: 12, padV: 10))
+            .disabled(connTest.running)
+            Text(connTest.lines.isEmpty ? "Test otwiera na każdym koncie dwa kanały naraz na kilkanaście sekund (ok. 1 min na konto). Uruchamiaj, gdy nic nie gra. Gdy konto pozwala na dwa połączenia, zmiana kanału nie czeka już na zwolnienie poprzedniego." : connTest.lines.joined(separator: "\n"))
+                .font(.system(size: 19)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         case .subs:
             toggle("Polskie napisy automatycznie, gdy dźwięk nie jest po polsku", $store.settings.autoSubs)
             head("Wygląd napisów")
