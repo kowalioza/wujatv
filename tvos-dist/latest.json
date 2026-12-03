@@ -1,10 +1,9 @@
 {
- "version": "3.18.1",
- "url": "https://github.com/kowalioza/wujatv/releases/download/tv-3.18.1/WujaTV.ipa",
- "sha256": "3bdc582dd24d071d098d4622ca7dacce139df2aff027686bdca581b94e4712fd",
- "size": 20727439,
+ "version": "3.18.2",
+ "url": "https://github.com/kowalioza/wujatv/releases/download/tv-3.18.2/WujaTV.ipa",
+ "sha256": "7a40f9ebb11d538a74f588b92fae263f5307fb5a96179a6bf4b019a55e406650",
+ "size": 20727138,
  "notes": [
-  "Źródło jest zapamiętywane jako stabilne po 10 minutach bez zacięć, bez wymogu równego napływu. Dotąd źródło nadające porcjami co kilka sekund nie było uznawane, choć grało bez jednego zacięcia (Polsat Sport 3: 19 minut), więc nie przechodziło na VLC.",
-  "Porównanie źródeł: gdy na ekranie nie ma zegara (studio, wywiad, powtórka), komunikat mówi to wprost."
+  "Wyłączone przełączanie stabilnych źródeł na VLC z mniejszym zapasem (z wersji 3.18.0): dawało ok. 2 s mniej opóźnienia kosztem mniejszej ochrony przed przerwami u dostawcy. Pierwszeństwo ma stabilność – kanały grają jak przed 3.18.0."
  ]
 }
