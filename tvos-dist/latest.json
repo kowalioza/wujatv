@@ -1,10 +1,10 @@
 {
- "version": "3.13.0",
- "url": "https://github.com/kowalioza/wujatv/releases/download/tv-3.13.0/WujaTV.ipa",
- "sha256": "626d9220736df29547f71d69263ed2a00dd17570bedea89e63dd442044dfb330",
- "size": 20681342,
+ "version": "3.13.1",
+ "url": "https://github.com/kowalioza/wujatv/releases/download/tv-3.13.1/WujaTV.ipa",
+ "sha256": "5f2b989adea548854850a36747f2c9537daa3476be4f8036a035cb65ba186119",
+ "size": 20686227,
  "notes": [
-  "Gdy oglądany kanał ma odpowiednik na innym koncie, aplikacja po 20 s oglądania łączy się z nim w tle i mierzy, czy tamto źródło nadąża z obrazem. Na ekranie nic się nie zmienia i nic nie jest przełączane – dziennik i raport zapisują, w których chwilach rezerwa przejęłaby obraz (główne źródło nie nadążało, a rezerwa tak).",
-  "Rezerwa używa zawsze innego konta niż grające źródło. Działa, gdy w Ustawieniach włączone są automatyczne zapasowe źródła."
+  "Rezerwa w tle porównuje teraz klatki obu źródeł. Raport pokazuje dla oglądanego kanału, czy źródło z drugiego konta to ten sam zakodowany strumień (klatki identyczne co do bajta) czy inne kodowanie, oraz o ile sekund jest przed głównym źródłem albo za nim.",
+  "Nadal nic nie jest przełączane i nic nie zmienia się na ekranie."
  ]
 }
