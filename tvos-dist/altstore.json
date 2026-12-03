@@ -10,18 +10,18 @@
    "iconURL": "https://raw.githubusercontent.com/kowalioza/wujatv/main/tvos-dist/icon.png",
    "versions": [
     {
-     "version": "3.13.2",
+     "version": "3.14.0",
      "date": "2026-12-03",
-     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.13.2/WujaTV.ipa",
-     "size": 20673239,
-     "localizedDescription": "Usunięta rezerwa w tle (tryb pomiaru z 3.13.0–3.13.1): aplikacja nie łączy się już z drugim kontem podczas oglądania.\nZostaje miernik napływu obrazu w dzienniku i raporcie.",
+     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.14.0/WujaTV.ipa",
+     "size": 20675621,
+     "localizedDescription": "Zapas podniesiony po zacięciach nie jest już pamiętany sztywno przez 3 godziny. Gdy źródło przez 5 minut nadąża z obrazem i nic się nie zacina, zapas wraca do tego, czego źródło faktycznie potrzebuje (największa przerwa w dostawie z tych 5 minut + 1,5 s).\nPowrót bliżej nadawania po zacięciu i po obniżeniu zapasu: gdy odtwarzacz Apple nie pozwala na przeskok (dotąd nadmiar 5–10 s zostawał do końca oglądania), aplikacja otwiera go ponownie przy docelowej odległości – krótkie mignięcie, nie częściej niż raz na 2 minuty. Na torze VLC analogicznie.",
      "minOSVersion": "17.0"
     }
    ],
-   "version": "3.13.2",
+   "version": "3.14.0",
    "versionDate": "2026-12-03",
-   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.13.2/WujaTV.ipa",
-   "size": 20673239
+   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.14.0/WujaTV.ipa",
+   "size": 20675621
   }
  ]
 }
