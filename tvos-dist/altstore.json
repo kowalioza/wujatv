@@ -10,18 +10,18 @@
    "iconURL": "https://raw.githubusercontent.com/kowalioza/wujatv/main/tvos-dist/icon.png",
    "versions": [
     {
-     "version": "3.12.1",
+     "version": "3.12.2",
      "date": "2026-12-03",
-     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.12.1/WujaTV.ipa",
-     "size": 20668100,
-     "localizedDescription": "Źródło, które wysyła obraz wolniej, niż on trwa (porcje co 2–4 s): aplikacja trzy razy z rzędu uruchamiała to samo źródło od nowa, bo po każdym uruchomieniu licznik zacięć zaczynał od zera. Teraz historia zacięć zostaje przy źródle, a gdy obraz stoi 15 s i jest zapasowe źródło, aplikacja od razu na nie przechodzi. Przejście następuje też po dwóch długich zacięciach (razem co najmniej 12 s), bez czekania na trzecie.",
+     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.12.2/WujaTV.ipa",
+     "size": 20670337,
+     "localizedDescription": "Miernik napływu obrazu: co 15 s dziennik zapisuje, ile sekund obrazu przyszło od dostawcy w tym czasie, ile odcinków powstało dla odtwarzacza i jak długie były przerwy między nimi. Pozwala odróżnić źródło, które wysyła obraz wolniej, niż on trwa, od usterki po stronie aplikacji.",
      "minOSVersion": "17.0"
     }
    ],
-   "version": "3.12.1",
+   "version": "3.12.2",
    "versionDate": "2026-12-03",
-   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.12.1/WujaTV.ipa",
-   "size": 20668100
+   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.12.2/WujaTV.ipa",
+   "size": 20670337
   }
  ]
 }
