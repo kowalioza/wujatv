@@ -10,18 +10,18 @@
    "iconURL": "https://raw.githubusercontent.com/kowalioza/wujatv/main/tvos-dist/icon.png",
    "versions": [
     {
-     "version": "3.15.0",
+     "version": "3.15.1",
      "date": "2026-12-03",
-     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.15.0/WujaTV.ipa",
-     "size": 20690493,
-     "localizedDescription": "Zegar czytany z powiększonych pasów obrazu (górnego i dolnego), a nie z całej klatki – drobna belka wyniku bywała dotąd za mała do rozpoznania. Odczyt toleruje typowe pomyłki (O zamiast 0, l zamiast 1, inny znak między minutami a sekundami).\nO tym, który napis jest zegarem, decyduje ruch: w dwóch–trzech klatkach musi zmienić się o tyle, ile upłynęło obrazu. Nie zależy to już od godziny rozpoczęcia z terminarza.\nInne sporty: zegar liczący w dół (koszykówka, hokej, futbol amerykański) jest rozpoznawany tak samo; ponieważ bywa zatrzymywany, po zmierzeniu źródeł pierwsze mierzone jest ponownie – jeśli zegar w międzyczasie stał, opóźnienia są odrzucane z prośbą o powtórzenie.\nGdy zegara nie uda się znaleźć, dziennik zapisuje rozpoznane napisy.",
+     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.15.1/WujaTV.ipa",
+     "size": 20691345,
+     "localizedDescription": "Kanał wysyłany przez dostawcę porcjami co ok. 10 s (np. Polsat Sport Extra 4): aplikacja uznawała 7 s ciszy za awarię i co 20 s łączyła się od nowa, a serwer za każdym razem powtarzał 9 s starego obrazu. Próg ponownego łączenia rośnie teraz razem z przerwami danego kanału (do 14 s).\nVLC na takim kanale grał z zapasem ok. 1 s i zacinał się przy każdej porcji. Teraz przed startem zbiera zapas pokrywający przerwę (gdy kanał jest już znany), a gdy zapas okaże się za mały w trakcie – jednorazowo otwiera się ponownie z właściwym.\nPrzerwy w dostawie są zapamiętywane dla kanału także wtedy, gdy nie skończyły się wykrytym zacięciem.\nMiernik napływu ocenia źródło z 30 s, więc nadawanie porcjami nie jest już oznaczane jako „źródło nie nadąża”.",
      "minOSVersion": "17.0"
     }
    ],
-   "version": "3.15.0",
+   "version": "3.15.1",
    "versionDate": "2026-12-03",
-   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.15.0/WujaTV.ipa",
-   "size": 20690493
+   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.15.1/WujaTV.ipa",
+   "size": 20691345
   }
  ]
 }

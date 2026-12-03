@@ -1,12 +1,12 @@
 {
- "version": "3.15.0",
- "url": "https://github.com/kowalioza/wujatv/releases/download/tv-3.15.0/WujaTV.ipa",
- "sha256": "e462ef0d5ac09edc2e1bbb7f9833f53dd121b1440a0c9d4a0521a240a4dfb6e6",
- "size": 20690493,
+ "version": "3.15.1",
+ "url": "https://github.com/kowalioza/wujatv/releases/download/tv-3.15.1/WujaTV.ipa",
+ "sha256": "53b4aa5d3ba077722eef316269a5eedcd33449fc8276df3aca2321176d19598f",
+ "size": 20691345,
  "notes": [
-  "Zegar czytany z powiększonych pasów obrazu (górnego i dolnego), a nie z całej klatki – drobna belka wyniku bywała dotąd za mała do rozpoznania. Odczyt toleruje typowe pomyłki (O zamiast 0, l zamiast 1, inny znak między minutami a sekundami).",
-  "O tym, który napis jest zegarem, decyduje ruch: w dwóch–trzech klatkach musi zmienić się o tyle, ile upłynęło obrazu. Nie zależy to już od godziny rozpoczęcia z terminarza.",
-  "Inne sporty: zegar liczący w dół (koszykówka, hokej, futbol amerykański) jest rozpoznawany tak samo; ponieważ bywa zatrzymywany, po zmierzeniu źródeł pierwsze mierzone jest ponownie – jeśli zegar w międzyczasie stał, opóźnienia są odrzucane z prośbą o powtórzenie.",
-  "Gdy zegara nie uda się znaleźć, dziennik zapisuje rozpoznane napisy."
+  "Kanał wysyłany przez dostawcę porcjami co ok. 10 s (np. Polsat Sport Extra 4): aplikacja uznawała 7 s ciszy za awarię i co 20 s łączyła się od nowa, a serwer za każdym razem powtarzał 9 s starego obrazu. Próg ponownego łączenia rośnie teraz razem z przerwami danego kanału (do 14 s).",
+  "VLC na takim kanale grał z zapasem ok. 1 s i zacinał się przy każdej porcji. Teraz przed startem zbiera zapas pokrywający przerwę (gdy kanał jest już znany), a gdy zapas okaże się za mały w trakcie – jednorazowo otwiera się ponownie z właściwym.",
+  "Przerwy w dostawie są zapamiętywane dla kanału także wtedy, gdy nie skończyły się wykrytym zacięciem.",
+  "Miernik napływu ocenia źródło z 30 s, więc nadawanie porcjami nie jest już oznaczane jako „źródło nie nadąża”."
  ]
 }
