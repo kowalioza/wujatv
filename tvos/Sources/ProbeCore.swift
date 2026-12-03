@@ -324,13 +324,47 @@ enum ClockReader {
         let w = Double(img.width), h = Double(img.height)
         // CGImage.cropping liczy od góry
         let rect = CGRect(x: x0 * w, y: (1 - y1) * h, width: (x1 - x0) * w, height: (y1 - y0) * h).integral
-        guard let part = img.cropping(to: rect) else { return nil }
-        let ow = Int(Double(part.width) * zoom), oh = Int(Double(part.height) * zoom)
+        guard let whole = img.cropping(to: rect) else { return nil }
+        let ow = Int(Double(whole.width) * zoom), oh = Int(Double(whole.height) * zoom)
+        // obraz z przeplotem: z klatki kluczowej dekoduje się tylko jedno półpole, co druga linia jest pusta –
+        // drobne cyfry zegara są wtedy pocięte w paski i nie do odczytania; czytamy samo dobre półpole
+        let part = oneField(whole) ?? whole
         guard ow > 8, oh > 8, let ctx = CGContext(data: nil, width: ow, height: oh, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
                                                   bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
         ctx.interpolationQuality = .high
         ctx.draw(part, in: CGRect(x: 0, y: 0, width: ow, height: oh))
         return ctx.makeImage()
+    }
+
+    /// Dla obrazu z przeplotem zwraca jedno, dobre półpole (obraz o połowie wysokości); dla zwykłego – nil.
+    /// Rozpoznanie: sąsiednie linie różnią się znacznie bardziej niż linie odległe o dwie.
+    static func oneField(_ img: CGImage) -> CGImage? {
+        let w = img.width, h = img.height
+        guard w >= 32, h >= 16, let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                                    bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+        ctx.draw(img, in: CGRect(x: 0, y: 0, width: w, height: h))
+        guard let raw = ctx.data else { return nil }
+        let px = raw.bindMemory(to: UInt8.self, capacity: w * h * 4)
+        var d1 = 0, d2 = 0, n = 0
+        var detail = [0, 0]   // zróżnicowanie obrazu w poziomie w liniach parzystych i nieparzystych
+        var y = 0
+        while y + 2 < h {
+            var x = 0
+            while x + 8 < w {
+                let a = Int(px[(y * w + x) * 4 + 1]), b = Int(px[((y + 1) * w + x) * 4 + 1]), c = Int(px[((y + 2) * w + x) * 4 + 1])
+                d1 += abs(a - b); d2 += abs(a - c); n += 1
+                detail[y & 1] += abs(a - Int(px[(y * w + x + 8) * 4 + 1]))
+                x += 8
+            }
+            y += 1
+        }
+        guard n > 0, d1 > d2 * 2, d1 / n >= 5 else { return nil }
+        let keep = detail[0] >= detail[1] ? 0 : 1   // puste półpole jest jednolite – wybieramy to z treścią
+        let fh = (h - keep + 1) / 2
+        guard fh >= 8, let out = CGContext(data: nil, width: w, height: fh, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                           bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue), let dst = out.data else { return nil }
+        for r in 0..<fh { memcpy(dst + r * w * 4, raw + (keep + r * 2) * w * 4, w * 4) }
+        return out.makeImage()
     }
 
     /// Napisy z klatki. Belka wyniku leży w rogu albo w pasie przy krawędzi, więc czytamy mocno powiększone wycinki:
@@ -355,7 +389,7 @@ enum ClockReader {
             cands = candidates(texts)
         }
         if cands.isEmpty {
-            let full = ocr(img, minHeight: 0.012)
+            let full = ocr(crop(img, x0: 0, x1: 1, y0: 0, y1: 1, zoom: 1) ?? img, minHeight: 0.012)
             texts.append(contentsOf: full)
             cands = candidates(full)
         }

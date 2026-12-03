@@ -518,6 +518,16 @@ do {
                 guard r.secs == 67 * 60 + 12 else { fail("odczyt zegara z obrazu: \(String(describing: r.secs)), rozpoznane napisy: \(r.seen)") }
                 print("  odczyt zegara z obrazu (Vision): 67:12 – OK, rozpoznane napisy: \(r.seen)")
             }
+            // obraz z przeplotem: co druga linia pusta (z klatki kluczowej dekoduje się jedno półpole) – zegar nadal ma być czytelny
+            if !r.seen.isEmpty, let raw = ctx.data {
+                let px = raw.bindMemory(to: UInt8.self, capacity: ctx.bytesPerRow * H)
+                for y in stride(from: 1, to: H, by: 2) { memset(px + y * ctx.bytesPerRow, 235, ctx.bytesPerRow) }
+                guard let striped = ctx.makeImage() else { fail("obraz z przeplotem: nie udało się utworzyć") }
+                guard ClockReader.oneField(striped) != nil else { fail("obraz z przeplotem nie został rozpoznany") }
+                let r2 = ClockReader.read(striped, expected: second)
+                guard r2.secs == 67 * 60 + 12 else { fail("zegar z obrazu z przeplotem: \(String(describing: r2.secs)), napisy: \(r2.seen)") }
+                print("  odczyt zegara z obrazu z przeplotem (jedno półpole) – OK")
+            }
         }
     }
 }
