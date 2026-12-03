@@ -1,5 +1,6 @@
-Wersja 3.17.0 – test jednoczesnych połączeń.
+Wersja 3.18.0 – mniejsze opóźnienie na stabilnych źródłach (punkt 3 planu).
 
-- Ustawienia → Odtwarzanie → „Sprawdź, czy konta pozwalają na dwa połączenia naraz”: dla każdego konta aplikacja znajduje dwa działające kanały, otwiera je jednocześnie i przez 12 s sprawdza, czy oba dają obraz. Wynik widać na ekranie i w raporcie.
-- Gdy konto pozwala na dwa połączenia, zmiana kanału na tym koncie nie czeka już na zwolnienie poprzedniego połączenia.
-- Zegar gry na kanałach z przeplotem (z wersji 3.16.2).
+- Źródło, które przez 10 minut gra z równym napływem i bez zacięć, jest zapamiętywane jako stabilne. Przy następnym włączeniu gra przez VLC, który trzyma się bliżej nadawania niż odtwarzacz Apple (ten nie podchodzi bliżej niż trzy odcinki listy).
+- Na takich źródłach własny bufor VLC jest krótszy: 1,0 s zamiast 1,5 s.
+- Jeśli VLC na takim źródle zatnie się z własnej winy (dane płynęły), źródło wraca na 3 dni do odtwarzacza Apple.
+- Nie dotyczy kanałów z przeplotem, trybu stabilnego ani ręcznie wybranego odtwarzacza.

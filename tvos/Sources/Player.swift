@@ -217,6 +217,23 @@ final class PlayerModel: NSObject, ObservableObject {
     private var trimReopenAt = Date.distantPast
     private var vlcBack = 0.0
     private var burstWaitLogged = false
+    // --- VLC na stabilnych źródłach (mniejsze opóźnienie) ---
+    /// źródła, które co najmniej 10 minut grały z równym napływem i bez zacięć: klucz źródła → kiedy
+    private var stableSrc: [String: Double] = (UserDefaults.standard.dictionary(forKey: "stableSrc") as? [String: Double]) ?? [:]
+    /// źródła, na których VLC wybrany z tego powodu zaciął się z własnej winy – tam zostaje odtwarzacz Apple
+    private var vlcBad: [String: Double] = (UserDefaults.standard.dictionary(forKey: "vlcBad") as? [String: Double]) ?? [:]
+    private var vlcByStable = false
+    private var stableLogged = false
+    /// własny bufor VLC w sekundach (krótszy, gdy źródło jest stabilne)
+    private var vlcCacheS: Double { vlcByStable ? 1.0 : 1.5 }
+    private func vlcFailedHere(_ why: String) {
+        guard vlcByStable else { return }
+        vlcByStable = false
+        vlcBad[qKey] = Date().timeIntervalSince1970; stableSrc[qKey] = nil
+        if vlcBad.count > 300 { vlcBad = vlcBad.filter { Date().timeIntervalSince1970 - $0.value < 3 * 86400 } }
+        UserDefaults.standard.set(vlcBad, forKey: "vlcBad"); UserDefaults.standard.set(stableSrc, forKey: "stableSrc")
+        dlog("odtwarzacz", "VLC na tym źródle zawiódł (\(why)) – przez 3 dni to źródło gra przez odtwarzacz Apple")
+    }
     // szybkie wznowienie po przerwie i sprawdzona rezerwa
     private var resumeAt = Date.distantPast
     private var realAtWait = 0.0
@@ -342,6 +359,7 @@ final class PlayerModel: NSObject, ObservableObject {
         // inaczej kolejne zacięcia nigdy nie sumowały się do progu przejścia na zapasowe źródło
         if qKey != stallsFor { stalls = []; stallsFor = qKey }
         flowAt = .distantPast; flowHist = []; healthySince = Date(); trimAt = nil; burstWaitLogged = false; prevPct = 100
+        vlcByStable = false; stableLogged = false
         sessionAt = Date(); minuteAt = Date(); stallStart = nil; setStalled(false); epg = []; memBase = 0
         videoSize = .zero; stats.videoSize = .zero; stats.fps = 0; stats.codec = ""
         vlcOpened = false; firstDataAt = nil; directFallback = false; directTried = false; rateNow = 1; noDataHandled = false; audioBadHandled = false
@@ -381,7 +399,7 @@ final class PlayerModel: NSObject, ObservableObject {
         let u = LocalServer.shared.liveURL(back: back, gen: gen)
         dlog("vlc", "otwieram \(u.absoluteString)")
         let m = VLCMedia(url: u)
-        m.addOption(":network-caching=1500")
+        m.addOption(":network-caching=\(Int(vlcCacheS * 1000))")
         m.addOption(":clock-jitter=0")
         if Store.shared.settings.deinterlace {
             m.addOption(":deinterlace=-1")
@@ -1281,6 +1299,7 @@ final class PlayerModel: NSObject, ObservableObject {
                 return
             }
             dlog("odtwarzacz", "strażnik: obraz stoi od \(Int(now.timeIntervalSince(s))) s, choć dane od dostawcy płyną – uruchamiam kanał od nowa")
+            if !useAV { vlcFailedHere("obraz stał mimo płynących danych") }
             let alt: Alt? = srcProfile.flatMap { pr in srcCh.map { Alt(ch: $0, profile: pr) } }
             playLive(ch, in: list, source: alt)
             rescueAt = now
@@ -1307,7 +1326,14 @@ final class PlayerModel: NSObject, ObservableObject {
                     // sekundy i małe opóźnienie. Odtwarzacz Apple na takich kanałach startował do 9 s i trzymał się 20–30 s za nadawaniem.
                     let longGop = HLS.shared.longGop == true || longGopChannels.contains(qKey)
                     if longGop && !noIdr && pref == "auto" { dlog("odtwarzacz", "rzadkie klatki kluczowe (\(HLS.shared.gopInfo.isEmpty ? "ponad 3,5 s" : HLS.shared.gopInfo)) – używam VLC: szybszy start i mniejsze opóźnienie") }
-                    useAV = pref == "apple" || (pref != "vlc" && compat == true && !noIdr && !longGop && !vlcOnly.contains((srcCh ?? channel)?.id ?? -1))
+                    // Stabilne źródło (ostatnio co najmniej 10 minut równego napływu bez zacięć): VLC gra bliżej nadawania niż
+                    // odtwarzacz Apple, który trzyma się co najmniej 3 odcinki listy za nadawaniem (w raportach 5–15 s).
+                    let nowS = Date().timeIntervalSince1970
+                    let stable = stableSrc[qKey].map { nowS - $0 < 14 * 86400 } ?? false
+                    let bad = vlcBad[qKey].map { nowS - $0 < 3 * 86400 } ?? false
+                    vlcByStable = pref == "auto" && compat == true && !noIdr && !longGop && il != true && stable && !bad && mode != .stable
+                    if vlcByStable { dlog("odtwarzacz", "źródło ostatnio stabilne – używam VLC, żeby grać bliżej nadawania (zapas \(target.s1) s + bufor VLC 1,0 s)") }
+                    useAV = pref == "apple" || (pref != "vlc" && compat == true && !noIdr && !longGop && !vlcByStable && !vlcOnly.contains((srcCh ?? channel)?.id ?? -1))
                     dlog("odtwarzacz", "\(HLS.shared.describe) – używam: \(useAV ? "odtwarzacz Apple" : "VLC") (ustawienie: \(pref))")
                     if useAV {
                         if HLS.shared.noIDR == true {
@@ -1360,6 +1386,14 @@ final class PlayerModel: NSObject, ObservableObject {
                         dlog("odtwarzacz", "VLC: zapas ok. \(lagNow.s1) s jest mniejszy niż przerwy tego źródła (\(g90.s1) s) – otwieram ponownie z zapasem \(min(target, have).s1) s")
                         openVLC(back: min(target, have)); pictureLogged = true
                     }
+                }
+                // 10 minut równego napływu bez zacięć: źródło zapamiętane jako stabilne (następnym razem zagra przez VLC)
+                if pct2 >= 90, !stableLogged, now.timeIntervalSince(healthySince) >= 600 {
+                    stableLogged = true
+                    stableSrc[qKey] = now.timeIntervalSince1970
+                    if stableSrc.count > 400 { stableSrc = stableSrc.filter { now.timeIntervalSince1970 - $0.value < 14 * 86400 } }
+                    UserDefaults.standard.set(stableSrc, forKey: "stableSrc")
+                    dlog("odtwarzacz", "źródło stabilne od 10 minut (równy napływ, bez zacięć) – zapamiętane")
                 }
                 if pct2 < 90 { healthySince = now }
                 else if mode != .stable, now.timeIntervalSince(healthySince) >= 300, now.timeIntervalSince(relaxAt) >= 300 {
@@ -1477,6 +1511,7 @@ final class PlayerModel: NSObject, ObservableObject {
         if (st == .error || st == .ended || st == .stopped), pictureLogged, now.timeIntervalSince(vlcReopenAt) > 3, now.timeIntervalSince(openedAt) > 3 {
             vlcReopenAt = now
             dlog("odtwarzacz", "VLC przerwał odtwarzanie (\(stateName(st))) – ponowne otwarcie")
+            vlcFailedHere("VLC przerwał odtwarzanie")
             if directFallback, let lu = liveURL() {
                 vlc.media = VLCMedia(url: lu); vlc.play(); openedAt = now
             } else { openVLC(back: min(max(target, 2), Hub.shared.bufferedSeconds)); pictureLogged = true }
@@ -1502,7 +1537,7 @@ final class PlayerModel: NSObject, ObservableObject {
             }
         }
         // --- zapas: dobieranie (wolniej) i nadrabianie (szybciej) ---
-        let c = Hub.shared.cushion + 1.5
+        let c = Hub.shared.cushion + vlcCacheS
         cushionNow = c
         if abs(c - stats.cushion) >= 0.5 { stats.cushion = c }
         realNow = nil
@@ -1547,6 +1582,7 @@ final class PlayerModel: NSObject, ObservableObject {
         let prov = gap >= 1.2
         let why = prov ? "dostawca (przerwa w dostawie danych \(gap.s1) s)" : "odtwarzacz lub sieć (dane od dostawcy płynęły)"
         stalls.append((s, dur, prov, why))
+        if !prov, !useAV { vlcFailedHere("zacięcie \(dur.s1) s przy płynących danych") }
         Store.shared.qAdd(qKey, stall: true, provider: prov)
         dlog("odtwarzacz", "zacięcie \(dur.s1) s – przyczyna: \(why); zapas był \(cushionNow.s1) s" + (useAV ? " (rzeczywisty \(realNow.map { "\($0.s1) s" } ?? "?"))" : ""))
         if prov {
