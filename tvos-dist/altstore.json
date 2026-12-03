@@ -10,18 +10,18 @@
    "iconURL": "https://raw.githubusercontent.com/kowalioza/wujatv/main/tvos-dist/icon.png",
    "versions": [
     {
-     "version": "3.15.2",
+     "version": "3.16.0",
      "date": "2026-12-03",
-     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.15.2/WujaTV.ipa",
-     "size": 20696192,
-     "localizedDescription": "Zegar gry: czytane są mocno powiększone wycinki obrazu (oba górne rogi, środek góry, pas dolny), rozpoznawanie ograniczone do alfabetu łacińskiego (cyfry bywały czytane jako litery innych alfabetów), do czterech klatek zamiast trzech.\nZegar odczytany w starszej klatce liczy się także wtedy, gdy w najnowszej belka jest zasłonięta (dotąd wynik brzmiał „nie widać zegara”, choć był odczytany).\nPiłka nożna: zegar u góry ekranu odczytany z jednej klatki jest przyjmowany bez porównywania z godziną z terminarza.\nZapasowe źródła: źródło, które w ostatnich 15 minutach nie dało obrazu (przy włączaniu albo w porównaniu źródeł), idzie na koniec kolejki.",
+     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.16.0/WujaTV.ipa",
+     "size": 20707426,
+     "localizedDescription": "Szybkie wznowienie: gdy dostawca po przerwie znów wysyła obraz, a odtwarzacz nadal stoi, aplikacja otwiera go od razu (odtwarzacz Apple po ok. 1,5 s, VLC po ok. 3 s), zamiast czekać 6 s albo aż ruszy sam.\nSprawdzona rezerwa: gdy obraz stoi 3 s, bo źródło milczy, aplikacja łączy się na chwilę z zapasowym źródłem z innego konta. Jeśli daje ono obraz, a główne nadal milczy, przełącza po ok. 5 s stania. Źródło, które nie odpowiedziało, jest pomijane.",
      "minOSVersion": "17.0"
     }
    ],
-   "version": "3.15.2",
+   "version": "3.16.0",
    "versionDate": "2026-12-03",
-   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.15.2/WujaTV.ipa",
-   "size": 20696192
+   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.16.0/WujaTV.ipa",
+   "size": 20707426
   }
  ]
 }
