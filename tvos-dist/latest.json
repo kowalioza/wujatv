@@ -1,9 +1,10 @@
 {
- "version": "3.18.2",
- "url": "https://github.com/kowalioza/wujatv/releases/download/tv-3.18.2/WujaTV.ipa",
- "sha256": "7a40f9ebb11d538a74f588b92fae263f5307fb5a96179a6bf4b019a55e406650",
- "size": 20727138,
+ "version": "3.18.3",
+ "url": "https://github.com/kowalioza/wujatv/releases/download/tv-3.18.3/WujaTV.ipa",
+ "sha256": "bb30e29ce3e7f9b5372d0a7718dc3f4fb4f0d00d75252a109eb7798820095722",
+ "size": 20729319,
  "notes": [
-  "Wyłączone przełączanie stabilnych źródeł na VLC z mniejszym zapasem (z wersji 3.18.0): dawało ok. 2 s mniej opóźnienia kosztem mniejszej ochrony przed przerwami u dostawcy. Pierwszeństwo ma stabilność – kanały grają jak przed 3.18.0."
+  "Opis w szczegółach filmu i serialu ma więcej miejsca: do 9–10 linii zamiast 4–6. Gdy na ekranie brakuje miejsca, skraca się sam opis, a przyciski zostają widoczne.",
+  "Gdy główny opis z Filmwebu jest bardzo krótki, aplikacja bierze najdłuższy inny polski opis tego tytułu (do ok. 1500 znaków)."
  ]
 }

@@ -10,18 +10,18 @@
    "iconURL": "https://raw.githubusercontent.com/kowalioza/wujatv/main/tvos-dist/icon.png",
    "versions": [
     {
-     "version": "3.18.2",
-     "date": "2026-12-03",
-     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.18.2/WujaTV.ipa",
-     "size": 20727138,
-     "localizedDescription": "Wyłączone przełączanie stabilnych źródeł na VLC z mniejszym zapasem (z wersji 3.18.0): dawało ok. 2 s mniej opóźnienia kosztem mniejszej ochrony przed przerwami u dostawcy. Pierwszeństwo ma stabilność – kanały grają jak przed 3.18.0.",
+     "version": "3.18.3",
+     "date": "2026-12-04",
+     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.18.3/WujaTV.ipa",
+     "size": 20729319,
+     "localizedDescription": "Opis w szczegółach filmu i serialu ma więcej miejsca: do 9–10 linii zamiast 4–6. Gdy na ekranie brakuje miejsca, skraca się sam opis, a przyciski zostają widoczne.\nGdy główny opis z Filmwebu jest bardzo krótki, aplikacja bierze najdłuższy inny polski opis tego tytułu (do ok. 1500 znaków).",
      "minOSVersion": "17.0"
     }
    ],
-   "version": "3.18.2",
-   "versionDate": "2026-12-03",
-   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.18.2/WujaTV.ipa",
-   "size": 20727138
+   "version": "3.18.3",
+   "versionDate": "2026-12-04",
+   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.18.3/WujaTV.ipa",
+   "size": 20729319
   }
  ]
 }
