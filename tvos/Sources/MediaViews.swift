@@ -116,29 +116,53 @@ struct SearchView: View {
     @ObservedObject var lib = Library.shared
     @ObservedObject var nav = Nav.shared
     @State private var q = ""
+    /// wyniki z aktywnych list (kategorii widocznych w aplikacji)
     @State private var chans: [Channel] = []
     @State private var movies: [Movie] = []
     @State private var series: [Series] = []
+    /// wyniki z list ukrytych – pokazywane osobno, pod wynikami z aktywnych list
+    @State private var xChans: [Channel] = []
+    @State private var xMovies: [Movie] = []
+    @State private var xSeries: [Series] = []
     @State private var busy = false
     @State private var movieOpen: Movie?
     @State private var seriesOpen: Series?
+
+    private var mainEmpty: Bool { chans.isEmpty && movies.isEmpty && series.isEmpty }
+    private var otherEmpty: Bool { xChans.isEmpty && xMovies.isEmpty && xSeries.isEmpty }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 30) {
                 TextField("Szukaj kanałów, filmów i seriali…", text: $q).padding(.horizontal, W.marginH)
                 if busy { ProgressView().frame(maxWidth: .infinity) }
-                if q.count >= 2 && !busy && chans.isEmpty && movies.isEmpty && series.isEmpty { EmptyState(icon: "magnifyingglass", text: "Brak wyników dla „\(q)”") }
+                if q.count >= 2 && !busy && mainEmpty && otherEmpty { EmptyState(icon: "magnifyingglass", text: "Brak wyników dla „\(q)”") }
                 if q.count < 2 { EmptyState(icon: "magnifyingglass", text: "Wpisz co najmniej 2 litery") }
-                if !chans.isEmpty {
-                    Shelf(title: "Kanały") {
-                        ForEach(chans) { ch in
-                            Button { nav.section = .live; PlayerModel.shared.playLive(ch, in: chans) } label: { WideCard(title: ch.name, image: ch.icon, logoStyle: true) }.buttonStyle(LiftStyle())
-                        }
-                    }
+                if q.count >= 2 && !busy && mainEmpty && !otherEmpty {
+                    Text("Brak wyników na Twoich aktywnych listach").font(.system(size: 24)).foregroundStyle(.secondary).padding(.horizontal, W.marginH)
                 }
-                if !movies.isEmpty { Shelf(title: "Filmy") { ForEach(movies) { m in Button { movieOpen = m } label: { Poster(title: m.name, icon: m.icon, rating: m.rating, kind: "m") }.buttonStyle(LiftStyle()) } } }
-                if !series.isEmpty { Shelf(title: "Seriale") { ForEach(series) { s in Button { seriesOpen = s } label: { Poster(title: s.name, icon: s.icon, rating: s.rating, kind: "s") }.buttonStyle(LiftStyle()) } } }
+                channelShelf("Kanały", chans)
+                movieShelf("Filmy", movies)
+                seriesShelf("Seriale", series)
+                if !otherEmpty {
+                    // wyraźne oddzielenie: wyniki z list, które są ukryte
+                    VStack(alignment: .leading, spacing: 8) {
+                        Rectangle().fill(Color.white.opacity(0.18)).frame(height: 1)
+                        HStack(spacing: 14) {
+                            Image(systemName: "eye.slash").font(.system(size: 28, weight: .semibold))
+                            Text("SPOZA TWOICH LIST").font(.system(size: 26, weight: .heavy)).tracking(2)
+                        }
+                        .foregroundStyle(W.accentRuby)
+                        Text("Te wyniki pochodzą z kategorii, które masz ukryte.").font(.system(size: 22)).foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, W.marginH).padding(.top, 10)
+                    Group {
+                        channelShelf("Kanały spoza Twoich list", xChans)
+                        movieShelf("Filmy spoza Twoich list", xMovies)
+                        seriesShelf("Seriale spoza Twoich list", xSeries)
+                    }
+                    .opacity(0.8)
+                }
             }
             .padding(.bottom, W.marginV)
         }
@@ -147,18 +171,45 @@ struct SearchView: View {
         .task { await lib.ensureVOD() }
         .task(id: q) {
             let qq = fold(q.trimmingCharacters(in: .whitespaces))
-            guard qq.count >= 2 else { chans = []; movies = []; series = []; return }
+            guard qq.count >= 2 else { chans = []; movies = []; series = []; xChans = []; xMovies = []; xSeries = []; return }
             try? await Task.sleep(nanoseconds: 350_000_000)   // czekamy, aż użytkownik skończy pisać
             if Task.isCancelled { return }
             busy = true
             let (c, m, s) = (lib.channels, lib.movies, lib.series)
-            let r = await Task.detached(priority: .userInitiated) {
-                (Array(c.lazy.filter { fold($0.name).contains(qq) }.prefix(40)),
-                 Array(m.lazy.filter { fold($0.name).contains(qq) }.prefix(40)),
-                 Array(s.lazy.filter { fold($0.name).contains(qq) }.prefix(40)))
+            let hLive = store.edit(store.editKey("live", "cats")).hidden, hCh = store.edit(store.editKey("live", "ch")).hidden
+            let hVod = store.edit(store.editKey("vod", "cats")).hidden, hSer = store.edit(store.editKey("series", "cats")).hidden
+            let r = await Task.detached(priority: .userInitiated) { () -> ([Channel], [Channel], [Movie], [Movie], [Series], [Series]) in
+                func split<T>(_ all: [T], name: (T) -> String, hidden: (T) -> Bool) -> ([T], [T]) {
+                    var a: [T] = [], b: [T] = []
+                    for x in all where fold(name(x)).contains(qq) {
+                        if hidden(x) { if b.count < 40 { b.append(x) } } else if a.count < 40 { a.append(x) }
+                        if a.count >= 40 && b.count >= 40 { break }
+                    }
+                    return (a, b)
+                }
+                let cc = split(c, name: { $0.name }, hidden: { hLive.contains($0.catId) || hCh.contains(String($0.id)) })
+                let mm = split(m, name: { $0.name }, hidden: { hVod.contains($0.catId) })
+                let ss = split(s, name: { $0.name }, hidden: { hSer.contains($0.catId) })
+                return (cc.0, cc.1, mm.0, mm.1, ss.0, ss.1)
             }.value
             if Task.isCancelled { return }
-            chans = r.0; movies = r.1; series = r.2; busy = false
+            chans = r.0; xChans = r.1; movies = r.2; xMovies = r.3; series = r.4; xSeries = r.5; busy = false
         }
+    }
+
+    @ViewBuilder private func channelShelf(_ title: String, _ list: [Channel]) -> some View {
+        if !list.isEmpty {
+            Shelf(title: title) {
+                ForEach(list) { ch in
+                    Button { nav.section = .live; PlayerModel.shared.playLive(ch, in: list) } label: { WideCard(title: ch.name, image: ch.icon, logoStyle: true) }.buttonStyle(LiftStyle())
+                }
+            }
+        }
+    }
+    @ViewBuilder private func movieShelf(_ title: String, _ list: [Movie]) -> some View {
+        if !list.isEmpty { Shelf(title: title) { ForEach(list) { m in Button { movieOpen = m } label: { Poster(title: m.name, icon: m.icon, rating: m.rating, kind: "m") }.buttonStyle(LiftStyle()) } } }
+    }
+    @ViewBuilder private func seriesShelf(_ title: String, _ list: [Series]) -> some View {
+        if !list.isEmpty { Shelf(title: title) { ForEach(list) { s in Button { seriesOpen = s } label: { Poster(title: s.name, icon: s.icon, rating: s.rating, kind: "s") }.buttonStyle(LiftStyle()) } } }
     }
 }
