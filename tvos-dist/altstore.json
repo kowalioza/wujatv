@@ -10,18 +10,18 @@
    "iconURL": "https://raw.githubusercontent.com/kowalioza/wujatv/main/tvos-dist/icon.png",
    "versions": [
     {
-     "version": "3.18.3",
+     "version": "3.19.0",
      "date": "2026-12-04",
-     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.18.3/WujaTV.ipa",
-     "size": 20729319,
-     "localizedDescription": "Opis w szczegółach filmu i serialu ma więcej miejsca: do 9–10 linii zamiast 4–6. Gdy na ekranie brakuje miejsca, skraca się sam opis, a przyciski zostają widoczne.\nGdy główny opis z Filmwebu jest bardzo krótki, aplikacja bierze najdłuższy inny polski opis tego tytułu (do ok. 1500 znaków).",
+     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.19.0/WujaTV.ipa",
+     "size": 20736267,
+     "localizedDescription": "Najpierw wyniki z Twoich aktywnych list (kategorii widocznych w aplikacji): kanały, filmy, seriale.\nPod nimi, wyraźnie oddzielone nagłówkiem „Spoza Twoich list” i przygaszone, wyniki z kategorii ukrytych.\nGdy na aktywnych listach nie ma nic, wyszukiwarka mówi to wprost i pokazuje wyniki spoza list.",
      "minOSVersion": "17.0"
     }
    ],
-   "version": "3.18.3",
+   "version": "3.19.0",
    "versionDate": "2026-12-04",
-   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.18.3/WujaTV.ipa",
-   "size": 20729319
+   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.19.0/WujaTV.ipa",
+   "size": 20736267
   }
  ]
 }
