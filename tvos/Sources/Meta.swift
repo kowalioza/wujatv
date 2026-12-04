@@ -205,7 +205,16 @@ actor MetaService {
                     async let r = json("https://www.filmweb.pl/api/v1/film/\(id)/rating")
                     async let d = json("https://www.filmweb.pl/api/v1/film/\(id)/description")
                     if let rr = await r as? [String: Any] { m.filmweb = rr["rate"] as? Double; m.filmwebVotes = rr["count"] as? Int }
-                    if let dd = await d as? [String: Any], let s = dd["synopsis"] as? String, !s.isEmpty { m.plot = await cleanPlot(s) }
+                    var syn = (await d as? [String: Any])?["synopsis"] as? String ?? ""
+                    // Krótki opis główny (zdarza się 1–2 zdania): Filmweb ma zwykle kilka opisów – bierzemy najdłuższy polski,
+                    // ale nie dłuższy niż ok. 1500 znaków (dłuższe bywają streszczeniem całej fabuły).
+                    if syn.count < 350, let all = await json("https://www.filmweb.pl/api/v1/film/\(id)/descriptions") as? [[String: Any]] {
+                        let longer = all.filter { ($0["locale"] as? String ?? "pl_PL").hasPrefix("pl") }
+                            .compactMap { $0["synopsis"] as? String }.filter { $0.count > syn.count && $0.count <= 1500 }
+                            .max { $0.count < $1.count }
+                        if let l = longer { syn = l }
+                    }
+                    if !syn.isEmpty { m.plot = await cleanPlot(syn) }
                 } else if let rr = await json("https://www.filmweb.pl/api/v1/film/\(id)/rating") as? [String: Any] {
                     m.filmweb = rr["rate"] as? Double; m.filmwebVotes = rr["count"] as? Int
                 }

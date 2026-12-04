@@ -1,3 +1,4 @@
-Wersja 3.18.2.
+Wersja 3.18.3 – dłuższe opisy filmów i seriali.
 
-- Wyłączone przełączanie stabilnych źródeł na VLC z mniejszym zapasem (z wersji 3.18.0): dawało ok. 2 s mniej opóźnienia kosztem mniejszej ochrony przed przerwami u dostawcy. Pierwszeństwo ma stabilność – kanały grają jak przed 3.18.0.
+- Opis w szczegółach filmu i serialu ma więcej miejsca: do 9–10 linii zamiast 4–6. Gdy na ekranie brakuje miejsca, skraca się sam opis, a przyciski zostają widoczne.
+- Gdy główny opis z Filmwebu jest bardzo krótki, aplikacja bierze najdłuższy inny polski opis tego tytułu (do ok. 1500 znaków).

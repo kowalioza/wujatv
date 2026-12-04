@@ -234,7 +234,8 @@ struct MediaInfoPanel: View {
                 let chips = ext.chips(provider: it.rating)
                 if !chips.isEmpty { HStack(spacing: 10) { ForEach(chips, id: \.0) { c in RatingChip(source: c.0, value: c.1) } } }
                 if let p = ext.plot ?? (info.plot.isEmpty ? nil : info.plot) {
-                    Text(p).font(.system(size: 22)).foregroundStyle(Color(hex: "#D2D2D7")).lineLimit(5)
+                    // dłuższy opis; gdy brakuje miejsca w panelu, skraca się pierwszy (przyciski zostają widoczne)
+                    Text(p).font(.system(size: 22)).foregroundStyle(Color(hex: "#D2D2D7")).lineLimit(9).layoutPriority(-1)
                 }
                 progressLine(it)
                 HStack(spacing: 12) {
@@ -363,7 +364,7 @@ struct MovieDetail: View {
                             if !tags.isEmpty { Text(tags.joined(separator: " · ")).font(.system(size: 21)).foregroundStyle(DK.soft).padding(.leading, 8) }
                         }
                         if let p = ext.plot ?? (info.plot.isEmpty ? nil : info.plot) {
-                            Text(p).font(.system(size: 25)).foregroundStyle(Color(hex: "#D2D2D7")).lineLimit(4).frame(maxWidth: 1180, alignment: .leading)
+                            Text(p).font(.system(size: 24)).foregroundStyle(Color(hex: "#D2D2D7")).lineLimit(9).frame(maxWidth: 1180, alignment: .leading).layoutPriority(-1)
                         }
                         credits
                         let r = store.resume["m\(m.id)"] ?? 0, len = store.lengths["m\(m.id)"] ?? 0
@@ -486,7 +487,7 @@ struct SeriesDetail: View {
                             }
                         }
                     }
-                    if let p = ext.plot ?? s.plot { Text(p).font(.system(size: 23)).foregroundStyle(Color(hex: "#D2D2D7")).lineLimit(6) }
+                    if let p = ext.plot ?? s.plot { Text(p).font(.system(size: 23)).foregroundStyle(Color(hex: "#D2D2D7")).lineLimit(10).layoutPriority(-1) }
                     HStack(spacing: 14) {
                         if let e = resumeEp {
                             let isLast = last?.key == "e\(e.id)"
