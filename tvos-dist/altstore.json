@@ -10,18 +10,18 @@
    "iconURL": "https://raw.githubusercontent.com/kowalioza/wujatv/main/tvos-dist/icon.png",
    "versions": [
     {
-     "version": "3.19.0",
-     "date": "2026-12-04",
-     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.19.0/WujaTV.ipa",
-     "size": 20736267,
-     "localizedDescription": "Najpierw wyniki z Twoich aktywnych list (kategorii widocznych w aplikacji): kanały, filmy, seriale.\nPod nimi, wyraźnie oddzielone nagłówkiem „Spoza Twoich list” i przygaszone, wyniki z kategorii ukrytych.\nGdy na aktywnych listach nie ma nic, wyszukiwarka mówi to wprost i pokazuje wyniki spoza list.",
+     "version": "3.20.0",
+     "date": "2026-12-05",
+     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.20.0/WujaTV.ipa",
+     "size": 20743560,
+     "localizedDescription": "Jedno wydarzenie na mecz: pozycje opisujące ten sam mecz są łączone, także gdy różnią się pisownią drużyn („Atlético Madryt” / „Atletico Madrid”, „Bayern Monachium” / „Bayern Munich”), nazwą rozgrywek w tytule, stacją albo godziną startu (do 90 min). Pierwszeństwo ma terminarz ligi (dokładna godzina, wynik), a źródła i stacje są sumowane.\nŹródła: kanały nazwane drużynami są szukane dla wszystkich meczów, także tych tylko z polskiego rozkładu (dotąd tylko dla lig z terminarza). Program TV kanałów sportowych jest sprawdzany dla meczów zaczynających się w ciągu godziny (dotąd 20 minut).\nStrona diagnostyczna aplikacji: lista wydarzeń z przypisanymi źródłami (/wydarzenia.txt).",
      "minOSVersion": "17.0"
     }
    ],
-   "version": "3.19.0",
-   "versionDate": "2026-12-04",
-   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.19.0/WujaTV.ipa",
-   "size": 20736267
+   "version": "3.20.0",
+   "versionDate": "2026-12-05",
+   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.20.0/WujaTV.ipa",
+   "size": 20743560
   }
  ]
 }
