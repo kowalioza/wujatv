@@ -6,12 +6,12 @@ tvOS SDKs:
 tvOS Simulator SDKs:
 	Simulator - tvOS 26.2         	-sdk appletvsimulator26.2
 test parsera:
-porównanie źródeł: klatki kluczowe, świeżość źródła (7,0 s, ustalona po 3.1 s), zegar z napisów – OK
   porównanie klatek dwóch źródeł (ten sam strumień / inne kodowanie) – OK
   odczyt zegara z obrazu (Vision): 67:12 – OK, rozpoznane napisy: ["BAR 1-0 ATM 67:12", "2", "Transmisja od 20:45"]
   odczyt zegara z obrazu z przeplotem (jedno półpole) – OK
+wydarzenia: łączenie pozycji tego samego meczu (11 przypadków) – OK
 WSZYSTKIE TESTY ZALICZONE
-run=105 sha=4a2029252f44806140131f8a4f8faa79e6dc78fa wynik=success
+run=106 sha=fb2bab6980e8b1ad5e8ecca250a41a0b057dc7d5 wynik=success
 
 === błędy ===
 pod.log:9:[!] Please close any current Xcode sessions and use `WujaTV.xcworkspace` for this project from now on.
@@ -111,9 +111,9 @@ Ld /Users/runner/work/wujatv/wujatv/tvos/build/Build/Products/Release-appletvos/
     cd /Users/runner/work/wujatv/wujatv/tvos
     /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target arm64-apple-tvos17.0 -isysroot /Applications/Xcode_26.3.app/Contents/Developer/Platforms/AppleTVOS.platform/Developer/SDKs/AppleTVOS26.2.sdk -Os -L/Users/runner/work/wujatv/wujatv/tvos/build/Build/Intermediates.noindex/EagerLinkingTBDs/Release-appletvos -L/Users/runner/work/wujatv/wujatv/tvos/build/Build/Products/Release-appletvos -F/Users/runner/work/wujatv/wujatv/tvos/build/Build/Intermediates.noindex/EagerLinkingTBDs/Release-appletvos -F/Users/runner/work/wujatv/wujatv/tvos/build/Build/Products/Release-appletvos -F/Users/runner/work/wujatv/wujatv/tvos/Pods/TVVLCKit -F/Users/runner/work/wujatv/wujatv/tvos/build/Build/Products/Release-appletvos/XCFrameworkIntermediates/TVVLCKit -filelist /Users/runner/work/wujatv/wujatv/tvos/build/Build/Intermediates.noindex/WujaTV.build/Release-appletvos/WujaTV.build/Objects-normal/arm64/WujaTV.LinkFileList -Xlinker -rpath -Xlinker /usr/lib/swift -Xlinker -rpath -Xlinker @executable_path/Frameworks -Xlinker -rpath -Xlinker @loader_path/Frameworks -dead_strip -Xlinker -object_path_lto -Xlinker /Users/runner/work/wujatv/wujatv/tvos/build/Build/Intermediates.noindex/WujaTV.build/Release-appletvos/WujaTV.build/Objects-normal/arm64/WujaTV_lto.o -Xlinker -dependency_info -Xlinker /Users/runner/work/wujatv/wujatv/tvos/build/Build/Intermediates.noindex/WujaTV.build/Release-appletvos/WujaTV.build/Objects-normal/arm64/WujaTV_dependency_info.dat -fobjc-link-runtime -L/Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/appletvos -L/usr/lib/swift -Xlinker -add_ast_path -Xlinker /Users/runner/work/wujatv/wujatv/tvos/build/Build/Intermediates.noindex/WujaTV.build/Release-appletvos/WujaTV.build/Objects-normal/arm64/WujaTV.swiftmodule @/Users/runner/work/wujatv/wujatv/tvos/build/Build/Intermediates.noindex/WujaTV.build/Release-appletvos/WujaTV.build/Objects-normal/arm64/WujaTV-linker-args.resp -lbz2 -lc++ -liconv -lxml2 -lz -framework AVFoundation -framework AudioToolbox -framework CoreMedia -framework CoreText -framework OpenGLES -framework TVVLCKit -framework VideoToolbox -framework AVKit -framework Pods_WujaTV -o /Users/runner/work/wujatv/wujatv/tvos/build/Build/Products/Release-appletvos/WujaTV.app/WujaTV
 
-PhaseScriptExecution [CP]\ Embed\ Pods\ Frameworks /Users/runner/work/wujatv/wujatv/tvos/build/Build/Intermediates.noindex/WujaTV.build/Release-appletvos/WujaTV.build/Script-A3FD2C4FD8DE88E836D2B7D4.sh (in target 'WujaTV' from project 'WujaTV')
+PhaseScriptExecution [CP]\ Embed\ Pods\ Frameworks /Users/runner/work/wujatv/wujatv/tvos/build/Build/Intermediates.noindex/WujaTV.build/Release-appletvos/WujaTV.build/Script-EFA595B812A18DD786862D77.sh (in target 'WujaTV' from project 'WujaTV')
     cd /Users/runner/work/wujatv/wujatv/tvos
-    /bin/sh -c /Users/runner/work/wujatv/wujatv/tvos/build/Build/Intermediates.noindex/WujaTV.build/Release-appletvos/WujaTV.build/Script-A3FD2C4FD8DE88E836D2B7D4.sh
+    /bin/sh -c /Users/runner/work/wujatv/wujatv/tvos/build/Build/Intermediates.noindex/WujaTV.build/Release-appletvos/WujaTV.build/Script-EFA595B812A18DD786862D77.sh
 mkdir -p /Users/runner/work/wujatv/wujatv/tvos/build/Build/Products/Release-appletvos/WujaTV.app/Frameworks
 rsync --delete -av --filter P .*.?????? --links --filter "- CVS/" --filter "- .svn/" --filter "- .git/" --filter "- .hg/" --filter "- Headers" --filter "- PrivateHeaders" --filter "- Modules" "/Users/runner/work/wujatv/wujatv/tvos/build/Build/Products/Release-appletvos/XCFrameworkIntermediates/TVVLCKit/TVVLCKit.framework" "/Users/runner/work/wujatv/wujatv/tvos/build/Build/Products/Release-appletvos/WujaTV.app/Frameworks"
 Transfer starting: 3 files
@@ -121,7 +121,7 @@ TVVLCKit.framework/
 TVVLCKit.framework/Info.plist
 TVVLCKit.framework/TVVLCKit
 
-sent 38002805 bytes  received 70 bytes  39623475 bytes/sec
+sent 38002805 bytes  received 70 bytes  53217861 bytes/sec
 total size is 37997765  speedup is 1.00
 
 CopySwiftLibs /Users/runner/work/wujatv/wujatv/tvos/build/Build/Products/Release-appletvos/WujaTV.app (in target 'WujaTV' from project 'WujaTV')
@@ -132,8 +132,8 @@ Ignoring --strip-bitcode because --sign was not passed
 ExtractAppIntentsMetadata (in target 'WujaTV' from project 'WujaTV')
     cd /Users/runner/work/wujatv/wujatv/tvos
     /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsmetadataprocessor --toolchain-dir /Applications/Xcode_26.3.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain --module-name WujaTV --sdk-root /Applications/Xcode_26.3.app/Contents/Developer/Platforms/AppleTVOS.platform/Developer/SDKs/AppleTVOS26.2.sdk --xcode-version 17C529 --platform-family tvOS --deployment-target 17.0 --bundle-identifier pl.wujatv.tv --output /Users/runner/work/wujatv/wujatv/tvos/build/Build/Products/Release-appletvos/WujaTV.app --target-triple arm64-apple-tvos17.0 --binary-file /Users/runner/work/wujatv/wujatv/tvos/build/Build/Products/Release-appletvos/WujaTV.app/WujaTV --dependency-file /Users/runner/work/wujatv/wujatv/tvos/build/Build/Intermediates.noindex/WujaTV.build/Release-appletvos/WujaTV.build/Objects-normal/arm64/WujaTV_dependency_info.dat --stringsdata-file /Users/runner/work/wujatv/wujatv/tvos/build/Build/Intermediates.noindex/WujaTV.build/Release-appletvos/WujaTV.build/Objects-normal/arm64/ExtractedAppShortcutsMetadata.stringsdata --source-file-list /Users/runner/work/wujatv/wujatv/tvos/build/Build/Intermediates.noindex/WujaTV.build/Release-appletvos/WujaTV.build/Objects-normal/arm64/WujaTV.SwiftFileList --metadata-file-list /Users/runner/work/wujatv/wujatv/tvos/build/Build/Intermediates.noindex/WujaTV.build/Release-appletvos/WujaTV.build/WujaTV.DependencyMetadataFileList --static-metadata-file-list /Users/runner/work/wujatv/wujatv/tvos/build/Build/Intermediates.noindex/WujaTV.build/Release-appletvos/WujaTV.build/WujaTV.DependencyStaticMetadataFileList --swift-const-vals-list /Users/runner/work/wujatv/wujatv/tvos/build/Build/Intermediates.noindex/WujaTV.build/Release-appletvos/WujaTV.build/Objects-normal/arm64/WujaTV.SwiftConstValuesFileList --compile-time-extraction --deployment-aware-processing --validate-assistant-intents --no-app-shortcuts-localization
-2026-12-04 22:49:37.056 appintentsmetadataprocessor[31029:81493] Starting appintentsmetadataprocessor export
-2026-12-04 22:49:37.068 appintentsmetadataprocessor[31029:81493] warning: Metadata extraction skipped. No AppIntents.framework dependency found.
+2026-12-05 18:54:54.062 appintentsmetadataprocessor[11560:33829] Starting appintentsmetadataprocessor export
+2026-12-05 18:54:54.072 appintentsmetadataprocessor[11560:33829] warning: Metadata extraction skipped. No AppIntents.framework dependency found.
 
 RegisterExecutionPolicyException /Users/runner/work/wujatv/wujatv/tvos/build/Build/Products/Release-appletvos/WujaTV.app (in target 'WujaTV' from project 'WujaTV')
     cd /Users/runner/work/wujatv/wujatv/tvos
