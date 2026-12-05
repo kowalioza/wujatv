@@ -102,6 +102,42 @@ final class EventsModel: ObservableObject {
 
     /// klucz kanału niezależny od konta (numery kanałów u różnych dostawców mogą się powtarzać)
     nonisolated static func ckey(_ c: Channel) -> String { "\(c.id)#\(c.name)" }
+
+    /// Czy dwie pozycje opisują ten sam mecz: start w odstępie do 90 min i te same drużyny (po słowie z nazwy każdej strony,
+    /// w dowolnej kolejności), a dla tytułów bez drużyn – ten sam tytuł w odstępie do 45 min.
+    nonisolated static func sameMatch(_ a: LiveEvent, _ b: LiveEvent) -> Bool {
+        sameMatchTitles(a.title, b.title, dt: abs(a.start.timeIntervalSince(b.start)))
+    }
+
+    /// Łączy pozycje tego samego meczu w jedno wydarzenie: pierwszeństwo ma terminarz ligi (dokładna godzina, wynik),
+    /// potem pozycja z większą liczbą źródeł; źródła i stacje są sumowane.
+    nonisolated static func dedupe(_ merged: inout [String: LiveEvent], _ order: inout [String]) {
+        var i = 0
+        while i < order.count {
+            guard var a = merged[order[i]] else { order.remove(at: i); continue }
+            var j = i + 1
+            while j < order.count {
+                guard let b = merged[order[j]] else { order.remove(at: j); continue }
+                if sameMatch(a, b) {
+                    let aFirst = a.id.hasPrefix("espn") != b.id.hasPrefix("espn") ? a.id.hasPrefix("espn") : a.channels.count >= b.channels.count
+                    let (p, q) = aFirst ? (a, b) : (b, a)
+                    var m = LiveEvent(id: p.id, title: p.title, start: p.start, end: max(p.end, q.end), channels: p.channels,
+                                      badge: p.badge.hasPrefix("★") || !q.badge.hasPrefix("★") ? p.badge : q.badge, stations: p.stations,
+                                      detail: p.detail.isEmpty ? q.detail : p.detail)
+                    for c in q.channels where !m.channels.contains(c) { m.channels.append(c) }
+                    for st in q.stations where !m.stations.contains(st) { m.stations.append(st) }
+                    m.owners = p.owners.merging(q.owners) { x, _ in x }
+                    m.unsure = p.unsure.union(q.unsure)
+                    merged[a.id] = nil; merged[b.id] = nil
+                    merged[m.id] = m
+                    order[i] = m.id; order.remove(at: j)
+                    a = m
+                    j = i + 1   // połączone wydarzenie porównujemy jeszcze raz z pozostałymi
+                } else { j += 1 }
+            }
+            i += 1
+        }
+    }
     /// nazwa konta, z którego pochodzi kanał wydarzenia (nil – bieżące konto)
     func account(_ e: LiveEvent, _ c: Channel) -> String? {
         guard let pid = e.owners[EventsModel.ckey(c)], pid != Store.shared.currentId else { return nil }
@@ -253,40 +289,8 @@ final class EventsModel: ObservableObject {
                 || (catName[c.catId] ?? "").range(of: english, options: [.regularExpression, .caseInsensitive]) != nil
         }
         var byName = 0, byNet = 0, joined = 0
+        let live = fixtures.filter { $0.end > now && $0.state != "post" }
         if !fixtures.isEmpty {
-            let live = fixtures.filter { $0.end > now && $0.state != "post" }
-            // nazwy kanałów (sprowadzone do małych liter bez znaków diakrytycznych) przeszukujemy poza głównym wątkiem
-            let all = lib.channels.filter(visible) + foreignAll
-            let cats = catName
-            let foreignKeys = Set(ownerAll.keys)
-            let hits: [String: [Channel]] = await Task.detached(priority: .userInitiated) {
-                let catN = cats.mapValues { SportFixtures.norm($0) }
-                // kanały innych kont: bez nazwy kategorii (numery kategorii u różnych dostawców się powtarzają)
-                let names = all.map { ($0, SportFixtures.norm($0.name), foreignKeys.contains(EventsModel.ckey($0)) ? "" : (catN[$0.catId] ?? "")) }
-                // indeks słów z nazw kanałów – dla każdego meczu sprawdzamy tylko kanały zawierające słowo z nazwy drużyny
-                var index: [String: [Int]] = [:]
-                for (i, x) in names.enumerated() {
-                    for w in Set(x.1.split(whereSeparator: { !($0.isLetter || $0.isNumber) }).map(String.init)) where w.count >= 4 { index[w, default: []].append(i) }
-                }
-                func anchor(_ k: String) -> String { k.split(separator: " ").map(String.init).max { $0.count < $1.count } ?? k }
-                var out: [String: [Channel]] = [:]
-                for f in live {
-                    var both: [Channel] = [], one: [Channel] = []
-                    var cand = Set<Int>()
-                    for k in f.homeKeys + f.awayKeys { for i in index[anchor(k)] ?? [] { cand.insert(i) } }
-                    // słowo ligi porównujemy bez odstępów: „La Liga” w nazwie kanału = „laliga”
-                    let lk = f.leagueKey.replacingOccurrences(of: " ", with: "")
-                    for i in cand.sorted() {
-                        let (c, n, cat) = names[i]
-                        let h = f.homeKeys.contains { n.contains($0) }, a = f.awayKeys.contains { n.contains($0) }
-                        if h && a { both.append(c) }
-                        else if (h || a), !lk.isEmpty, cat.replacingOccurrences(of: " ", with: "").contains(lk) || n.replacingOccurrences(of: " ", with: "").contains(lk) { one.append(c) }
-                    }
-                    let l = both + one.prefix(10)
-                    if !l.isEmpty { out[f.id] = Array(l.prefix(24)) }
-                }
-                return out
-            }.value
             for f in live {
                 var chans: [Channel] = []
                 var stations: [String] = []
@@ -299,8 +303,6 @@ final class EventsModel: ObservableObject {
                     chans = e.channels; stations = e.stations
                     merged[k] = nil; order.removeAll { $0 == k }; joined += 1
                 }
-                // 2) kanały nazwane drużynami (kanały meczowe / ligowe)
-                if let h = hits[f.id] { byName += 1; for c in h where !chans.contains(c) { chans.append(c) } }
                 // 3) stacje podane w terminarzu (ESPN, TNT, NBA TV…) – kanały anglojęzyczne o tej nazwie
                 var net = false
                 for b in f.networks {
@@ -320,12 +322,64 @@ final class EventsModel: ObservableObject {
                 merged[f.id] = LiveEvent(id: f.id, title: f.title, start: f.start, end: f.end, channels: chans, badge: badge, stations: stations, detail: f.detail)
                 order.append(f.id)
             }
-            for f in live.prefix(4) {
-                let n = (merged[f.id]?.channels ?? []).prefix(3).map { $0.name }
-                dlog("wydarzenia", "przykład: \(f.league) „\(f.title)” → \(n.isEmpty ? "brak kanału" : n.joined(separator: " | "))")
-            }
-            dlog("wydarzenia", "terminarze lig: meczów \(live.count), połączone z polską transmisją \(joined), z kanałem nazwanym drużynami \(byName), ze stacją z terminarza \(byNet)")
         }
+        // --- jedno wydarzenie na mecz: łączenie pozycji opisujących ten sam mecz (inna pisownia, inna stacja, inna godzina startu) ---
+        let before = order.count
+        EventsModel.dedupe(&merged, &order)
+        let dupes = before - order.count
+        // --- mecze do szukania źródeł po nazwach kanałów i programie TV: terminarze lig + mecze z polskiego rozkładu ---
+        var probe: [SportFixtures.Fixture] = live.filter { merged[$0.id] != nil }
+        for id in order where !id.hasPrefix("espn") {
+            guard let e = merged[id], e.end > now, let t = SportFixtures.teams(e.title) else { continue }
+            probe.append(SportFixtures.Fixture(id: id, league: e.badge, leagueKey: "", title: e.title, homeKeys: t.0, awayKeys: t.1,
+                                               start: e.start, end: e.end, state: "", detail: "", networks: []))
+        }
+        // kanały nazwane drużynami (kanały meczowe / klubowe / ligowe) – nazwy przeszukujemy poza głównym wątkiem
+        do {
+            let all = lib.channels.filter(visible) + foreignAll
+            let cats = catName
+            let foreignKeys = Set(ownerAll.keys)
+            let pr = probe
+            let hits: [String: [Channel]] = await Task.detached(priority: .userInitiated) {
+                let catN = cats.mapValues { SportFixtures.norm($0) }
+                // kanały innych kont: bez nazwy kategorii (numery kategorii u różnych dostawców się powtarzają)
+                let names = all.map { ($0, SportFixtures.norm($0.name), foreignKeys.contains(EventsModel.ckey($0)) ? "" : (catN[$0.catId] ?? "")) }
+                // indeks słów z nazw kanałów – dla każdego meczu sprawdzamy tylko kanały zawierające słowo z nazwy drużyny
+                var index: [String: [Int]] = [:]
+                for (i, x) in names.enumerated() {
+                    for w in Set(x.1.split(whereSeparator: { !($0.isLetter || $0.isNumber) }).map(String.init)) where w.count >= 4 { index[w, default: []].append(i) }
+                }
+                func anchor(_ k: String) -> String { k.split(whereSeparator: { !($0.isLetter || $0.isNumber) }).map(String.init).max { $0.count < $1.count } ?? k }
+                var out: [String: [Channel]] = [:]
+                for f in pr {
+                    var both: [Channel] = [], one: [Channel] = []
+                    var cand = Set<Int>()
+                    for k in f.homeKeys + f.awayKeys { for i in index[anchor(k)] ?? [] { cand.insert(i) } }
+                    // słowo ligi porównujemy bez odstępów: „La Liga” w nazwie kanału = „laliga”
+                    let lk = f.leagueKey.replacingOccurrences(of: " ", with: "")
+                    for i in cand.sorted() {
+                        let (c, n, cat) = names[i]
+                        let h = f.homeKeys.contains { n.contains($0) }, a = f.awayKeys.contains { n.contains($0) }
+                        if h && a { both.append(c) }
+                        else if (h || a), !lk.isEmpty, cat.replacingOccurrences(of: " ", with: "").contains(lk) || n.replacingOccurrences(of: " ", with: "").contains(lk) { one.append(c) }
+                    }
+                    let l = both + one.prefix(10)
+                    if !l.isEmpty { out[f.id] = Array(l.prefix(24)) }
+                }
+                return out
+            }.value
+            for (id, h) in hits {
+                guard var e = merged[id] else { continue }
+                byName += 1
+                for c in h where !e.channels.contains(c) { e.channels.append(c) }
+                merged[id] = e
+            }
+        }
+        for f in live.prefix(4) {
+            let n = (merged[f.id]?.channels ?? []).prefix(3).map { $0.name }
+            dlog("wydarzenia", "przykład: \(f.league) „\(f.title)” → \(n.isEmpty ? "brak kanału" : n.joined(separator: " | "))")
+        }
+        dlog("wydarzenia", "terminarze lig: meczów \(live.count), połączone z polską transmisją \(joined), połączonych powtórzeń tego samego meczu \(dupes), z kanałem nazwanym drużynami \(byName), ze stacją z terminarza \(byNet)")
         // źródła znalezione wcześniej po programie TV zostają na liście do czasu ponownego sprawdzenia
         for (k, ex) in extraSrc {
             guard var e = merged[k] else { continue }
@@ -349,11 +403,12 @@ final class EventsModel: ObservableObject {
         let matched = events.filter { !$0.channels.isEmpty }.count
         info = ""
         dlog("wydarzenia", "rozkład transmisji: pozycji \(rows.count), pominięte magazyny/powtórki \(skipped), wydarzeń \(events.count), z dopasowanym kanałem \(matched) (ze źródłami z innych kont: \(viaOther), kont dodatkowych: \(pools.count)), czas \(Date().timeIntervalSince(t0).s1) s")
+        EventsDump.set(events)
         let miss = Set(events.filter { $0.channels.isEmpty }.flatMap { $0.stations })
         if !miss.isEmpty { dlog("wydarzenia", "stacje bez odpowiednika na liście kanałów: \(miss.sorted().joined(separator: ", "))") }
         // drugi krok, już po pokazaniu listy: kanały nazwane ligą („La Liga TV”) dla meczów trwających i zaczynających się za chwilę
         let allCh = lib.channels.filter(visible) + foreignAll
-        let fx = fixtures, own = ownerAll, cn = catName
+        let fx = probe, own = ownerAll, cn = catName
         Task { await self.addLeagueSources(fx, all: allCh, owners: own, cats: cn) }
     }
 
@@ -374,7 +429,8 @@ final class EventsModel: ObservableObject {
     }
     private func addLeagueSources(_ fixtures: [SportFixtures.Fixture], all: [Channel], owners: [String: String], cats: [String: String]) async {
         let now = Date()
-        let act = fixtures.filter { $0.start.timeIntervalSince(now) < 1200 && $0.end > now && $0.state != "post" }
+        // mecze trwające i zaczynające się w ciągu godziny (program TV zwykle już wtedy podaje, kto gra)
+        let act = fixtures.filter { $0.start.timeIntervalSince(now) < 3600 && $0.end > now && $0.state != "post" }
         guard !act.isEmpty, !srcPassRunning else { return }
         srcPassRunning = true
         defer { srcPassRunning = false }
@@ -478,6 +534,7 @@ final class EventsModel: ObservableObject {
             e.channels = applyOrder(e.id, e.channels)
             events[i] = e
         }
+        EventsDump.set(events)
         dlog("wydarzenia", "źródła z programu TV: mecze trwające/za chwilę \(act.count), sprawdzonych kanałów \(cands.count) (program z pamięci: \(fromMemory), zapytań do dostawców: \(need.count)), dopisanych źródeł \(added) (potwierdzone: \(added - unsureN), kanały lig bez programu: \(unsureN))")
     }
     private var schedAt = Date.distantPast
@@ -830,14 +887,11 @@ enum SportFixtures {
 
     /// Do łączenia z polskim rozkładem (inne pisownie: „Bayern Monachium” / „Bayern Munich”): także pierwszy człon nazwy,
     /// o ile nie jest wspólny dla kilku klubów.
-    static func loose(_ keys: [String]) -> [String] {
-        let common: Set<String> = ["real", "atletico", "athletic", "sporting", "racing", "borussia", "manchester", "olympique", "union", "stade", "eintracht", "sheffield", "deportivo"]
-        var out = keys
-        for k in keys { if let w = k.split(separator: " ").first.map(String.init), w.count >= 5, !common.contains(w), !out.contains(w) { out.append(w) } }
-        return out
-    }
+    static func loose(_ keys: [String]) -> [String] { teamLoose(keys) }
+    static func norm(_ s: String) -> String { sportNorm(s) }
 
-    static func norm(_ s: String) -> String { fold(s).lowercased().replacingOccurrences(of: "ł", with: "l") }
+    static func teams(_ title: String) -> ([String], [String])? { matchTeams(title) }
+    static func words(_ s: String) -> Set<String> { matchWords(s) }
 
     static func load() async -> [Fixture] {
         if let c = cached(), Date().timeIntervalSince(c.at) < 240 { return c.rows }
@@ -896,4 +950,22 @@ enum SportFixtures {
                            start: start, end: start.addingTimeInterval(l.3 * 3600), state: state, detail: detail, networks: nets)
         }
     }
+}
+
+/// Lista wydarzeń z przypisanymi źródłami – do podejrzenia na stronie diagnostycznej (/wydarzenia.txt).
+enum EventsDump {
+    private static let lock = NSLock()
+    private static var text = "Lista wydarzeń nie była jeszcze wczytana.\n"
+    static func set(_ events: [LiveEvent]) {
+        let df = DateFormatter(); df.dateFormat = "dd.MM HH:mm"; df.timeZone = TimeZone(identifier: "Europe/Warsaw")
+        var t = "Wydarzenia: \(events.count) (stan na \(df.string(from: Date())))\n\n"
+        for e in events {
+            t += "\(df.string(from: e.start))  [\(e.badge)] \(e.title)\(e.detail.isEmpty ? "" : "  (\(e.detail))")  id=\(e.id)\n"
+            if !e.stations.isEmpty { t += "    stacje z rozkładu: \(e.stations.joined(separator: ", "))\n" }
+            if e.channels.isEmpty { t += "    BRAK ŹRÓDŁA\n" }
+            for c in e.channels { t += "    – \(c.name)\(e.owners[EventsModel.ckey(c)] != nil ? "  (inne konto)" : "")\(e.unsure.contains(EventsModel.ckey(c)) ? "  (niepotwierdzony)" : "")\n" }
+        }
+        lock.lock(); text = t; lock.unlock()
+    }
+    static func get() -> String { lock.lock(); defer { lock.unlock() }; return text }
 }

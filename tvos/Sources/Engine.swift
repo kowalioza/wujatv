@@ -584,6 +584,8 @@ final class LocalServer {
             // diagnostyka odczytu zegara: ostatnie klatki, z których porównanie źródeł próbowało go odczytać
             let n = Int(String(path.dropFirst(7).prefix(1))) ?? 0
             if let d = FrameDump.shared.get(n) { respond(c, 200, "image/jpeg", d) } else { respond(c, 404, "text/plain; charset=utf-8", Data("brak".utf8)) }
+        case "/wydarzenia.txt":
+            respond(c, 200, "text/plain; charset=utf-8", Data(EventsDump.get().utf8))
         case "/api/mark":
             // widz zaznacza z telefonu chwilę przycięcia obrazu – w raporcie widać, co się wtedy działo
             dlog("widz", "▶▶▶ ZAZNACZONE PRZYCIĘCIE OBRAZU (przycisk na stronie ustawień)")

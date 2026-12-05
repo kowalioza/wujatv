@@ -531,4 +531,25 @@ do {
         }
     }
 }
+// 10. Wydarzenia: ten sam mecz w różnych zapisach
+do {
+    func same(_ a: String, _ b: String, _ dt: Double = 0) -> Bool { sameMatchTitles(a, b, dt: dt) }
+    let cases: [(String, String, Double, Bool)] = [
+        ("Piłka nożna - Puchar Polski - 1/8 finału: Bruk - Bet Termalica Nieciecza - Jagiellonia Białystok", "Bruk-Bet Termalica – Jagiellonia", 900, true),
+        ("FC Barcelona – Atlético Madrid", "Piłka nożna - LaLiga: FC Barcelona - Atletico Madryt", 300, true),
+        ("Bayern Munich – Borussia Dortmund", "Bayern Monachium - Borussia Dortmund", 0, true),
+        ("Liverpool – Manchester City", "Manchester City - Liverpool FC", 0, true),
+        ("Piłka nożna - Ekstraklasa - Legia - Lech", "Legia Warszawa - Lech Poznań", 600, true),
+        ("PSG - Bayern Monachium", "PSG – Bayern Munich", 0, true),
+        ("Manchester City – Arsenal", "Manchester United – Arsenal", 0, false),
+        ("Real Madrid – Getafe", "Real Betis – Sevilla", 0, false),
+        ("Legia Warszawa - Lech Poznań", "Legia Warszawa - Lech Poznań", 6 * 3600, false),
+        ("Formuła 1: Grand Prix Abu Zabi", "Formuła 1: Grand Prix Abu Zabi", 600, true),
+        ("Formuła 1: Grand Prix Abu Zabi", "Formuła 1: Grand Prix Kataru", 600, false),
+    ]
+    for (a, b, dt, want) in cases where same(a, b, dt) != want { fail("ten sam mecz: „\(a)” / „\(b)” → \(!want), oczekiwano \(want)") }
+    guard let t = matchTeams("Piłka nożna - Ekstraklasa - Legia - Lech"), t.0.contains("legia"), t.1.contains("lech") else { fail("drużyny z tytułu z nazwą rozgrywek") }
+    guard let u = matchTeams("Puchar Polski: Bruk - Bet Termalica - Jagiellonia"), u.0.contains("bruk-bet termalica"), u.1.contains("jagiellonia") else { fail("drużyny z nazwą z łącznikiem: \(String(describing: matchTeams("Puchar Polski: Bruk - Bet Termalica - Jagiellonia")))") }
+    print("wydarzenia: łączenie pozycji tego samego meczu (\(cases.count) przypadków) – OK")
+}
 print("WSZYSTKIE TESTY ZALICZONE")
