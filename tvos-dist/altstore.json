@@ -10,18 +10,18 @@
    "iconURL": "https://raw.githubusercontent.com/kowalioza/wujatv/main/tvos-dist/icon.png",
    "versions": [
     {
-     "version": "3.21.1",
+     "version": "3.21.2",
      "date": "2026-12-06",
-     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.21.1/WujaTV.ipa",
-     "size": 20763539,
-     "localizedDescription": "Rezerwa (sprawdzone zapasowe źródło, gdy dostawca milknie) włącza się częściej: źródło wypróbowane wcześniej w tej sesji znów może być zapasowym po 10 minutach (dotąd było wykluczone do końca oglądania), a gdy gra źródło z innego konta, zapasowym jest też ten sam kanał z własnego konta. Gdy rezerwy nie ma, dziennik zapisuje dlaczego.\nPomiary źródeł: aplikacja zapisuje dla każdego źródła, jak grało w ostatnich 7 dniach (zacięcia na godzinę, jak często dostawca nie nadążał, największa przerwa w dostawie, średni start). Na razie tylko w raporcie – nic nie zmieniają w wyborze źródła.\nPrzerwa w obrazie nie wydłuża odcinków, zapasowe źródło przed listą HLS dostawcy (z wersji 3.21.0).",
+     "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.21.2/WujaTV.ipa",
+     "size": 20763987,
+     "localizedDescription": "Oznaczenie konta „wymaga czekania do 8 s” nie jest już trwałe: wygasa po 20 minutach. Gdy połączenie po czekaniu przerwanym limitem czasu się udaje, czekanie skraca się do 5 s, a po dwóch takich połączeniach wraca do zwykłego (do 4 s). Dotąd po jednym zawieszonym połączeniu każda zmiana kanału i każde ponowne połączenie mogły czekać do 8 s.",
      "minOSVersion": "17.0"
     }
    ],
-   "version": "3.21.1",
+   "version": "3.21.2",
    "versionDate": "2026-12-06",
-   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.21.1/WujaTV.ipa",
-   "size": 20763539
+   "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.21.2/WujaTV.ipa",
+   "size": 20763987
   }
  ]
 }
