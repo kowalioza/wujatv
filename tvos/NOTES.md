@@ -1,5 +1,5 @@
-Wersja 3.21.0 – poprawki po raportach z 5–6 grudnia.
+Wersja 3.21.1 – rezerwa i pomiary źródeł.
 
-- Opóźnienie po przerwie u dostawcy: odcinek dla odtwarzacza Apple obejmował całą przerwę (np. 10 s), co na stałe zwiększało odległość od nadawania – do ponad 40 s do końca oglądania. Teraz odcinek kończy się przed przerwą, a dalszy obraz idzie z nieciągłością; odległość od nadawania zostaje taka jak przed przerwą.
-- Gdy dostawca zrywa połączenie zaraz po wysłaniu danych, aplikacja najpierw przechodzi na zapasowe źródło z innego konta, a listę HLS dostawcy bierze tylko wtedy, gdy zapasowego nie ma.
-- Lista HLS dostawcy: gdy odtwarzacz stoi ponad 8 s (np. po błędzie serwera), aplikacja przechodzi na zapasowe źródło albo uruchamia kanał od nowa. Dotąd obraz mógł stać do końca oglądania, a raport nie pokazywał zacięcia.
+- Rezerwa (sprawdzone zapasowe źródło, gdy dostawca milknie) włącza się częściej: źródło wypróbowane wcześniej w tej sesji znów może być zapasowym po 10 minutach (dotąd było wykluczone do końca oglądania), a gdy gra źródło z innego konta, zapasowym jest też ten sam kanał z własnego konta. Gdy rezerwy nie ma, dziennik zapisuje dlaczego.
+- Pomiary źródeł: aplikacja zapisuje dla każdego źródła, jak grało w ostatnich 7 dniach (zacięcia na godzinę, jak często dostawca nie nadążał, największa przerwa w dostawie, średni start). Na razie tylko w raporcie – nic nie zmieniają w wyborze źródła.
+- Przerwa w obrazie nie wydłuża odcinków, zapasowe źródło przed listą HLS dostawcy (z wersji 3.21.0).

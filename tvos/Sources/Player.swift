@@ -83,7 +83,18 @@ final class PlayerModel: NSObject, ObservableObject {
     private var noDataHandled = false
     private var audioBadHandled = false
     private var lastAltSwitch = Date.distantPast
-    private var altTried: Set<String> = []
+    private var altTried: Set<String> = [] { didSet { for k in altTried.subtracting(oldValue) { altTriedAt[k] = Date() } } }
+    /// kiedy dane źródło było wypróbowane – po 10 minutach znów może być zapasowym (raport 3.20.0: źródło wypróbowane
+    /// na początku oglądania blokowało rezerwę do końca sesji, a dostawca w międzyczasie zwykle już działał)
+    private var altTriedAt: [String: Date] = [:]
+    private var curAltId: String { srcProfile.map { "\($0.id):\((srcCh ?? channel)?.id ?? -1)" } ?? ":\(channel?.id ?? -1)" }
+    /// czy źródło może teraz być zapasowym: nie gra właśnie, nie było wypróbowane w ostatnich 10 min, nie zawiodło niedawno
+    private func canTry(_ a: Alt) -> Bool {
+        guard a.id != curAltId else { return false }
+        if altTried.contains(a.id), let t = altTriedAt[a.id], Date().timeIntervalSince(t) < 600 { return false }
+        return !PlayerModel.failedRecently("\(a.profile?.id ?? Store.shared.currentId ?? "-"):\(a.ch.id)")
+    }
+    private var standbyNoteAt = Date.distantPast
     private var rateNow: Float = 1
     private var vodKey: String?
     private var vodResume: Double = 0
@@ -157,7 +168,7 @@ final class PlayerModel: NSObject, ObservableObject {
         UserDefaults.standard.set(ttfb, forKey: "ttfb")
     }
     private var noDataLimit: Double {
-        guard alts.contains(where: { !altTried.contains($0.id) }) else { return 8 }
+        guard alts.contains(where: { canTry($0) }) else { return 8 }
         // czekanie na zwolnienie połączenia (konto z limitem 1) i jedna ponowna próba tego samego źródła (źródło ponawia,
         // gdy serwer nie odpowie w ok. 3 s – raport: pierwsze połączenie wisiało 8 s, drugie dało obraz po 0,7 s) – nie mniej niż 7 s
         return min(12, max(7, (ttfb[provKey] ?? 3) * 3))
@@ -199,6 +210,8 @@ final class PlayerModel: NSObject, ObservableObject {
 
     // MARK: TV na żywo
     /// klucz jakości konkretnego źródła (konto + kanał), żeby zacięcia źródła zapasowego nie obciążały głównego
+    private var srcName: String { (srcCh ?? channel)?.name ?? "?" }
+    private var srcAcct: String { (srcProfile ?? Store.shared.profile)?.name ?? "?" }
     private var qKey: String { "\(srcProfile?.id ?? Store.shared.currentId ?? "-"):\((srcCh ?? channel)?.id ?? -1)" }
     private var autoPicking = false
     /// Źródła, które przed chwilą nie odpowiedziały (przy włączaniu albo w porównaniu źródeł) – przez 15 minut idą na koniec
@@ -262,7 +275,9 @@ final class PlayerModel: NSObject, ObservableObject {
         if altCheck == nil, altVerified == nil, stalled >= 3, silent, now.timeIntervalSince(lastAltSwitch) > 30, now.timeIntervalSince(altCheckAt) > 7 {
             let cur = Store.shared.currentId ?? "-"
             let playing = (srcProfile ?? Store.shared.profile)?.id ?? "-"
-            if let a = alts.first(where: { !altTried.contains($0.id) && ($0.profile?.id ?? cur) != playing && !PlayerModel.failedRecently("\($0.profile?.id ?? cur):\($0.ch.id)") }),
+            // gdy gra źródło z innego konta, kanał z własnego konta też jest zapasowym (np. tam dostawca już działa)
+            let pool = alts + (srcProfile != nil ? channel.map { [Alt(ch: $0, profile: nil)] } ?? [] : [])
+            if let a = pool.first(where: { canTry($0) && ($0.profile?.id ?? cur) != playing }),
                let p = a.profile ?? Store.shared.profile {
                 altCheckAt = now
                 let key = "\(p.id):\(a.ch.id)"
@@ -276,12 +291,17 @@ final class PlayerModel: NSObject, ObservableObject {
                     if ok { self.altVerified = a; dlog("odtwarzacz", "zapasowe „\(a.ch.name)” daje obraz") }
                     else { PlayerModel.markFailed(key); dlog("odtwarzacz", "zapasowe „\(a.ch.name)” nie odpowiada – pomijam") }
                 }
+            } else if now.timeIntervalSince(standbyNoteAt) > 60 {
+                standbyNoteAt = now
+                let other = pool.filter { ($0.profile?.id ?? cur) != playing }
+                dlog("odtwarzacz", "obraz stoi, źródło milczy – brak zapasowego źródła do sprawdzenia: zapasowych \(pool.count), z innego konta \(other.count), "
+                     + "w tym wypróbowanych w ostatnich 10 min lub niedawno niedziałających \(other.filter { !canTry($0) }.count)")
             }
         }
         if let a = altVerified, stalled >= 5, silent, let ch = channel {
             altVerified = nil
             stalls.append((s, stalled, true, "źródło przestało wysyłać obraz"))
-            altTried.insert(a.id); lastAltSwitch = now
+            altTried.insert(a.id); altTriedAt[a.id] = now; lastAltSwitch = now
             dlog("odtwarzacz", "automatycznie: sprawdzone zapasowe źródło „\(a.ch.name)”\(a.profile.map { " (konto „\($0.name)”)" } ?? "") po \(stalled.s1) s stania")
             flash("Źródło przestało wysyłać obraz – przełączam na sprawdzone zapasowe" + (a.profile.map { " z konta „\($0.name)”" } ?? ""))
             let l = list
@@ -474,7 +494,7 @@ final class PlayerModel: NSObject, ObservableObject {
                 }
                 // Najpierw zapasowe źródło z innego konta (raport 3.20.0: lista HLS dostawcy stanęła po 80 s z błędem HTTP 509
                 // i obraz stał 23 minuty); listę HLS dostawcy bierzemy tylko wtedy, gdy zapasowego źródła nie ma.
-                if Store.shared.settings.autoAlt, self.alts.contains(where: { !self.altTried.contains($0.id) }) {
+                if Store.shared.settings.autoAlt, self.alts.contains(where: { self.canTry($0) }) {
                     self.switchAlt(auto: true, why: "Dostawca zrywa połączenie z tym źródłem")
                     return
                 }
@@ -619,7 +639,7 @@ final class PlayerModel: NSObject, ObservableObject {
                 directStuckAt = nil
                 dlog("odtwarzacz", "lista HLS dostawcy: odtwarzacz stoi \(now.timeIntervalSince(t).s1) s (stan: \(name)) – " + (alts.isEmpty ? "uruchamiam kanał od nowa" : "przechodzę na zapasowe źródło"))
                 if let s = stallStart { endStall(now.timeIntervalSince(s)) }
-                if Store.shared.settings.autoAlt, alts.contains(where: { !altTried.contains($0.id) }) { switchAlt(auto: true, why: "Źródło przestało działać"); return }
+                if Store.shared.settings.autoAlt, alts.contains(where: { canTry($0) }) { switchAlt(auto: true, why: "Źródło przestało działać"); return }
                 playLive(ch, in: list)
                 return
             }
@@ -910,6 +930,7 @@ final class PlayerModel: NSObject, ObservableObject {
         let text = "obraz po \(total.s1) s (czekanie na zwolnienie połączenia \(gate.s1) s, pierwsze dane po \(since(firstDataAt)), wybór odtwarzacza po \(since(engineAt)), odtwarzacz otwarty po \(since(openedAt)); \(engineName))"
         dlog("odtwarzacz", "start kanału „\(title)”: " + text)
         starts.append((title, total, text)); if starts.count > 15 { starts.removeFirst() }
+        SourceStats.shared.start(qKey, srcName, srcAcct, total)
     }
     private var zapWork: DispatchWorkItem?
 
@@ -938,9 +959,9 @@ final class PlayerModel: NSObject, ObservableObject {
 
     func switchAlt(auto: Bool = false, why: String = "Kanał się zacinał") {
         guard kind == .live, let ch = channel else { return }
-        let cand = alts.filter { !altTried.contains($0.id) }
+        let cand = alts.filter { canTry($0) }
         guard let n = cand.first ?? alts.first else { flash("Brak zapasowych źródeł tego kanału"); return }
-        altTried.insert(n.id); lastAltSwitch = Date()
+        altTried.insert(n.id); altTriedAt[n.id] = Date(); lastAltSwitch = Date()
         dlog("odtwarzacz", (auto ? "automatycznie: " : "") + "zapasowe źródło „\(n.ch.name)”\(n.profile.map { " (konto „\($0.name)”)" } ?? "") zamiast „\((srcCh ?? ch).name)”")
         flash((auto ? "\(why) – " : "") + "przełączam na zapasowe źródło" + (n.profile.map { " z konta „\($0.name)”" } ?? ""))
         let l = list
@@ -965,7 +986,7 @@ final class PlayerModel: NSObject, ObservableObject {
     private func sourceFailed(_ why: String) {
         PlayerModel.markFailed(qKey)
         guard kind == .live else { return }
-        if Store.shared.settings.autoAlt, alts.contains(where: { !altTried.contains($0.id) }) { switchAlt(auto: true, why: "Źródło nie działa u dostawcy"); return }
+        if Store.shared.settings.autoAlt, alts.contains(where: { canTry($0) }) { switchAlt(auto: true, why: "Źródło nie działa u dostawcy"); return }
         if !directFallback, let lu = liveURL() {
             // ostatnia próba: odtwarzanie bezpośrednio przez VLC (np. serwer wymaga HLS)
             directFallback = true
@@ -1213,6 +1234,7 @@ final class PlayerModel: NSObject, ObservableObject {
 
     private func stopAll(keepKind: Bool) {
         saveSession()
+        if !keepKind { SourceStats.shared.save() }
         timer?.invalidate(); timer = nil
         subTimer?.invalidate(); subTimer = nil
         epgTask?.cancel()
@@ -1280,7 +1302,7 @@ final class PlayerModel: NSObject, ObservableObject {
         // Uszkodzony dźwięk u dostawcy: od razu zapasowe źródło, a gdy go nie ma – obraz przez VLC i jasny komunikat.
         if kind == .live, !audioBadHandled, !directFallback, HLS.shared.audioBroken {
             audioBadHandled = true
-            if Store.shared.settings.autoAlt, alts.contains(where: { !altTried.contains($0.id) }) {
+            if Store.shared.settings.autoAlt, alts.contains(where: { canTry($0) }) {
                 dlog("odtwarzacz", "uszkodzony dźwięk u dostawcy – przełączam na zapasowe źródło")
                 switchAlt(auto: true, why: "Uszkodzony dźwięk u dostawcy")
                 flash("Dostawca nadaje to źródło z uszkodzonym dźwiękiem – przełączam na zapasowe", 8)
@@ -1302,7 +1324,7 @@ final class PlayerModel: NSObject, ObservableObject {
             PlayerModel.markFailed(qKey)
             ttfbNote(provKey, noDataLimit * 1.5)
             dlog("odtwarzacz", "źródło „\(title)” nie przysłało danych przez \(noDataLimit.s1) s")
-            if alts.contains(where: { !altTried.contains($0.id) }) { switchAlt(auto: true, why: "Kanał nie odpowiada u dostawcy"); return }
+            if alts.contains(where: { canTry($0) }) { switchAlt(auto: true, why: "Kanał nie odpowiada u dostawcy"); return }
             flash("Ten kanał nie odpowiada u dostawcy", 8)
             markDead("kanał nie odpowiada u dostawcy")
         }
@@ -1315,7 +1337,7 @@ final class PlayerModel: NSObject, ObservableObject {
             rescueAt = now
             // Raport 3.12.0: dane „płynęły”, ale porcjami co 2–4 s i wolniej, niż trwa obraz – ponowne uruchomienie tego samego
             // źródła nic nie dawało (trzy razy z rzędu). Gdy jest zapasowe źródło, przechodzimy na nie.
-            if Store.shared.settings.autoAlt, alts.contains(where: { !altTried.contains($0.id) }) {
+            if Store.shared.settings.autoAlt, alts.contains(where: { canTry($0) }) {
                 dlog("odtwarzacz", "strażnik: obraz stoi od \(Int(now.timeIntervalSince(s))) s, źródło nie nadąża z wysyłaniem obrazu – przechodzę na zapasowe")
                 stalls.append((s, now.timeIntervalSince(s), true, "źródło nie nadąża z wysyłaniem obrazu"))
                 switchAlt(auto: true, why: "Źródło nie nadąża z wysyłaniem obrazu")
@@ -1396,6 +1418,7 @@ final class PlayerModel: NSObject, ObservableObject {
             if flowAt != .distantPast, wall < 40 {
                 let pct = Int((f.media / wall * 100).rounded())
                 flowHist.append(pct); if flowHist.count > 240 { flowHist.removeFirst() }
+                SourceStats.shared.window(qKey, srcName, srcAcct, minutes: wall / 60, pct: pct, gap: source?.recentGap(within: wall) ?? 0)
                 // ocena z dwóch okien (30 s): źródło nadające porcjami co 10 s daje na przemian ok. 67% i 131%, choć nadąża
                 let pct2 = (pct + prevPct) / 2
                 prevPct = pct
@@ -1604,6 +1627,7 @@ final class PlayerModel: NSObject, ObservableObject {
         guard let s = stallStart else { return }
         stallStart = nil; setStalled(false)
         if dur < 1.5 { return }
+        SourceStats.shared.stall(qKey, srcName, srcAcct, dur)
         healthySince = Date(); cleanSince = Date()   // chwilowy przestój odtwarzacza, niewidoczny dla widza – nie liczymy jako zacięcie
         let gap = source?.recentGap(within: dur + 6) ?? 0
         let prov = gap >= 1.2
@@ -1623,7 +1647,7 @@ final class PlayerModel: NSObject, ObservableObject {
         // także: dwa długie zacięcia (razem co najmniej 12 s) – nie czekamy na trzecie
         let long = recent.count >= 2 && recent.reduce(0) { $0 + $1.dur } >= 12
         if Store.shared.settings.autoAlt, recent.count >= 3 || long, !alts.isEmpty, Date().timeIntervalSince(lastAltSwitch) > 120,
-           alts.contains(where: { !altTried.contains($0.id) }) {
+           alts.contains(where: { canTry($0) }) {
             switchAlt(auto: true)
         }
     }
@@ -1688,6 +1712,7 @@ final class PlayerModel: NSObject, ObservableObject {
             r += "Start kanałów (ostatnie \(starts.count)): mediana \(sorted[sorted.count / 2].s1) s, najdłuższy \(sorted[sorted.count - 1].s1) s\n"
             for x in starts.suffix(8) { r += "  „\(x.name)”: \(x.text)\n" }
         }
+        r += SourceStats.shared.report
         r += LogoStore.shared.report + EpgStats.shared.report
         r += "\n--- dziennik ---\n" + Log.shared.text()
         if !Log.shared.previous.isEmpty { r += "\n\n--- poprzednie uruchomienie aplikacji (koniec dziennika) ---\n" + Log.shared.previous }
@@ -1708,5 +1733,50 @@ struct VLCView: UIViewRepresentable {
         if vv.superview !== uiView { PlayerModel.shared.attach(uiView) }
         vv.frame = uiView.bounds
         PlayerModel.shared.avView.frame = uiView.bounds
+    }
+}
+
+/// Pomiary źródeł z ostatnich dni (jak grało każde źródło: zacięcia, niedomaganie dostawcy, przerwy w dostawie, start).
+/// Na razie tylko zbierane i pokazywane w raporcie – na ich podstawie można później zaczynać od źródła, które gra najrówniej.
+final class SourceStats {
+    private let lock = NSLock()
+    static let shared = SourceStats()
+    struct E: Codable { var name: String; var acct: String; var min = 0.0; var stalls = 0; var stallSec = 0.0; var win = 0; var low = 0; var maxGap = 0.0; var starts = 0; var startSum = 0.0; var at = 0.0 }
+    private var d: [String: E] = (try? JSONDecoder().decode([String: E].self, from: UserDefaults.standard.data(forKey: "srcStats") ?? Data())) ?? [:]
+    private var savedAt = Date()
+    private func touch(_ k: String, _ name: String, _ acct: String, _ f: (inout E) -> Void) {
+        lock.lock()
+        var e = d[k] ?? E(name: name, acct: acct)
+        e.name = name; e.acct = acct; e.at = Date().timeIntervalSince1970
+        f(&e); d[k] = e
+        let due = Date().timeIntervalSince(savedAt) > 120
+        lock.unlock()
+        if due { save() }
+    }
+    func window(_ k: String, _ name: String, _ acct: String, minutes: Double, pct: Int, gap: Double) {
+        touch(k, name, acct) { $0.min += minutes; $0.win += 1; if pct < 85 { $0.low += 1 }; $0.maxGap = max($0.maxGap, gap) }
+    }
+    func stall(_ k: String, _ name: String, _ acct: String, _ dur: Double) { touch(k, name, acct) { $0.stalls += 1; $0.stallSec += dur } }
+    func start(_ k: String, _ name: String, _ acct: String, _ secs: Double) { touch(k, name, acct) { $0.starts += 1; $0.startSum += secs } }
+    func save() {
+        lock.lock()
+        savedAt = Date()
+        let old = Date().timeIntervalSince1970 - 7 * 86400
+        d = d.filter { $0.value.at > old }
+        let snap = d
+        lock.unlock()
+        if let data = try? JSONEncoder().encode(snap) { UserDefaults.standard.set(data, forKey: "srcStats") }
+    }
+    var report: String {
+        lock.lock(); let all = d; lock.unlock()
+        let top = all.values.filter { $0.min >= 3 }.sorted { $0.min > $1.min }.prefix(14)
+        guard !top.isEmpty else { return "" }
+        var r = "Źródła – pomiary z ostatnich 7 dni (min. 3 min oglądania):\n"
+        for e in top {
+            let perH = Double(e.stalls) / max(e.min / 60, 0.05)
+            r += String(format: "  „%@” · konto „%@”: %.0f min, zacięć %.1f/h (%.0f s), dostawca nie nadążał w %d%% pomiarów, największa przerwa w dostawie %.0f s, start średnio %.1f s\n",
+                        e.name, e.acct, e.min, perH, e.stallSec, e.win > 0 ? e.low * 100 / e.win : 0, e.maxGap, e.starts > 0 ? e.startSum / Double(e.starts) : 0)
+        }
+        return r
     }
 }
