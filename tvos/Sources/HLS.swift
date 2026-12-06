@@ -159,6 +159,7 @@ final class HLS {
 
     // --- miernik napływu: ile sekund obrazu przyszło (z czasów klatek), ile odcinków zamknięto i jak długo trwały przerwy ---
     private var flowMaxTs: Int64 = -1
+    private var gapSplits = 0
     private var flowTicks: Int64 = 0
     private var flowCloses = 0
     private var flowMaxWait = 0.0
@@ -176,7 +177,7 @@ final class HLS {
 
     func reset(gen g: Int) {
         lock.lock(); defer { lock.unlock() }
-        flowMaxTs = -1; flowTicks = 0; flowCloses = 0; flowMaxWait = 0; flowMaxSeg = 0; flowLastClose = .distantPast
+        flowMaxTs = -1; gapSplits = 0; flowTicks = 0; flowCloses = 0; flowMaxWait = 0; flowMaxSeg = 0; flowLastClose = .distantPast
         interlaced = nil; spsLogged = false; floorSeq = nil; audioPid = -1; lastVideoTs = -1; audioChecked = 0; audioOffCount = 0; audioBrokenFlag = false; probe = []; probeLeft = 0; idrCount = 0; softKeyCount = 0; kindLogged = false; startMode = .normal; segs.removeAll(); bytes = 0; heldDur = 0; gen = g; nextSeq = 0; discRemoved = 0; targetDur = 2; base = Date(); mediaPos = 0; lastKeyTs = -1; gops = []; fpsN = 0; fpsEst = 0; lateScan = 0; latePesAt = 0; latePesTs = -1; preStart = Data()
         cur.removeAll(); pat = nil; pmt = nil; pmtPid = -1; videoPid = -1; videoType = 0; pmtSeen = false
         started = false; segStart = -1; firstAt = nil; pendingDisc = false; info = ""; avOK = nil
@@ -383,6 +384,25 @@ final class HLS {
                                 else if b == 0xB3 { key = true; break }
                                 k += 3
                             } else { k += 1 }
+                        }
+                    }
+                    // Przerwa w obrazie (brak klatek przez ponad 1,5 s czasu obrazu – dostawca przestał wysyłać, a po ponownym
+                    // połączeniu nadaje dalej): odcinek kończymy na ostatniej klatce przed przerwą, a następny zaczynamy
+                    // z nieciągłością. Dotąd taki odcinek obejmował całą przerwę (np. 10 s) i na stałe podnosił
+                    // EXT-X-TARGETDURATION – odtwarzacz Apple trzymał się potem ponad 30 s od nadawania do końca oglądania (raport 3.20.0).
+                    if ts >= 0, started, segStart >= 0, flowMaxTs >= 0 {
+                        var jump = ts - flowMaxTs
+                        if jump < -(Int64(1) << 32) { jump += Int64(1) << 33 }
+                        if jump > 135_000 && jump < 90000 * 30 {
+                            var span = flowMaxTs - segStart
+                            if span < -(Int64(1) << 32) { span += Int64(1) << 33 }
+                            close(Double(max(0, span)) / 90000 + 0.04)
+                            pendingDisc = true
+                            segStart = ts
+                            gapSplits += 1
+                            if gapSplits <= 3 || gapSplits % 20 == 0 {
+                                dlog("obraz", String(format: "przerwa w obrazie %.1f s – odcinek zamknięty przed przerwą, dalej z nieciągłością (zamiast odcinka obejmującego przerwę)", Double(jump) / 90000))
+                            }
                         }
                     }
                     if ts >= 0 { lastVideoTs = ts }

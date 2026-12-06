@@ -472,16 +472,23 @@ final class PlayerModel: NSObject, ObservableObject {
                 if mx > 0 && act >= mx {
                     self.flash("Dostawca zrywa połączenie: konto jest używane na innym urządzeniu (limit połączeń: \(mx)). Zamknij tam odtwarzanie.", 12)
                 }
+                // Najpierw zapasowe źródło z innego konta (raport 3.20.0: lista HLS dostawcy stanęła po 80 s z błędem HTTP 509
+                // i obraz stał 23 minuty); listę HLS dostawcy bierzemy tylko wtedy, gdy zapasowego źródła nie ma.
+                if Store.shared.settings.autoAlt, self.alts.contains(where: { !self.altTried.contains($0.id) }) {
+                    self.switchAlt(auto: true, why: "Dostawca zrywa połączenie z tym źródłem")
+                    return
+                }
                 self.openAVDirect(ch)
             }
         }
     }
 
     private var avDirect = false
+    private var directStuckAt: Date?
     private func openAVDirect(_ ch: Channel) {
         guard let lu = liveURL() else { return }
         dropAV()
-        directFallback = true; avDirect = true
+        directFallback = true; avDirect = true; directStuckAt = nil
         let u = URL(string: lu.absoluteString.replacingOccurrences(of: ".ts", with: ".m3u8"))!
         dlog("odtwarzacz", "odtwarzam listę HLS dostawcy (.m3u8) odtwarzaczem Apple")
         let asset = AVURLAsset(url: u, options: ["AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": playerUserAgent]])
@@ -604,6 +611,19 @@ final class PlayerModel: NSObject, ObservableObject {
         let name = tcs == .playing ? "odtwarzanie" : tcs == .paused ? "pauza" : "oczekiwanie na dane"
         if name != avStatus { avStatus = name; dlog("apple", "stan: \(name)") }
         let el = now.timeIntervalSince(openedAt)
+        // Lista HLS dostawcy: tu nie działa nasz nadzór nad buforem – odtwarzacz Apple potrafił po błędzie serwera
+        // przejść w pauzę i stać do końca oglądania, a w raporcie nie było ani jednego zacięcia (raport 3.20.0: 23 minuty).
+        if avDirect, avPlayed, !paused, tcs != .playing {
+            if directStuckAt == nil { directStuckAt = now; if stallStart == nil { stallStart = now; setStalled(true) } }
+            if let t = directStuckAt, now.timeIntervalSince(t) > 8, let ch = channel {
+                directStuckAt = nil
+                dlog("odtwarzacz", "lista HLS dostawcy: odtwarzacz stoi \(now.timeIntervalSince(t).s1) s (stan: \(name)) – " + (alts.isEmpty ? "uruchamiam kanał od nowa" : "przechodzę na zapasowe źródło"))
+                if let s = stallStart { endStall(now.timeIntervalSince(s)) }
+                if Store.shared.settings.autoAlt, alts.contains(where: { !altTried.contains($0.id) }) { switchAlt(auto: true, why: "Źródło przestało działać"); return }
+                playLive(ch, in: list)
+                return
+            }
+        } else if avDirect, tcs == .playing { directStuckAt = nil }
         let noSeek = !avDirect && HLS.shared.noIDR == true
         if !pictureLogged && sz.width > 0 {
             pictureLogged = true

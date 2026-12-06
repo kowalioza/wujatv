@@ -531,6 +531,19 @@ do {
         }
     }
 }
+// 9b. Przerwa w obrazie (dostawca przestał wysyłać na 10 s): odcinki nie obejmują przerwy, TARGETDURATION nie rośnie
+for (name, second) in [("z klatką kluczową po przerwie", 450..<700), ("w środku grupy klatek po przerwie", 460..<700)] {
+    gen += 1
+    h.reset(gen: gen)
+    let s = randStream(frames: 0..<200, seed: 31) + randStream(frames: second, seed: 32)
+    var i = 0
+    while i < s.count { let e = min(s.count, i + 188 * (1 + rng.int(60))); h.feed(Data(s[i..<e]), gen: gen); i = e }
+    guard let pl = h.playlist(gen: gen) else { fail("przerwa w obrazie (\(name)): lista nie powstała") }
+    guard h.targetDuration <= 2 else { fail("przerwa w obrazie (\(name)): EXT-X-TARGETDURATION wzrosła do \(h.targetDuration)") }
+    guard pl.contains("#EXT-X-DISCONTINUITY\n") else { fail("przerwa w obrazie (\(name)): brak nieciągłości w liście") }
+    print("przerwa w obrazie \(name): odcinek docelowy \(h.targetDuration) s, nieciągłość – OK")
+}
+
 // 10. Wydarzenia: ten sam mecz w różnych zapisach
 do {
     func same(_ a: String, _ b: String, _ dt: Double = 0) -> Bool { sameMatchTitles(a, b, dt: dt) }
