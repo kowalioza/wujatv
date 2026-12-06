@@ -690,22 +690,48 @@ final class ConnGate {
     /// Na takim koncie każda zmiana kanału kosztowała 4 s czekania. Po 2 takich udanych połączeniach czekamy najwyżej 1,2 s;
     /// gdy połączenie po skróconym czekaniu zostanie odrzucone – wracamy do pełnych 4 s.
     private var lagOK: [String: Int] = (UserDefaults.standard.dictionary(forKey: "connLag") as? [String: Int]) ?? [:]
-    /// konta, na których połączenie przed faktycznym zwolnieniem poprzedniego zawisa – czekamy do zwolnienia, najwyżej 8 s
-    private var strict: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "connStrict2") ?? [])
-    func maxWait(_ acct: String) -> Double { lock.lock(); defer { lock.unlock() }; return strict.contains(acct) ? 8 : (lagOK[acct] ?? 0) >= 2 ? 1.2 : 4 }
+    /// Konta, na których połączenie przed faktycznym zwolnieniem poprzedniego zawisło: czekamy dłużej (do 8 s).
+    /// Oznaczenie nie jest już trwałe (raport 3.20.0: po jednym zawieszeniu każda zmiana kanału i każde ponowne połączenie
+    /// czekały do 8 s, choć po czekaniu obraz przychodził od razu): wygasa po 20 minutach, a po udanym połączeniu
+    /// mimo „limitu czasu” skraca się do 5 s; po dwóch takich – znika.
+    private var strictAt: [String: Double] = (UserDefaults.standard.dictionary(forKey: "connStrict3") as? [String: Double]) ?? [:]
+    private var strictOK: [String: Int] = [:]
+    private func isStrict(_ acct: String) -> Bool { strictAt[acct].map { Date().timeIntervalSince1970 - $0 < 1200 } ?? false }
+    func maxWait(_ acct: String) -> Double {
+        lock.lock(); defer { lock.unlock() }
+        if isStrict(acct) { return (strictOK[acct] ?? 0) >= 1 ? 5 : 8 }
+        return (lagOK[acct] ?? 0) >= 2 ? 1.2 : 4
+    }
     func hung(_ acct: String) {
         lock.lock()
-        let new = strict.insert(acct).inserted
+        let new = !isStrict(acct)
+        strictAt[acct] = Date().timeIntervalSince1970; strictOK[acct] = 0
         lagOK[acct] = 0
-        let s = Array(strict), d = lagOK
+        let s = strictAt, d = lagOK
         lock.unlock()
-        UserDefaults.standard.set(s, forKey: "connStrict2"); UserDefaults.standard.set(d, forKey: "connLag")
-        if new { dlog("źródło", "konto: połączenie przed zwolnieniem poprzedniego zawisa – od teraz czekam na zwolnienie do 8 s") }
+        UserDefaults.standard.set(s, forKey: "connStrict3"); UserDefaults.standard.set(d, forKey: "connLag")
+        if new { dlog("źródło", "konto: połączenie przed zwolnieniem poprzedniego zawisa – przez 20 min czekam na zwolnienie do 8 s") }
     }
     func learned(_ acct: String, ok: Bool) {
         lock.lock()
+        if isStrict(acct) {
+            // połączenie po czekaniu przerwanym limitem czasu udało się: dostawca zwalnia szybciej, niż pokazuje jego API
+            var note = ""
+            if ok {
+                let n = (strictOK[acct] ?? 0) + 1
+                strictOK[acct] = n
+                if n >= 2 { strictAt[acct] = nil; note = "konto: dwa udane połączenia mimo limitu czasu – wracam do zwykłego czekania (do 4 s)" }
+                else { note = "konto: połączenie udane mimo limitu czasu – czekanie skrócone do 5 s" }
+            }
+            lagOK[acct] = 0
+            let s = strictAt, d = lagOK
+            lock.unlock()
+            UserDefaults.standard.set(s, forKey: "connStrict3"); UserDefaults.standard.set(d, forKey: "connLag")
+            if !note.isEmpty { dlog("źródło", note) }
+            return
+        }
         let before = lagOK[acct] ?? 0
-        lagOK[acct] = ok && !strict.contains(acct) ? min(5, before + 1) : 0
+        lagOK[acct] = ok ? min(5, before + 1) : 0
         let d = lagOK
         lock.unlock()
         UserDefaults.standard.set(d, forKey: "connLag")

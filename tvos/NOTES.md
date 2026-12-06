@@ -1,5 +1,3 @@
-Wersja 3.21.1 – rezerwa i pomiary źródeł.
+Wersja 3.21.2 – krótsze czekanie na zwolnienie połączenia.
 
-- Rezerwa (sprawdzone zapasowe źródło, gdy dostawca milknie) włącza się częściej: źródło wypróbowane wcześniej w tej sesji znów może być zapasowym po 10 minutach (dotąd było wykluczone do końca oglądania), a gdy gra źródło z innego konta, zapasowym jest też ten sam kanał z własnego konta. Gdy rezerwy nie ma, dziennik zapisuje dlaczego.
-- Pomiary źródeł: aplikacja zapisuje dla każdego źródła, jak grało w ostatnich 7 dniach (zacięcia na godzinę, jak często dostawca nie nadążał, największa przerwa w dostawie, średni start). Na razie tylko w raporcie – nic nie zmieniają w wyborze źródła.
-- Przerwa w obrazie nie wydłuża odcinków, zapasowe źródło przed listą HLS dostawcy (z wersji 3.21.0).
+- Oznaczenie konta „wymaga czekania do 8 s” nie jest już trwałe: wygasa po 20 minutach. Gdy połączenie po czekaniu przerwanym limitem czasu się udaje, czekanie skraca się do 5 s, a po dwóch takich połączeniach wraca do zwykłego (do 4 s). Dotąd po jednym zawieszonym połączeniu każda zmiana kanału i każde ponowne połączenie mogły czekać do 8 s.
