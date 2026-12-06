@@ -1,11 +1,11 @@
 {
- "version": "3.20.0",
- "url": "https://github.com/kowalioza/wujatv/releases/download/tv-3.20.0/WujaTV.ipa",
- "sha256": "d2d249065e7ca483177078af318ffa5f9a86862421758757c8e0d0268c0af9a3",
- "size": 20743560,
+ "version": "3.21.0",
+ "url": "https://github.com/kowalioza/wujatv/releases/download/tv-3.21.0/WujaTV.ipa",
+ "sha256": "87a45a5c8fb6663aa97dae7d4877bd8fd5623fb0d7c99d408fdd6d09774829c5",
+ "size": 20748416,
  "notes": [
-  "Jedno wydarzenie na mecz: pozycje opisujące ten sam mecz są łączone, także gdy różnią się pisownią drużyn („Atlético Madryt” / „Atletico Madrid”, „Bayern Monachium” / „Bayern Munich”), nazwą rozgrywek w tytule, stacją albo godziną startu (do 90 min). Pierwszeństwo ma terminarz ligi (dokładna godzina, wynik), a źródła i stacje są sumowane.",
-  "Źródła: kanały nazwane drużynami są szukane dla wszystkich meczów, także tych tylko z polskiego rozkładu (dotąd tylko dla lig z terminarza). Program TV kanałów sportowych jest sprawdzany dla meczów zaczynających się w ciągu godziny (dotąd 20 minut).",
-  "Strona diagnostyczna aplikacji: lista wydarzeń z przypisanymi źródłami (/wydarzenia.txt)."
+  "Opóźnienie po przerwie u dostawcy: odcinek dla odtwarzacza Apple obejmował całą przerwę (np. 10 s), co na stałe zwiększało odległość od nadawania – do ponad 40 s do końca oglądania. Teraz odcinek kończy się przed przerwą, a dalszy obraz idzie z nieciągłością; odległość od nadawania zostaje taka jak przed przerwą.",
+  "Gdy dostawca zrywa połączenie zaraz po wysłaniu danych, aplikacja najpierw przechodzi na zapasowe źródło z innego konta, a listę HLS dostawcy bierze tylko wtedy, gdy zapasowego nie ma.",
+  "Lista HLS dostawcy: gdy odtwarzacz stoi ponad 8 s (np. po błędzie serwera), aplikacja przechodzi na zapasowe źródło albo uruchamia kanał od nowa. Dotąd obraz mógł stać do końca oglądania, a raport nie pokazywał zacięcia."
  ]
 }
