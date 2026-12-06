@@ -540,7 +540,8 @@ for (name, second) in [("z klatką kluczową po przerwie", 450..<700), ("w środ
     while i < s.count { let e = min(s.count, i + 188 * (1 + rng.int(60))); h.feed(Data(s[i..<e]), gen: gen); i = e }
     guard let pl = h.playlist(gen: gen) else { fail("przerwa w obrazie (\(name)): lista nie powstała") }
     guard h.targetDuration <= 2 else { fail("przerwa w obrazie (\(name)): EXT-X-TARGETDURATION wzrosła do \(h.targetDuration)") }
-    guard pl.contains("#EXT-X-DISCONTINUITY\n") else { fail("przerwa w obrazie (\(name)): brak nieciągłości w liście") }
+    // nieciągłość: w pokazanej części listy albo policzona w EXT-X-DISCONTINUITY-SEQUENCE (gdy odcinek z nią jest już przed oknem listy)
+    guard pl.contains("#EXT-X-DISCONTINUITY\n") || !pl.contains("#EXT-X-DISCONTINUITY-SEQUENCE:0\n") else { fail("przerwa w obrazie (\(name)): brak nieciągłości w liście") }
     print("przerwa w obrazie \(name): odcinek docelowy \(h.targetDuration) s, nieciągłość – OK")
 }
 
