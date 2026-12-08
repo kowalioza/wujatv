@@ -21,7 +21,7 @@ struct HomeView: View {
         let now = Date()
         let live = events.events.filter { $0.start <= now && $0.end > now && !$0.channels.isEmpty }
         let next = events.events.filter { $0.start > now && Calendar.current.isDateInToday($0.start) && !$0.channels.isEmpty }.sorted { $0.start < $1.start }
-        return Array((live + next).prefix(3))
+        return Array((live + next).prefix(live.count >= 4 ? 4 : 3))
     }
     /// nowości tylko z „moich” kategorii (tych, które nie są ukryte w edycji list Filmy/Seriale): na zmianę film i serial
     @State private var newest: [MediaItem] = []
@@ -151,7 +151,7 @@ struct HomeView: View {
             let sport = sportNow
             if !sport.isEmpty {
                 HStack {
-                    Text("SPORT DZIŚ").font(.system(size: 19, weight: .heavy)).tracking(2).foregroundStyle(W.accentRuby)
+                    Text(sport.contains { $0.start <= Date() } ? "NA ŻYWO TERAZ · SPORT" : "SPORT DZIŚ").font(.system(size: 19, weight: .heavy)).tracking(2).foregroundStyle(W.accentRuby)
                     Spacer()
                     Button("Wydarzenia") { nav.section = .events }.buttonStyle(PillStyle()).font(.system(size: 18)).fixedSize()
                 }
@@ -167,7 +167,7 @@ struct HomeView: View {
                             }
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(e.title).font(.system(size: 22, weight: .bold)).lineLimit(1)
-                                Text((e.channels.first.map { $0.name } ?? "") + (e.channels.count > 1 ? " · źródeł: \(e.channels.count)" : ""))
+                                Text((e.detail.isEmpty ? "" : e.detail + " · ") + ((events.bestSource(e) ?? e.channels.first).map { $0.name } ?? "") + (e.channels.count > 1 ? " · źródeł: \(e.channels.count)" : ""))
                                     .font(.system(size: 17)).foregroundStyle(.secondary).lineLimit(1)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)

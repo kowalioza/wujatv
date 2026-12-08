@@ -161,8 +161,23 @@ final class EventsModel: ObservableObject {
         }.map { $0.element }
     }
 
+    /// Źródło wydarzenia do włączenia jednym kliknięciem: pierwsze na liście (kolejność po porównaniu źródeł), chyba że
+    /// niedawno nie odpowiadało albo z pomiarów ostatnich dni inne źródło tego meczu gra wyraźnie spokojniej.
+    func bestSource(_ e: LiveEvent) -> Channel? {
+        let cur = Store.shared.currentId ?? "-"
+        func key(_ c: Channel) -> String { "\(e.owners[EventsModel.ckey(c)] ?? cur):\(c.id)" }
+        let alive = e.channels.filter { !PlayerModel.failedRecently(key($0)) && !e.unsure.contains(EventsModel.ckey($0)) }
+        guard let first = alive.first ?? e.channels.first else { return nil }
+        if customOrder[e.id] != nil { return first }   // kolejność z porównania źródeł ma pierwszeństwo
+        if let me = SourceStats.shared.score(key(first)), me.min >= 10, me.bad >= 30,
+           let g = alive.compactMap({ c in SourceStats.shared.score(key(c)).map { (c, $0) } }).filter({ $0.1.min >= 10 && $0.1.bad <= me.bad / 3 }).min(by: { $0.1.bad < $1.1.bad }) {
+            return g.0
+        }
+        return first
+    }
+
     func play(_ e: LiveEvent, _ ch: Channel? = nil) {
-        guard let c = ch ?? e.channels.first else { return }
+        guard let c = ch ?? bestSource(e) else { return }
         if let pid = e.owners[EventsModel.ckey(c)], pid != Store.shared.currentId, let p = Store.shared.profiles.first(where: { $0.id == pid }) {
             // kanał z innego konta: gra przez to konto (jak zapasowe źródło), lista do przełączania – tylko on
             PlayerModel.shared.playLive(c, in: [c], source: PlayerModel.Alt(ch: c, profile: p))

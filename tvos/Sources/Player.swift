@@ -230,6 +230,21 @@ final class PlayerModel: NSObject, ObservableObject {
     private var trimReopenAt = Date.distantPast
     private var vlcBack = 0.0
     private var burstWaitLogged = false
+    // krótkie przycięcia (0,6–1,5 s): za krótkie na „zacięcie”, ale widoczne na ekranie
+    private var microN = 0, microSec = 0.0
+    private var microFor = ""
+    private func microStall(_ d: Double, _ now: Date) {
+        guard kind == .live, !paused, pictureLogged, now.timeIntervalSince(openedAt) > 5 else { return }
+        microN += 1; microSec += d
+        let gap = source?.recentGap(within: d + 4) ?? 0
+        dlog("odtwarzacz", "krótkie przycięcie \(d.s1) s (\(useAV ? "odtwarzacz Apple" : "VLC")) – " + (gap >= 1.2 ? "dostawca: przerwa w dostawie \(gap.s1) s" : "dane od dostawcy płynęły") + "; zapas \((realNow ?? cushionNow).s1) s")
+        SourceStats.shared.micro(qKey, srcName, srcAcct)
+    }
+    /// Widz zaznacza chwilę przycięcia (opcje kanału) – w dzienniku zostaje znacznik ze stanem odtwarzacza.
+    func markGlitch() {
+        dlog("widz", "▶▶▶ ZAZNACZONE PRZYCIĘCIE OBRAZU (opcje kanału): „\(srcName)” · konto „\(srcAcct)”, \(engineName), zapas \((realNow ?? cushionNow).s1) s, przerwa w dostawie z ostatnich 10 s: \((source?.recentGap(within: 10) ?? 0).s1) s")
+        flash("Zaznaczono w raporcie", 2)
+    }
     // --- VLC na stabilnych źródłach (mniejsze opóźnienie) ---
     /// źródła, które co najmniej 10 minut grały z równym napływem i bez zacięć: klucz źródła → kiedy
     private var stableSrc: [String: Double] = (UserDefaults.standard.dictionary(forKey: "stableSrc") as? [String: Double]) ?? [:]
@@ -316,13 +331,32 @@ final class PlayerModel: NSObject, ObservableObject {
     var sessionStalls: Int { stalls.count }
 
     /// Źródło, które ostatnio działało wyraźnie lepiej niż wybrany kanał (historia zacięć z 3 dni).
+    private var betterWhy = ""
     private func betterSource(for ch: Channel) -> Alt? {
         let st = Store.shared, cur = st.currentId ?? "-"
-        guard st.qLevel("\(cur):\(ch.id)") == 3 else { return nil }
         let cands = MainActor.assumeIsolated {
             Library.shared.siblings(of: ch).map { Alt(ch: $0, profile: nil) } + Library.shared.foreignSiblings(of: ch).map { Alt(ch: $1, profile: $0) }
         }
-        return cands.first { st.qLevel("\($0.profile?.id ?? cur):\($0.ch.id)") == 1 }
+        func key(_ a: Alt) -> String { "\(a.profile?.id ?? cur):\(a.ch.id)" }
+        if st.qLevel("\(cur):\(ch.id)") == 3, let b = cands.first(where: { st.qLevel(key($0)) == 1 }) { betterWhy = "ostatnio często się zacinał"; return b }
+        // Pomiary z ostatnich 7 dni: zaczynamy od innego wariantu tylko przy wyraźnej, zmierzonej różnicy –
+        // oba źródła oglądane co najmniej 10 minut, wybrane wyraźnie dokuczliwe, a tamto co najmniej trzykrotnie spokojniejsze.
+        let mineKey = "\(cur):\(ch.id)"
+        if let me = SourceStats.shared.score(mineKey), me.min >= 10, me.bad >= 30 {
+            let good = cands.filter { !PlayerModel.failedRecently(key($0)) }
+                .compactMap { a in SourceStats.shared.score(key(a)).map { (a, $0) } }
+                .filter { $0.1.min >= 10 && $0.1.bad <= me.bad / 3 }
+                .min { $0.1.bad < $1.1.bad }
+            if let g = good { betterWhy = "w ostatnich dniach grał wyraźnie gorzej niż to źródło"; return g.0 }
+        }
+        // Płynniejszy ruch: wybrane źródło ma 25/30 klatek, a inny wariant 50/60 i z pomiarów gra nie gorzej
+        if let f = srcFps[mineKey], f > 0, f < 48 {
+            let meBad = SourceStats.shared.score(mineKey)?.bad ?? 0
+            if let g = cands.first(where: { a in
+                (srcFps[key(a)] ?? 0) >= 48 && !PlayerModel.failedRecently(key(a)) && (SourceStats.shared.score(key(a)).map { $0.min >= 10 && $0.bad <= meBad + 5 } ?? false)
+            }) { betterWhy = "ma mniej klatek na sekundę niż to źródło, które gra równie stabilnie"; return g }
+        }
+        return nil
     }
 
     func playLive(_ ch: Channel, in list: [Channel], source alt0: Alt? = nil) {
@@ -334,8 +368,8 @@ final class PlayerModel: NSObject, ObservableObject {
         if insist { dlog("odtwarzacz", "„\(ch.name)” wybrany ponownie – włączam ten kanał mimo historii zacięć"); swappedCh = nil }
         if alt == nil, !autoPicking, !deadRetry, !insist, Store.shared.settings.autoAlt, let b = betterSource(for: ch) {
             swappedCh = ch.id; swappedAt = Date()
-            dlog("odtwarzacz", "„\(ch.name)” ostatnio często się zacinał – zaczynam od źródła, które działało lepiej: „\(b.ch.name)”\(b.profile.map { " (konto „\($0.name)”)" } ?? "")")
-            flash("Ten kanał ostatnio się zacinał – włączam źródło, które działało lepiej. Wybierz go ponownie, aby włączyć mimo to.", 7)
+            dlog("odtwarzacz", "„\(ch.name)” \(betterWhy) – zaczynam od: „\(b.ch.name)”\(b.profile.map { " (konto „\($0.name)”)" } ?? "")")
+            flash("Włączam źródło tego kanału, które gra lepiej. Wybierz kanał ponownie, aby włączyć dokładnie ten.", 7)
             if b.profile == nil { autoPicking = true; playLive(b.ch, in: list); autoPicking = false; return }
             alt = b
         }
@@ -381,6 +415,7 @@ final class PlayerModel: NSObject, ObservableObject {
         // historia zacięć zostaje, gdy to samo źródło jest tylko uruchamiane od nowa (strażnik, powrót do nadawania) –
         // inaczej kolejne zacięcia nigdy nie sumowały się do progu przejścia na zapasowe źródło
         if qKey != stallsFor { stalls = []; stallsFor = qKey }
+        if qKey != microFor { microN = 0; microSec = 0; microFor = qKey }
         flowAt = .distantPast; flowHist = []; healthySince = Date(); trimAt = nil; burstWaitLogged = false; prevPct = 100
         vlcByStable = false; stableLogged = false; cleanSince = Date()
         sessionAt = Date(); minuteAt = Date(); stallStart = nil; setStalled(false); epg = []; memBase = 0
@@ -672,6 +707,7 @@ final class PlayerModel: NSObject, ObservableObject {
         let shown = realNow ?? c
         if abs(shown - stats.cushion) >= 0.5 { stats.cushion = shown }
         if tcs == .playing {
+            if avPlayed, stallStart == nil, let w = avWait { let d = now.timeIntervalSince(w); if d >= 0.5 && d < 1.6 { microStall(d, now) } }
             avPlayed = true; avWait = nil
             if starting, el > 3 { starting = false }
             if let s = stallStart { endStall(now.timeIntervalSince(s)); avCatchAt = now }
@@ -1261,7 +1297,7 @@ final class PlayerModel: NSObject, ObservableObject {
             }
             Store.shared.qAdd(qKey, minutes: Date().timeIntervalSince(minuteAt) / 60)
             let total = stalls.reduce(0) { $0 + $1.dur }
-            dlog("odtwarzacz", "koniec oglądania „\(title)”: \(Int(Date().timeIntervalSince(sessionAt))) s, zacięcia: \(stalls.count) (\(total.s1) s)")
+            dlog("odtwarzacz", "koniec oglądania „\(title)”: \(Int(Date().timeIntervalSince(sessionAt))) s, zacięcia: \(stalls.count) (\(total.s1) s), krótkie przycięcia: \(microN) (\(microSec.s1) s)")
         }
         if kind == .vod, let k = vodKey {
             let t = max(Double(vlc.time.intValue) / 1000, vodLastPos), len = duration
@@ -1537,6 +1573,7 @@ final class PlayerModel: NSObject, ObservableObject {
         }
         // --- zacięcia: czas obrazu nie idzie do przodu, a nie jest pauza ---
         if t != lastT && t > 0 {
+            if lastT > 0, stallStart == nil, st != .paused { let d = now.timeIntervalSince(lastMove); if d >= 0.7 && d < 1.6 { microStall(d, now) } }
             lastT = t; lastMove = now
             if let s = stallStart {
                 let d = now.timeIntervalSince(s) + 0.5
@@ -1700,7 +1737,7 @@ final class PlayerModel: NSObject, ObservableObject {
             let gi = HLS.shared.gopInfo
             if !gi.isEmpty { r += "Strumień: \(gi)\n" }
             r += "Ekran: \(UIScreen.main.maximumFramesPerSecond) Hz, obraz \(stats.fps) kl/s\(HLS.shared.isInterlaced == true ? " z przeplotem" : "")\(dispNote.isEmpty ? "" : " – " + dispNote)\n"
-            r += "Zacięcia w tej sesji: \(stalls.count)\n"
+            r += "Zacięcia w tej sesji: \(stalls.count), krótkie przycięcia (0,5–1,5 s): \(microN)\n"
             if !flowHist.isEmpty {
                 let low = flowHist.filter { $0 < 90 }.count
                 r += "Napływ obrazu (okna 15 s): \(flowHist.count) pomiarów, najmniej \(flowHist.min() ?? 0)%, poniżej 90%: \(low)\n"
@@ -1741,7 +1778,7 @@ struct VLCView: UIViewRepresentable {
 final class SourceStats {
     private let lock = NSLock()
     static let shared = SourceStats()
-    struct E: Codable { var name: String; var acct: String; var min = 0.0; var stalls = 0; var stallSec = 0.0; var win = 0; var low = 0; var maxGap = 0.0; var starts = 0; var startSum = 0.0; var at = 0.0 }
+    struct E: Codable { var name: String; var acct: String; var min = 0.0; var stalls = 0; var stallSec = 0.0; var win = 0; var low = 0; var maxGap = 0.0; var starts = 0; var startSum = 0.0; var at = 0.0; var micro: Int? = nil }
     private var d: [String: E] = (try? JSONDecoder().decode([String: E].self, from: UserDefaults.standard.data(forKey: "srcStats") ?? Data())) ?? [:]
     private var savedAt = Date()
     private func touch(_ k: String, _ name: String, _ acct: String, _ f: (inout E) -> Void) {
@@ -1757,6 +1794,14 @@ final class SourceStats {
         touch(k, name, acct) { $0.min += minutes; $0.win += 1; if pct < 85 { $0.low += 1 }; $0.maxGap = max($0.maxGap, gap) }
     }
     func stall(_ k: String, _ name: String, _ acct: String, _ dur: Double) { touch(k, name, acct) { $0.stalls += 1; $0.stallSec += dur } }
+    func micro(_ k: String, _ name: String, _ acct: String) { touch(k, name, acct) { $0.micro = ($0.micro ?? 0) + 1 } }
+    /// Ocena źródła z pomiarów: minuty oglądania i „dokuczliwość” na godzinę (sekundy zacięć + krótkie przycięcia + niedomaganie dostawcy).
+    func score(_ k: String) -> (min: Double, bad: Double)? {
+        lock.lock(); defer { lock.unlock() }
+        guard let e = d[k], e.min >= 1 else { return nil }
+        let h = e.min / 60
+        return (e.min, (e.stallSec + 0.7 * Double(e.micro ?? 0)) / h + (e.win > 0 ? Double(e.low * 100 / e.win) : 0) * 0.5)
+    }
     func start(_ k: String, _ name: String, _ acct: String, _ secs: Double) { touch(k, name, acct) { $0.starts += 1; $0.startSum += secs } }
     func save() {
         lock.lock()
@@ -1774,7 +1819,7 @@ final class SourceStats {
         var r = "Źródła – pomiary z ostatnich 7 dni (min. 3 min oglądania):\n"
         for e in top {
             let perH = Double(e.stalls) / max(e.min / 60, 0.05)
-            r += String(format: "  „%@” · konto „%@”: %.0f min, zacięć %.1f/h (%.0f s), dostawca nie nadążał w %d%% pomiarów, największa przerwa w dostawie %.0f s, start średnio %.1f s\n",
+            r += String(format: "  „%@” · konto „%@”: %.0f min, zacięć %.1f/h (%.0f s), krótkich przycięć \(e.micro ?? 0), dostawca nie nadążał w %d%% pomiarów, największa przerwa w dostawie %.0f s, start średnio %.1f s\n",
                         e.name, e.acct, e.min, perH, e.stallSec, e.win > 0 ? e.low * 100 / e.win : 0, e.maxGap, e.starts > 0 ? e.startSum / Double(e.starts) : 0)
         }
         return r

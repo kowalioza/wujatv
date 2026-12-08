@@ -1,3 +1,6 @@
-Wersja 3.21.2 – krótsze czekanie na zwolnienie połączenia.
+Wersja 3.22.0.
 
-- Oznaczenie konta „wymaga czekania do 8 s” nie jest już trwałe: wygasa po 20 minutach. Gdy połączenie po czekaniu przerwanym limitem czasu się udaje, czekanie skraca się do 5 s, a po dwóch takich połączeniach wraca do zwykłego (do 4 s). Dotąd po jednym zawieszonym połączeniu każda zmiana kanału i każde ponowne połączenie mogły czekać do 8 s.
+- Krótkie przycięcia (0,5–1,5 s) są teraz liczone i zapisywane w dzienniku z przyczyną (dostawca czy odtwarzacz); widać je w raporcie i w pomiarach źródeł.
+- Opcje kanału → „Zaznacz przycięcie”: jedno kliknięcie zapisuje tę chwilę w raporcie razem ze stanem odtwarzacza.
+- Start od lepszego źródła na podstawie pomiarów z ostatnich 7 dni: gdy wybrany kanał grał wyraźnie gorzej niż inny jego wariant (oba oglądane co najmniej 10 minut) albo ma 25/30 klatek, a równie stabilny wariant 50/60 – aplikacja zaczyna od lepszego. Ponowny wybór kanału w ciągu 2 minut włącza dokładnie ten wybrany.
+- Start: sekcja sportu pokazuje trwające mecze jako „Na żywo teraz” (do 4), z wynikiem, i włącza najlepsze znane źródło meczu.

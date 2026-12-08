@@ -463,6 +463,7 @@ struct LiveOverlay: View {
                 Text("Opcje kanału").font(.system(size: 40, weight: .heavy)).padding(.bottom, 6)
                 if p.timeshift { opt(8, "Wróć do nadawania", "oglądasz z opóźnieniem po pauzie", "włącz") { p.backToLive(); closePanel() } }
                 opt(0, "Poprzedni kanał", "wróć do ostatnio oglądanego", "włącz") { p.prevChannel(); closePanel() }
+                opt(7, "Zaznacz przycięcie", "zapisuje tę chwilę w raporcie", "zaznacz") { p.markGlitch(); closePanel() }
                 opt(1, "Źródło", p.alts.isEmpty ? "ten kanał ma jedno źródło" : "zapasowych: \(p.alts.count), także z innego konta", p.alts.isEmpty ? "–" : "zmień") { p.switchAlt() }
                 opt(2, "Dźwięk", "ścieżki dźwięku tego kanału", "\(max(p.audioTracks.count, 1))") { audio = true }
                 opt(3, "Napisy", "napisy nadawane z kanałem", p.subTracks.isEmpty ? "brak" : "\(p.subTracks.count)") { subs = true }
