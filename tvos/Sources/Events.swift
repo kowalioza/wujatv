@@ -169,11 +169,14 @@ final class EventsModel: ObservableObject {
         let alive = e.channels.filter { !PlayerModel.failedRecently(key($0)) && !e.unsure.contains(EventsModel.ckey($0)) }
         guard let first = alive.first ?? e.channels.first else { return nil }
         if customOrder[e.id] != nil { return first }   // kolejność z porównania źródeł ma pierwszeństwo
-        if let me = SourceStats.shared.score(key(first)), me.min >= 10, me.bad >= 30,
-           let g = alive.compactMap({ c in SourceStats.shared.score(key(c)).map { (c, $0) } }).filter({ $0.1.min >= 10 && $0.1.bad <= me.bad / 3 }).min(by: { $0.1.bad < $1.1.bad }) {
-            return g.0
+        guard let me = SourceStats.shared.score(key(first)), me.min >= 10, me.bad >= 30 else { return first }
+        var best: Channel? = nil
+        var bestBad: Double = me.bad / 3
+        for c in alive {
+            guard let sc = SourceStats.shared.score(key(c)), sc.min >= 10, sc.bad <= bestBad else { continue }
+            best = c; bestBad = sc.bad
         }
-        return first
+        return best ?? first
     }
 
     func play(_ e: LiveEvent, _ ch: Channel? = nil) {

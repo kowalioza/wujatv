@@ -343,18 +343,27 @@ final class PlayerModel: NSObject, ObservableObject {
         // oba źródła oglądane co najmniej 10 minut, wybrane wyraźnie dokuczliwe, a tamto co najmniej trzykrotnie spokojniejsze.
         let mineKey = "\(cur):\(ch.id)"
         if let me = SourceStats.shared.score(mineKey), me.min >= 10, me.bad >= 30 {
-            let good = cands.filter { !PlayerModel.failedRecently(key($0)) }
-                .compactMap { a in SourceStats.shared.score(key(a)).map { (a, $0) } }
-                .filter { $0.1.min >= 10 && $0.1.bad <= me.bad / 3 }
-                .min { $0.1.bad < $1.1.bad }
-            if let g = good { betterWhy = "w ostatnich dniach grał wyraźnie gorzej niż to źródło"; return g.0 }
+            var best: Alt? = nil
+            var bestBad: Double = me.bad / 3
+            for a in cands {
+                let k = key(a)
+                if PlayerModel.failedRecently(k) { continue }
+                guard let sc = SourceStats.shared.score(k), sc.min >= 10, sc.bad <= bestBad else { continue }
+                best = a; bestBad = sc.bad
+            }
+            if let g = best { betterWhy = "w ostatnich dniach grał wyraźnie gorzej niż to źródło"; return g }
         }
         // Płynniejszy ruch: wybrane źródło ma 25/30 klatek, a inny wariant 50/60 i z pomiarów gra nie gorzej
         if let f = srcFps[mineKey], f > 0, f < 48 {
-            let meBad = SourceStats.shared.score(mineKey)?.bad ?? 0
-            if let g = cands.first(where: { a in
-                (srcFps[key(a)] ?? 0) >= 48 && !PlayerModel.failedRecently(key(a)) && (SourceStats.shared.score(key(a)).map { $0.min >= 10 && $0.bad <= meBad + 5 } ?? false)
-            }) { betterWhy = "ma mniej klatek na sekundę niż to źródło, które gra równie stabilnie"; return g }
+            let meBad: Double = SourceStats.shared.score(mineKey)?.bad ?? 0
+            for a in cands {
+                let k = key(a)
+                let fps: Int = srcFps[k] ?? 0
+                if fps < 48 || PlayerModel.failedRecently(k) { continue }
+                guard let sc = SourceStats.shared.score(k), sc.min >= 10, sc.bad <= meBad + 5 else { continue }
+                betterWhy = "ma mniej klatek na sekundę niż to źródło, które gra równie stabilnie"
+                return a
+            }
         }
         return nil
     }

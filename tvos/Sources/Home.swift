@@ -16,6 +16,13 @@ struct HomeView: View {
     private var continueItems: [Store.RecentVod] {
         Array(store.recentVod.filter { let p = store.progress($0.key); return p > 0.01 && p < 0.95 }.prefix(5))
     }
+    private func sportTitle(_ l: [LiveEvent]) -> String { l.contains { $0.start <= Date() } ? "NA ŻYWO TERAZ · SPORT" : "SPORT DZIŚ" }
+    private func sportLine(_ e: LiveEvent) -> String {
+        var t = e.detail.isEmpty ? "" : e.detail + " · "
+        t += (events.bestSource(e) ?? e.channels.first)?.name ?? ""
+        if e.channels.count > 1 { t += " · źródeł: \(e.channels.count)" }
+        return t
+    }
     /// trwające wydarzenia, potem najbliższe dzisiejsze
     private var sportNow: [LiveEvent] {
         let now = Date()
@@ -151,7 +158,7 @@ struct HomeView: View {
             let sport = sportNow
             if !sport.isEmpty {
                 HStack {
-                    Text(sport.contains { $0.start <= Date() } ? "NA ŻYWO TERAZ · SPORT" : "SPORT DZIŚ").font(.system(size: 19, weight: .heavy)).tracking(2).foregroundStyle(W.accentRuby)
+                    Text(sportTitle(sport)).font(.system(size: 19, weight: .heavy)).tracking(2).foregroundStyle(W.accentRuby)
                     Spacer()
                     Button("Wydarzenia") { nav.section = .events }.buttonStyle(PillStyle()).font(.system(size: 18)).fixedSize()
                 }
@@ -167,7 +174,7 @@ struct HomeView: View {
                             }
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(e.title).font(.system(size: 22, weight: .bold)).lineLimit(1)
-                                Text((e.detail.isEmpty ? "" : e.detail + " · ") + ((events.bestSource(e) ?? e.channels.first).map { $0.name } ?? "") + (e.channels.count > 1 ? " · źródeł: \(e.channels.count)" : ""))
+                                Text(sportLine(e))
                                     .font(.system(size: 17)).foregroundStyle(.secondary).lineLimit(1)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
