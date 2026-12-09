@@ -313,6 +313,13 @@ final class PlayerModel: NSObject, ObservableObject {
                      + "w tym wypróbowanych w ostatnich 10 min lub niedawno niedziałających \(other.filter { !canTry($0) }.count)")
             }
         }
+        // Źródło milczy od 20 s i nie ma sprawdzonego zapasu: zamiast zamrożonej klatki plansza „Brak sygnału”
+        // i ponawianie co 20 s od nowa (raport 3.22.0: po zaniku źródła obraz stał 2 min 44 s bez żadnej informacji).
+        if stalled >= 20, noSignal == nil, altCheck == nil, altVerified == nil, (source?.recentGap(within: 20) ?? 0) >= 18 {
+            dlog("odtwarzacz", "obraz stoi \(stalled.s1) s, źródło milczy i nie ma działającego zapasu")
+            markDead("źródło przestało nadawać")
+            return false
+        }
         if let a = altVerified, stalled >= 5, silent, let ch = channel {
             altVerified = nil
             stalls.append((s, stalled, true, "źródło przestało wysyłać obraz"))
@@ -1305,6 +1312,11 @@ final class PlayerModel: NSObject, ObservableObject {
                 dlog("odtwarzacz", "dostawca: największa przerwa w tej sesji \(g.s1) s, typowa dla konta \((d[provKey] ?? 0).s1) s")
             }
             Store.shared.qAdd(qKey, minutes: Date().timeIntervalSince(minuteAt) / 60)
+            // postój trwający w chwili zakończenia też jest zacięciem (dotąd sesja zakończona stojącym obrazem miała „zacięcia: 0”)
+            if let s0 = stallStart {
+                let d = Date().timeIntervalSince(s0)
+                if d >= 1.5 { stalls.append((s0, d, true, "źródło przestało nadawać")); SourceStats.shared.stall(qKey, srcName, srcAcct, d) }
+            }
             let total = stalls.reduce(0) { $0 + $1.dur }
             dlog("odtwarzacz", "koniec oglądania „\(title)”: \(Int(Date().timeIntervalSince(sessionAt))) s, zacięcia: \(stalls.count) (\(total.s1) s), krótkie przycięcia: \(microN) (\(microSec.s1) s)")
         }
