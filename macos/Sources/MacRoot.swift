@@ -35,11 +35,11 @@ struct MButton: ButtonStyle {
         configuration.label
             .font(.system(size: 13, weight: primary ? .bold : .semibold))
             .foregroundStyle(primary ? M.dark : W.textPrimary)
-            .padding(.horizontal, 14).frame(height: 32)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(primary ? M.light : M.row))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(primary ? Color.clear : M.line2, lineWidth: 1))
+            .padding(.horizontal, 16).frame(height: 34)
+            .background(Capsule().fill(primary ? M.light : M.row))
+            .overlay(Capsule().strokeBorder(primary ? Color.clear : M.line2, lineWidth: 1))
             .opacity(configuration.isPressed ? 0.7 : 1)
-            .contentShape(Rectangle())
+            .contentShape(Capsule())
     }
 }
 
@@ -466,5 +466,35 @@ struct MacProfileForm: View {
             busy = false
             err = "Nie udało się zalogować: \(error.localizedDescription)"
         }
+    }
+}
+
+/// Karta-przycisk (wydarzenia): panel z obramowaniem, które rozjaśnia się po najechaniu.
+struct MCardButton: ButtonStyle {
+    var radius: CGFloat = 16
+    func makeBody(configuration: Configuration) -> some View { CardBody(configuration: configuration, radius: radius) }
+    struct CardBody: View {
+        let configuration: Configuration
+        let radius: CGFloat
+        @State private var hover = false
+        var body: some View {
+            configuration.label
+                .background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(hover ? Color(hex: "#1C1C24") : M.panel))
+                .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(hover ? Color.white.opacity(0.3) : M.line, lineWidth: 1))
+                .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+                .opacity(configuration.isPressed ? 0.8 : 1)
+                .onHover { hover = $0 }
+        }
+    }
+}
+
+/// Pole filtra w stylu górnej wyszukiwarki.
+struct MField: ViewModifier {
+    var width: CGFloat? = nil
+    func body(content: Content) -> some View {
+        content.textFieldStyle(.plain).font(.system(size: 13))
+            .padding(.horizontal, 14).frame(width: width, height: 32)
+            .background(Capsule().fill(Color.white.opacity(0.07)))
+            .overlay(Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
     }
 }

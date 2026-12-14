@@ -31,13 +31,10 @@ struct MacMedia: View {
             Rectangle().fill(Color(hex: "#26262E")).frame(width: 1)
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 10) {
+                    Text(catName).font(.system(size: 19, weight: .heavy)).lineLimit(1)
                     Text("\(shown.count)").font(.system(size: 12)).foregroundStyle(M.dim)
                     Spacer()
-                    TextField(movies ? "Szukaj filmu…" : "Szukaj serialu…", text: $q)
-                        .textFieldStyle(.plain).font(.system(size: 13))
-                        .padding(.horizontal, 10).frame(width: 220, height: 30)
-                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(M.row))
-                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(M.line2, lineWidth: 1))
+                    TextField(movies ? "Szukaj w tej kategorii…" : "Szukaj w tej kategorii…", text: $q).modifier(MField(width: 240))
                     Button { sort = (sort + 1) % Self.sorts.count } label: { Label(Self.sorts[sort], systemImage: "arrow.up.arrow.down") }.buttonStyle(MButton())
                 }
                 ScrollView {
@@ -73,6 +70,13 @@ struct MacMedia: View {
         }
     }
 
+    private var catName: String {
+        switch cat {
+        case "*all": return movies ? "Wszystkie filmy" : "Wszystkie seriale"
+        case "*fav": return "Moja lista"
+        default: return (movies ? lib.vodCats : lib.seriesCats).first { $0.id == cat }.map { cleanCat(store.name(store.editKey(sec, "cats"), $0.id, $0.name)) } ?? ""
+        }
+    }
     private func cleanCat(_ n: String) -> String { let c = cleanTitle(n).title; return c.isEmpty ? n : c }
 
     private func catRow(_ t: String, _ id: String, _ n: Int) -> some View {

@@ -22,9 +22,9 @@ struct MacEvents: View {
                         Button { Task { await m.refresh(force: true) } } label: { Label("Odśwież", systemImage: "arrow.clockwise") }.buttonStyle(MButton())
                     }
                     if !m.info.isEmpty { Text(m.info).font(.system(size: 13)).foregroundStyle(M.soft) }
-                    section("TRWA TERAZ", live, now: now, live: true)
-                    section("ZA CHWILĘ / DZISIAJ", Array(today.prefix(60)), now: now, live: false)
-                    section("JUTRO", Array(tomorrow.prefix(60)), now: now, live: false)
+                    section("Trwa teraz", live, now: now, live: true)
+                    section("Za chwilę i dzisiaj", Array(today.prefix(60)), now: now, live: false)
+                    section("Jutro", Array(tomorrow.prefix(60)), now: now, live: false)
                     if !m.loading && m.events.isEmpty && m.info.isEmpty {
                         Text("Brak wydarzeń w programie TV. Słowa kluczowe i kategorie ustawisz w przeglądarce (Centrum wydarzeń).").font(.system(size: 13)).foregroundStyle(M.soft)
                     }
@@ -39,7 +39,7 @@ struct MacEvents: View {
     @ViewBuilder private func section(_ title: String, _ list: [LiveEvent], now: Date, live: Bool) -> some View {
         if !list.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                MLabel(title)
+                Text(title).font(.system(size: 19, weight: .heavy))
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 250, maximum: 340), spacing: 12)], alignment: .leading, spacing: 12) {
                     ForEach(list) { e in card(e, now: now, live: live) }
                 }
@@ -73,14 +73,11 @@ struct MacEvents: View {
                 if live { ThinProgress(value: now.timeIntervalSince(e.start) / max(1, e.end.timeIntervalSince(e.start))) }
                 else if !e.channels.isEmpty { Text(m.reminders[e.id] != nil ? "Przypomnienie ustawione – klik usuwa" : "Klik – przypomnij").font(.system(size: 11)).foregroundStyle(M.dim) }
             }
-            .padding(12)
+            .padding(14)
             .frame(maxWidth: .infinity, alignment: .topLeading)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(M.panel))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(M.line, lineWidth: 1))
             .opacity(e.channels.isEmpty ? 0.5 : 1)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(MCardButton())
         .contextMenu {
             ForEach(Array(e.channels.prefix(14).enumerated()), id: \.offset) { _, ch in Button(m.label(e, ch)) { m.play(e, ch) } }
             if e.channels.count > 1 { Button("Porównaj źródła…") { pick = e } }

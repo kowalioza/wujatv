@@ -49,11 +49,7 @@ struct MacLive: View {
                 Spacer()
                 Text("\(shown.count) kanałów").font(.system(size: 12)).foregroundStyle(M.dim)
             }
-            TextField("Szukaj kanału…", text: $q)
-                .textFieldStyle(.plain).font(.system(size: 13))
-                .padding(.horizontal, 10).frame(height: 30)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(M.row))
-                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(M.line2, lineWidth: 1))
+            TextField("Szukaj kanału w tej kategorii…", text: $q).modifier(MField())
             if let e = lib.error {
                 Text("Nie udało się wczytać list: \(e)").font(.system(size: 12)).foregroundStyle(W.bad)
                 Button("Spróbuj ponownie") { Task { await lib.load(force: true) } }.buttonStyle(MButton())
@@ -283,9 +279,8 @@ struct MacAudioMenu: View {
             ForEach(tracks, id: \.0) { t in Button(t.1) { p.setAudio(t.0) } }
         } label: { Text("Dźwięk").font(.system(size: 13, weight: .semibold)) }
         .menuStyle(.borderlessButton).fixedSize()
-        .padding(.horizontal, 12).frame(height: 32)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(M.row))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(M.line2, lineWidth: 1))
+        .padding(.horizontal, 12).frame(height: 34)
+        .overlay(Capsule().strokeBorder(M.line2, lineWidth: 1))
     }
 }
 

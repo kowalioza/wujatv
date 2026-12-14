@@ -1,3 +1,4 @@
+- Wydarzenia, Filmy, Seriale, Ustawienia i nakładka pełnego ekranu dopasowane do nowego stylu (zaokrąglone przyciski i pola, karty z podświetleniem po najechaniu).
 - Nowy wygląd aplikacji: wąska szyna z ikonami (logo i nazwa u góry), górny pasek z wyszukiwarką, ekran Start z kaflami.
 - Dolny pasek odtwarzania: kanał gra dalej podczas przeglądania innych zakładek (miniatura, zmiana kanału, pauza, źródło, głośność, pełny ekran). Esc z pełnego ekranu wraca do okna bez przerywania kanału.
 - Live TV: kategorie ze złotym zaznaczeniem, większy odtwarzacz, sterowanie przeniesione do dolnego paska.

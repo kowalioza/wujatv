@@ -66,8 +66,8 @@ struct MacPlayerOverlay: View {
                     Text(p.paused ? "PAUZA" : (p.timeshift ? "Z OPÓŹNIENIEM" : "NA ŻYWO")).font(.system(size: 12, weight: .heavy))
                     Text("zapas \(Int(st.cushion.rounded())) s").font(.system(size: 12)).foregroundStyle(M.soft)
                 }
-                .padding(.horizontal, 12).frame(height: 34)
-                .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(M.bg.opacity(0.85)))
+                .padding(.horizontal, 14).frame(height: 38)
+                .background(Capsule().fill(M.bg.opacity(0.85)))
             }
             Spacer()
             Button { ui.panel = ui.panel == .keys ? .none : .keys } label: { Label("Skróty", systemImage: "keyboard") }.buttonStyle(MGlass())
@@ -112,8 +112,8 @@ struct MacPlayerOverlay: View {
             }
         }
         .padding(.horizontal, 18).padding(.vertical, 14)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(M.panel.opacity(0.94)))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(M.line, lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(M.panel.opacity(0.94)))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(M.line, lineWidth: 1))
     }
     private var liveLine: String {
         if p.zapPreview != nil { return p.zapEpg?.title ?? "Przełączam…" }
@@ -133,9 +133,9 @@ struct MacPlayerOverlay: View {
             Image(systemName: ui.volume < 0.01 ? "speaker.slash.fill" : "speaker.wave.2.fill").font(.system(size: 12))
             Slider(value: Binding(get: { ui.volume }, set: { ui.setVolume($0) }), in: 0...1).frame(width: 90).controlSize(.small)
         }
-        .padding(.horizontal, 10).frame(height: 34)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(M.bg.opacity(0.7)))
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.28), lineWidth: 1))
+        .padding(.horizontal, 12).frame(height: 38)
+        .background(Capsule().fill(M.bg.opacity(0.7)))
+        .overlay(Capsule().strokeBorder(Color.white.opacity(0.28), lineWidth: 1))
     }
 
     // MARK: dolny pasek – film / odcinek
@@ -169,8 +169,8 @@ struct MacPlayerOverlay: View {
             .font(.system(size: 12)).foregroundStyle(Color(hex: "#D2D2D7"))
         }
         .padding(.horizontal, 18).padding(.vertical, 14)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(M.panel.opacity(0.94)))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(M.line, lineWidth: 1))
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(M.panel.opacity(0.94)))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(M.line, lineWidth: 1))
     }
     private var vodTitle: String {
         let name = p.vodShowName.isEmpty ? p.title : p.vodShowName
@@ -199,8 +199,8 @@ struct MacPlayerOverlay: View {
             .padding(14)
             .frame(width: w)
             .frame(maxHeight: .infinity, alignment: .top)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(M.panel.opacity(0.96)))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(M.line, lineWidth: 1))
+            .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(M.panel.opacity(0.96)))
+            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(M.line, lineWidth: 1))
             .padding(.top, 70).padding(.bottom, 130).padding(.horizontal, 20)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: edge)
     }
@@ -322,11 +322,11 @@ struct MGlass: ButtonStyle {
         configuration.label
             .font(.system(size: 13, weight: .semibold))
             .foregroundStyle(primary ? M.dark : W.textPrimary)
-            .padding(.horizontal, 12).frame(minWidth: 34, minHeight: 34)
-            .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(primary ? M.light : M.bg.opacity(0.7)))
-            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(primary ? Color.clear : Color.white.opacity(0.28), lineWidth: 1))
+            .padding(.horizontal, 13).frame(minWidth: 38, minHeight: 38)
+            .background(Capsule().fill(primary ? M.light : M.bg.opacity(0.7)))
+            .overlay(Capsule().strokeBorder(primary ? Color.clear : Color.white.opacity(0.28), lineWidth: 1))
             .opacity(configuration.isPressed ? 0.7 : 1)
-            .contentShape(Rectangle())
+            .contentShape(Capsule())
     }
 }
 
