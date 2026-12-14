@@ -37,6 +37,11 @@ jobs:
         run: |
           # własna maszyna: narzędzia z Homebrew są już zainstalowane (ścieżka dla usługi działającej w tle)
           for d in /opt/homebrew/bin /usr/local/bin; do [ -d "$d" ] && echo "$d" >> "$GITHUB_PATH" && export PATH="$d:$PATH"; done
+          # własna maszyna: gdy system wskazuje same narzędzia wiersza poleceń, używamy pełnego Xcode (bez zmiany ustawień systemu)
+          if xcode-select -p | grep -q CommandLineTools && [ -d /Applications/Xcode.app ]; then
+            echo "DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer" >> "$GITHUB_ENV"
+            export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+          fi
           command -v xcodegen >/dev/null || brew install xcodegen
           command -v pod >/dev/null || brew install cocoapods
           command -v gh >/dev/null || brew install gh
