@@ -1,5 +1,9 @@
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit
+#endif
 
 /// Jedno krótkie połączenie ze źródłem: czytamy transmisję, aż dojdziemy do najświeższego obrazu (zwykle 3–6 s).
 final class ProbeRun: NSObject, URLSessionDataDelegate {
@@ -310,6 +314,7 @@ final class SourceProbe: ObservableObject {
 }
 
 /// Wybór źródła wydarzenia z porównaniem jakości i opóźnienia.
+#if os(tvOS)
 struct EventSourcesView: View {
     let event: LiveEvent
     let close: () -> Void
@@ -364,6 +369,7 @@ struct EventSourcesView: View {
         .onDisappear { if probe.runningFor == event.id { probe.cancel() } }
     }
 }
+#endif
 
 /// Krótkie sprawdzenie zapasowego źródła w chwili, gdy główne przestało wysyłać obraz: łączymy się na kilka sekund
 /// i patrzymy, czy przychodzą klatki. Dopiero sprawdzone źródło przejmuje oglądanie.

@@ -1,16 +1,31 @@
 import Foundation
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit
+#endif
+#if os(macOS)
+import VLCKit
+#else
 import TVVLCKit
+#endif
 import AVFoundation
 import AVKit
 import CoreMedia
 
 /// Widok obrazu systemowego odtwarzacza Apple.
+#if os(macOS)
+final class PlayerLayerView: UIView {
+    override func makeBackingLayer() -> CALayer { AVPlayerLayer() }
+    var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+}
+#else
 final class PlayerLayerView: UIView {
     override class var layerClass: AnyClass { AVPlayerLayer.self }
     var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
 }
+#endif
 
 /// Często zmieniające się wartości odtwarzacza – osobno, żeby nie przerysowywać list przy każdej zmianie.
 final class PlayerStats: ObservableObject {
@@ -834,6 +849,11 @@ final class PlayerModel: NSObject, ObservableObject {
     /// właściwości avDisplayManager. Teraz AVKit jest dołączana jawnie, a przed użyciem sprawdzamy, czy właściwość istnieje.
     private var dispRate: Float = 0
     private var dispNote = ""
+    #if os(macOS)
+    /// macOS: system sam dobiera odświeżanie ekranu – aplikacja niczego nie przełącza.
+    private func matchDisplay(fps: Double, size: CGSize, hevc: Bool) {}
+    private func resetDisplay() {}
+    #else
     private static let avkitName = NSStringFromClass(AVPlayerViewController.self)   // wymusza dołączenie AVKit
     private var displayManager: AVDisplayManager? {
         _ = PlayerModel.avkitName
@@ -873,6 +893,7 @@ final class PlayerModel: NSObject, ObservableObject {
         dispRate = 0
         displayManager?.preferredDisplayCriteria = nil
     }
+    #endif
 
     /// Liczba klatek zapamiętana dla źródła (konto:kanał) – do podpowiedzi o płynniejszym źródle.
     private var srcFps: [String: Int] = (UserDefaults.standard.dictionary(forKey: "srcFps") as? [String: Int]) ?? [:]
@@ -1778,6 +1799,7 @@ final class PlayerModel: NSObject, ObservableObject {
     }
 }
 
+#if !os(macOS)
 /// Widok z obrazem VLC.
 struct VLCView: UIViewRepresentable {
     func makeUIView(context: Context) -> UIView {
@@ -1793,6 +1815,7 @@ struct VLCView: UIViewRepresentable {
         PlayerModel.shared.avView.frame = uiView.bounds
     }
 }
+#endif
 
 /// Pomiary źródeł z ostatnich dni (jak grało każde źródło: zacięcia, niedomaganie dostawcy, przerwy w dostawie, start).
 /// Na razie tylko zbierane i pokazywane w raporcie – na ich podstawie można później zaczynać od źródła, które gra najrówniej.

@@ -1,6 +1,10 @@
 import SwiftUI
 import ImageIO
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit
+#endif
 
 // MARK: - Tokeny „BynioTV — tvOS Liquid Glass”
 
@@ -79,7 +83,7 @@ struct WujaGlass<S: InsettableShape>: ViewModifier {
     /// Szkło jest osobną warstwą POD treścią (nie opakowuje jej) – przyciski w środku zachowują normalny focus pilota.
     @ViewBuilder private func surface(_ content: Content) -> some View {
         #if compiler(>=6.2)
-        if #available(tvOS 26.0, *) {
+        if #available(tvOS 26.0, macOS 26.0, *) {
             content.background { Color.clear.glassEffect(.regular, in: shape).allowsHitTesting(false) }
         } else {
             content.background(.ultraThinMaterial, in: shape)

@@ -1,40 +1,5 @@
 import SwiftUI
 
-/// Program kilku kanałów dla przewodnika (pamięć 10 min, najwyżej 3 zapytania naraz).
-actor GuideEpg {
-    static let shared = GuideEpg()
-
-    /// Porządkuje program od dostawcy: te same audycje podane dwa razy i audycje nachodzące na siebie
-    /// zamienia na jedną oś czasu (audycja kończy się tam, gdzie zaczyna się następna).
-    static func tidy(_ items: [EpgItem]) -> [EpgItem] {
-        var out: [EpgItem] = []
-        for e in items.sorted(by: { $0.start < $1.start }) where e.end > e.start {
-            guard let last = out.last else { out.append(e); continue }
-            if e.start >= last.end { out.append(e); continue }
-            // zaczyna się prawie razem z poprzednią – to ta sama pozycja podana drugi raz
-            if e.start.timeIntervalSince(last.start) < 300 { continue }
-            out[out.count - 1] = EpgItem(title: last.title, start: last.start, end: e.start)
-            out.append(e)
-        }
-        return out
-    }
-    private var cache: [String: (at: Date, items: [EpgItem])] = [:]
-    private var running = 0
-    private var waiters: [CheckedContinuation<Void, Never>] = []
-    func get(_ ch: Channel) async -> [EpgItem] {
-        let key = "\(Store.shared.currentId ?? "-"):\(ch.id)"   // numery kanałów na różnych kontach się powtarzają
-        if let c = cache[key], Date().timeIntervalSince(c.at) < 600 { return c.items }
-        while running >= 3 { await withCheckedContinuation { waiters.append($0) } }
-        running += 1
-        let e = GuideEpg.tidy(await EpgService.epg(for: ch, limit: 16, allowDownload: true))
-        running -= 1
-        if !waiters.isEmpty { waiters.removeFirst().resume() }
-        cache[key] = (Date(), e)
-        if cache.count > 600 { cache.removeAll() }
-        return e
-    }
-}
-
 /// Odtwarzacz Live TV w stylu dekodera. Obraz gra cały czas, a pilot działa bez wchodzenia w menu:
 /// ▲▼ – kanał w górę / w dół (z paskiem kanału), OK – lista kanałów, ◀ – przewodnik, ▶ – opcje kanału,
 /// Wstecz – zamyka panel, a bez panelu wraca do aplikacji.

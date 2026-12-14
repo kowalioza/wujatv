@@ -1,5 +1,9 @@
 import Foundation
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit
+#endif
 import Darwin
 import os
 
@@ -29,7 +33,11 @@ enum Diag {
             $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
         }
         let used = kr == KERN_SUCCESS ? Double(info.phys_footprint) / 1_048_576 : 0
+        #if os(macOS)
+        let left = Double(ProcessInfo.processInfo.physicalMemory) / 1_048_576 - used
+        #else
         let left = Double(os_proc_available_memory()) / 1_048_576
+        #endif
         return (used, left)
     }
 
@@ -58,11 +66,13 @@ enum Diag {
         }
 
         // 3. ślad co 5 s, pamięć w dzienniku co minutę
+        #if !os(macOS)
         NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { _ in
             let m = memory()
             dlog("pamięć", "ostrzeżenie systemu o pamięci: zajęte \(Int(m.used)) MB, do limitu \(Int(m.left)) MB – zwalniam okładki i podglądy")
             freeCaches()
         }
+        #endif
         timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in Task { @MainActor in tick() } }
         Task { @MainActor in tick() }
     }
@@ -78,7 +88,11 @@ enum Diag {
         let m = memory()
         peakMB = max(peakMB, m.used)
         let p = PlayerModel.shared
+        #if os(macOS)
+        let fg = true
+        #else
         let fg = UIApplication.shared.applicationState != .background
+        #endif
         var lines = [
             "czas: \(ISO8601DateFormatter().string(from: Date()))",
             "wersja: \(appVersion) (\(appBuild))",

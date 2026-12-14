@@ -1,5 +1,9 @@
 import SwiftUI
+#if canImport(UIKit)
 import UIKit
+#else
+import AppKit
+#endif
 
 /// Jednolite loga kanałów dla wszystkich kont.
 /// 1. Dobór: nazwa kanału (bez przedrostka kraju i dopisków jakości) jest szukana w spisie otwartego zbioru logotypów

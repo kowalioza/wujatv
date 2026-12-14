@@ -335,8 +335,3 @@ struct PreviewColumn: View {
     }
 }
 
-func hm(_ d: Date) -> String { let f = DateFormatter(); f.dateFormat = "HH:mm"; return f.string(from: d) }
-func resLabel(_ s: CGSize) -> String {
-    let h = Int(s.height)
-    return h >= 2000 ? "4K" : h >= 1000 ? "1080p" : h >= 700 ? "720p" : "\(h)p"
-}

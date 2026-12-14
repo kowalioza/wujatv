@@ -1,0 +1,79 @@
+name: macOS
+on:
+  push:
+    branches: [main]
+    paths: ['macos/**', 'tvos/Sources/**', '.github/workflows/macos.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: macos
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Narzędzia
+        run: |
+          brew install xcodegen
+          xcodebuild -version | tee status.txt
+      - name: Projekt
+        working-directory: macos
+        run: |
+          V=$(cat VERSION); B=${{ github.run_number }}
+          sed -i '' "s/MARKETING_VERSION: \".*\"/MARKETING_VERSION: \"$V\"/; s/CURRENT_PROJECT_VERSION: \".*\"/CURRENT_PROJECT_VERSION: \"$B\"/" project.yml
+          xcodegen generate
+          pod install --repo-update > ../pod.log 2>&1 || { tail -40 ../pod.log; exit 1; }
+      - name: Budowanie
+        working-directory: macos
+        run: |
+          set -o pipefail
+          xcodebuild -workspace BynioTV.xcworkspace -scheme BynioTV -configuration Release \
+            -destination 'generic/platform=macOS' -derivedDataPath build \
+            ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > ../build.log 2>&1 \
+            || { grep -E "error:|fatal" ../build.log | sort -u | head -120; exit 1; }
+          grep -E "BUILD SUCCEEDED" ../build.log
+      - name: Podpis lokalny, paczka i wydanie
+        run: |
+          V=$(cat macos/VERSION); B=${{ github.run_number }}
+          APP=$(find macos/build/Build/Products -maxdepth 2 -name "BynioTV.app" | head -1)
+          rm -rf out && mkdir out && cp -R "$APP" out/
+          # podpis lokalny (ad hoc): bez niego program nie uruchomi się na komputerach z procesorem Apple
+          codesign --force --deep --sign - out/BynioTV.app
+          codesign --verify --deep --strict out/BynioTV.app && echo "podpis lokalny: OK" | tee -a status.txt
+          lipo -archs out/BynioTV.app/Contents/MacOS/BynioTV | tee -a status.txt
+          ls out/BynioTV.app/Contents/Frameworks | tee -a status.txt
+          ditto -c -k --keepParent out/BynioTV.app BynioTV-macOS.zip
+          ls -la BynioTV-macOS.zip
+          SHA=$(shasum -a 256 BynioTV-macOS.zip | cut -d' ' -f1); SIZE=$(stat -f%z BynioTV-macOS.zip)
+          git config user.name "BynioTV build"; git config user.email "wujatv@users.noreply.github.com"
+          gh release delete "mac-$V" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "mac-$V" BynioTV-macOS.zip --title "BynioTV dla macOS $V (budowanie $B)" --notes-file macos/NOTES.md --latest=false
+          URL="https://github.com/${{ github.repository }}/releases/download/mac-$V/BynioTV-macOS.zip"
+          mkdir -p macos-dist
+          python3 - "$V" "$B" "$URL" "$SHA" "$SIZE" <<'PY'
+          import json, sys
+          v, b, url, sha, size = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4], int(sys.argv[5])
+          notes = [l[2:].strip() for l in open('macos/NOTES.md', encoding='utf-8') if l.startswith('- ')]
+          json.dump({"version": v, "build": b, "url": url, "sha256": sha, "size": size, "notes": notes}, open('macos-dist/latest.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+          PY
+          git checkout -- macos/project.yml 2>/dev/null || true
+          git add macos-dist/latest.json
+          git commit -m "macOS: wydanie $V (budowanie $B)" || true
+          for i in 1 2 3 4 5; do git pull --rebase -q origin main && git push -q origin HEAD:main && break; sleep 4; done
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Dziennik budowania
+        if: always()
+        run: |
+          echo "run=${{ github.run_number }} sha=${{ github.sha }} wynik=${{ job.status }}" >> status.txt
+          mkdir -p macos-dist
+          { cat status.txt; echo; echo "=== błędy ==="; grep -nE "error:|fatal|\[!\]" build.log pod.log 2>/dev/null | sort -u | head -300; echo; echo "=== koniec pod.log ==="; tail -30 pod.log 2>/dev/null; echo; echo "=== koniec build.log ==="; tail -80 build.log 2>/dev/null; true; } > macos-dist/build-log.txt
+          git config user.name "BynioTV build"; git config user.email "wujatv@users.noreply.github.com"
+          git checkout -- macos/project.yml 2>/dev/null || true
+          git add macos-dist/build-log.txt
+          git commit -qm "macOS: dziennik budowania ${{ github.run_number }} (${{ job.status }})" || true
+          for i in 1 2 3 4 5; do git pull --rebase -q origin main && git push -q origin HEAD:main && break; sleep 4; done

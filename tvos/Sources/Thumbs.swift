@@ -1,5 +1,9 @@
 import SwiftUI
+#if os(macOS)
+import VLCKit
+#else
 import TVVLCKit
+#endif
 import VideoToolbox
 import CoreImage
 

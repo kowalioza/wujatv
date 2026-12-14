@@ -405,5 +405,3 @@ struct VodOverlay: View {
     }
 }
 
-/// „1×”, „1,25×”
-func rateLabel(_ r: Float) -> String { String(format: "%g", Double(r)).replacingOccurrences(of: ".", with: ",") + "×" }

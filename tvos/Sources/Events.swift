@@ -681,6 +681,7 @@ final class EventsModel: ObservableObject {
 
 // MARK: - Widok
 
+#if os(tvOS)
 struct EventsView: View {
     @ObservedObject var m = EventsModel.shared
     @ObservedObject var lib = Library.shared
@@ -781,6 +782,7 @@ struct ReminderBanner: View {
         }
     }
 }
+#endif
 
 // MARK: - Rozkład transmisji sportowych
 
