@@ -1,12 +1,12 @@
 {
- "version": "1.0.0",
- "build": 3,
- "url": "https://github.com/kowalioza/wujatv/releases/download/mac-1.0.0/BynioTV-macOS.zip",
- "sha256": "c034eaed77f1dfb95fb14217c3f3dbe24ee8067a628654a80eff2909b36d2f85",
- "size": 39439046,
+ "version": "1.1.1",
+ "build": 6,
+ "url": "https://github.com/kowalioza/wujatv/releases/download/mac-1.1.1/BynioTV-macOS.zip",
+ "sha256": "5fc01bbf707928e48af46ddc505ba657c97f297a0137d53c2f7644ea12952544",
+ "size": 39524757,
  "notes": [
-  "Pierwsza wersja BynioTV na macOS: ten sam silnik odtwarzania co na Apple TV (bufor, wybór odtwarzacza, zapasowe źródła, raporty), interfejs pod mysz i klawiaturę.",
-  "Live TV z odtwarzaczem obok listy, pełny ekran (F / dwuklik), Start, Wydarzenia, Filmy, Seriale, Ulubione, Szukaj, Ustawienia.",
-  "Aktualizacja z poziomu aplikacji (Ustawienia → Aktualizacje)."
+  "Live TV: kategorie w osobnej kolumnie po lewej (zamiast paska przewijanego w poziomie); prawy przycisk na kategorii – ukrycie.",
+  "Synchronizacja z Apple TV: Ustawienia → „Przeglądarka, kopia i raport” → wpisz adres i kod z Apple TV. Konta, ulubione, ukryte pozycje, nazwy i kolejność list oraz klucze serwisów są potem takie same na obu urządzeniach (wymaga BynioTV 3.23.0 na Apple TV).",
+  "Adres strony ustawień pokazany jako adres komputera w sieci domowej (zamiast localhost), z przyciskiem kopiowania."
  ]
 }
