@@ -9,8 +9,13 @@ jobs:
     timeout-minutes: 3
     steps:
       - run: echo "maszyna linux przydzielona"
-  mac14:
-    runs-on: macos-14
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-26, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 3
     steps:
-      - run: echo "maszyna macos-14 przydzielona"; ls /Applications | grep -i xcode | tr '\n' ' '
+      - run: |
+          echo "maszyna ${{ matrix.os }} przydzielona"; sw_vers | tr '\n' ' '; uname -m; ls /Applications | grep -i xcode | tr '\n' ' '
