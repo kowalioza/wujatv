@@ -1,0 +1,12 @@
+{
+ "version": "1.0.0",
+ "build": 3,
+ "url": "https://github.com/kowalioza/wujatv/releases/download/mac-1.0.0/BynioTV-macOS.zip",
+ "sha256": "c034eaed77f1dfb95fb14217c3f3dbe24ee8067a628654a80eff2909b36d2f85",
+ "size": 39439046,
+ "notes": [
+  "Pierwsza wersja BynioTV na macOS: ten sam silnik odtwarzania co na Apple TV (bufor, wybór odtwarzacza, zapasowe źródła, raporty), interfejs pod mysz i klawiaturę.",
+  "Live TV z odtwarzaczem obok listy, pełny ekran (F / dwuklik), Start, Wydarzenia, Filmy, Seriale, Ulubione, Szukaj, Ustawienia.",
+  "Aktualizacja z poziomu aplikacji (Ustawienia → Aktualizacje)."
+ ]
+}
