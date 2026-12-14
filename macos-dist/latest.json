@@ -1,13 +1,12 @@
 {
- "version": "1.2.0",
- "build": 13,
- "url": "https://github.com/kowalioza/wujatv/releases/download/mac-1.2.0/BynioTV-macOS.zip",
- "sha256": "f042834613dabd939ac4aa79850f534629bcf482dd98456fa06f3d4d034e666e",
- "size": 39211493,
+ "version": "1.3.0",
+ "build": 14,
+ "url": "https://github.com/kowalioza/wujatv/releases/download/mac-1.3.0/BynioTV-macOS.zip",
+ "sha256": "4035974b8280bee2f606e2dad38e78ea6affeec93c84dad738153b5718585bf2",
+ "size": 39316444,
  "notes": [
-  "Nowe intro przy uruchamianiu aplikacji (3 s) w stylu oprawy kanału telewizyjnego; dowolny klawisz je pomija.",
-  "Live TV: kategorie w osobnej kolumnie po lewej (zamiast paska przewijanego w poziomie); prawy przycisk na kategorii – ukrycie.",
-  "Synchronizacja z Apple TV: Ustawienia → „Przeglądarka, kopia i raport” → wpisz adres i kod z Apple TV. Konta, ulubione, ukryte pozycje, nazwy i kolejność list oraz klucze serwisów są potem takie same na obu urządzeniach (wymaga BynioTV 3.23.0 na Apple TV).",
-  "Adres strony ustawień pokazany jako adres komputera w sieci domowej (zamiast localhost), z przyciskiem kopiowania."
+  "Nowy wygląd aplikacji: wąska szyna z ikonami (logo i nazwa u góry), górny pasek z wyszukiwarką, ekran Start z kaflami.",
+  "Dolny pasek odtwarzania: kanał gra dalej podczas przeglądania innych zakładek (miniatura, zmiana kanału, pauza, źródło, głośność, pełny ekran). Esc z pełnego ekranu wraca do okna bez przerywania kanału.",
+  "Live TV: kategorie ze złotym zaznaczeniem, większy odtwarzacz, sterowanie przeniesione do dolnego paska."
  ]
 }
