@@ -1,10 +1,9 @@
 {
- "version": "3.23.0",
- "url": "https://github.com/kowalioza/wujatv/releases/download/tv-3.23.0/WujaTV.ipa",
- "sha256": "ae83b035c31884353bd93e5ca3e53b1f0de494040dce4ffc0a6a5bfd011716a4",
- "size": 20797652,
+ "version": "3.24.0",
+ "url": "https://github.com/kowalioza/wujatv/releases/download/tv-3.24.0/WujaTV.ipa",
+ "sha256": "e1e67d07c69dbc5f209ac614f6b66d96ab19f2fdeb8a48cceb3637ff590ccf53",
+ "size": 20813658,
  "notes": [
-  "Synchronizacja z BynioTV na macOS: po jednorazowym połączeniu (w aplikacji na komputerze wpisuje się adres i kod z Apple TV) konta, ulubione, ukryte pozycje, nazwy i kolejność list oraz klucze serwisów są takie same na obu urządzeniach.",
-  "Stan połączenia widać w Ustawienia → Ustawienia z przeglądarki."
+  "Nowe intro przy uruchamianiu aplikacji (3 s) w stylu oprawy kanału telewizyjnego: złote plansze, obracające się logo, napis BynioTV z plakietką i podpisem. Pokazuje się tylko przy zimnym starcie, nie przy powrocie z tła; listy wczytują się w tym czasie pod spodem."
  ]
 }
