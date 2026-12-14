@@ -47,8 +47,8 @@ struct MButton: ButtonStyle {
 struct MRow: ButtonStyle {
     var selected = false
     var radius: CGFloat = 10
-    func makeBody(configuration: Configuration) -> some View { Body(configuration: configuration, selected: selected, radius: radius) }
-    struct Body: View {
+    func makeBody(configuration: Configuration) -> some View { RowBody(configuration: configuration, selected: selected, radius: radius) }
+    struct RowBody: View {
         let configuration: Configuration
         let selected: Bool
         let radius: CGFloat
