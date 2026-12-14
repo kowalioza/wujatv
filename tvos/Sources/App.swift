@@ -10,6 +10,7 @@ struct WujaTVApp: App {
         Diag.start()
         LocalServer.shared.start()
         ChannelLogos.load()
+        Sync.shared.start()
     }
 
     var body: some Scene {
@@ -28,6 +29,7 @@ struct WujaTVApp: App {
                     dlog("aplikacja", "powrót z tła")
                     LocalServer.shared.restart("powrót aplikacji z tła")
                     PlayerModel.shared.appForeground()
+                    Sync.shared.runNow()
                 }
                 .preferredColorScheme(.dark)
                 .tint(accent)

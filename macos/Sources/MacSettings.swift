@@ -9,6 +9,10 @@ struct MacSettings: View {
     @ObservedObject var upd = MacUpdater.shared
     @ObservedObject var lib = Library.shared
     @ObservedObject var connTest = ConnLimitTest.shared
+    @ObservedObject var sync = Sync.shared
+    @State private var syncHost = ""
+    @State private var syncCode = ""
+    @State private var syncBusy = false
     @State private var edit: Profile?
     @State private var adding = false
     @State private var resetAsk = false
@@ -158,6 +162,26 @@ struct MacSettings: View {
             Button("Kopiuj adres") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(addr, forType: .string) }.buttonStyle(MButton())
         }
         note("Kod zmienia się po każdym uruchomieniu aplikacji. Raport: \(addr)/raport.txt")
+        head("Synchronizacja z Apple TV")
+        if sync.paired {
+            note("Połączono z \(sync.peer). Konta, ulubione, ukryte pozycje, nazwy i kolejność list oraz klucze serwisów są takie same na obu urządzeniach – zmiana na jednym trafia na drugie po kilku sekundach (gdy oba mają otwartą aplikację).")
+            if !sync.status.isEmpty { note(sync.status) }
+            HStack(spacing: 10) {
+                Button("Synchronizuj teraz") { sync.runNow() }.buttonStyle(MButton())
+                Button("Rozłącz") { sync.unpair() }.buttonStyle(MButton())
+            }
+        } else {
+            note("Na Apple TV otwórz Ustawienia → „Ustawienia z przeglądarki” i przepisz stamtąd adres oraz kod. Ten komputer przejmie konta i listy z Apple TV, a potem oba urządzenia będą się same uzgadniać.")
+            HStack(spacing: 10) {
+                TextField("Adres Apple TV, np. 192.168.1.24:8090", text: $syncHost).textFieldStyle(.roundedBorder).frame(width: 280)
+                TextField("Kod", text: $syncCode).textFieldStyle(.roundedBorder).frame(width: 80)
+                Button(syncBusy ? "Łączę…" : "Połącz") {
+                    syncBusy = true
+                    Task { await sync.pair(host: syncHost, code: syncCode); syncBusy = false }
+                }.buttonStyle(MButton(primary: true)).disabled(syncBusy || syncHost.isEmpty || syncCode.isEmpty)
+            }
+            if !sync.status.isEmpty { note(sync.status) }
+        }
         head("Kopia zapasowa (konta, ustawienia, ulubione, edycja list)")
         HStack(spacing: 10) {
             Button("Wczytaj kopię z pliku…") { importBackup() }.buttonStyle(MButton())

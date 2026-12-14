@@ -6,6 +6,7 @@ struct SettingsView: View {
     @ObservedObject var upd = Updater.shared
     @ObservedObject var lib = Library.shared
     @ObservedObject var connTest = ConnLimitTest.shared
+    @ObservedObject var sync = Sync.shared
     @State private var edit: Profile?
     @State private var adding = false
     @State private var resetAsk = false
@@ -150,6 +151,9 @@ struct SettingsView: View {
             Text("http://\(localIPAddress() ?? "adres-apple-tv"):\(String(LocalServer.shared.port))").font(.system(size: 34, weight: .heavy))
             Text("Kod: \(LocalServer.shared.code)").font(.system(size: 34, weight: .heavy))
             note("Dodasz tam konta, wpiszesz klucze do napisów i ocen, zmienisz ustawienia, uporządkujesz kategorie, zrobisz i wgrasz kopię zapasową, pobierzesz raport. Kod zmienia się po każdym uruchomieniu aplikacji.")
+            head("Synchronizacja z komputerem (BynioTV na macOS)")
+            note(sync.paired ? "Połączono z \(sync.peer). Konta, ulubione i edycja list są takie same na obu urządzeniach. \(sync.status)" : "Nie połączono. W BynioTV na macOS: Ustawienia → „Przeglądarka, kopia i raport” → wpisz powyższy adres i kod.")
+            if sync.paired { Button("Wyłącz synchronizację na Apple TV") { sync.unpair() }.buttonStyle(PillStyle()) }
         case .lists:
             note("Ukrywanie, zmiana nazw i kolejność: przycisk „Edytuj listy” w Live TV, Filmach i Serialach.")
             Button("Przywróć domyślne listy tego konta") { resetAsk = true }.buttonStyle(PillStyle())

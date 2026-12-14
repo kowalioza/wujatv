@@ -107,14 +107,14 @@ final class Store: ObservableObject {
     static let shared = Store()
     private let ud = UserDefaults.standard
 
-    @Published var profiles: [Profile] = [] { didSet { put("profiles", profiles) } }
+    @Published var profiles: [Profile] = [] { didSet { put("profiles", profiles); if oldValue != profiles { Sync.shared.touched() } } }
     @Published var currentId: String? { didSet { ud.set(currentId, forKey: "currentId") } }
-    @Published var settings = AppSettings() { didSet { put("settings", settings) } }
-    @Published var favs: [String: [String]] = [:] { didSet { put("favs", favs); editsVersion += 1 } }
-    @Published var pins: [String: [String]] = [:] { didSet { put("pins", pins); editsVersion += 1 } }
+    @Published var settings = AppSettings() { didSet { put("settings", settings); if oldValue.syncPart != settings.syncPart { Sync.shared.touched() } } }
+    @Published var favs: [String: [String]] = [:] { didSet { put("favs", favs); editsVersion += 1; if oldValue != favs { Sync.shared.touched() } } }
+    @Published var pins: [String: [String]] = [:] { didSet { put("pins", pins); editsVersion += 1; if oldValue != pins { Sync.shared.touched() } } }
     @Published var recentCats: [String: [String]] = [:] { didSet { put("recentCats", recentCats) } }
     @Published var qhist: [String: [QDay]] = [:]
-    @Published var edits: [String: ListEdit] = [:] { didSet { put("edits", edits); editsVersion += 1 } }
+    @Published var edits: [String: ListEdit] = [:] { didSet { put("edits", edits); editsVersion += 1; if oldValue != edits { Sync.shared.touched() } } }
     @Published var editsVersion = 0
     @Published var recentCh: [String: [Int]] = [:] { didSet { put("recentCh", recentCh) } }
     var gapMem: [String: GapMem] = [:]

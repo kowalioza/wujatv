@@ -29,6 +29,7 @@ final class MacDelegate: NSObject, NSApplicationDelegate {
         LocalServer.shared.start()
         ChannelLogos.load()
         MacUI.shared.start()
+        Sync.shared.start()
         let nc = NSWorkspace.shared.notificationCenter
         nc.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { _ in
             // uśpienie komputera: zamykamy połączenie z dostawcą (limit połączeń konta) i zapamiętujemy, co grało
@@ -39,6 +40,7 @@ final class MacDelegate: NSObject, NSApplicationDelegate {
         nc.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
             dlog("aplikacja", "komputer obudzony")
             LocalServer.shared.restart("wybudzenie komputera")
+            Sync.shared.runNow()
             let full = MacUI.shared.wasFull
             PlayerModel.shared.appForeground()
             if PlayerModel.shared.kind == .live { PlayerModel.shared.fullscreen = full }

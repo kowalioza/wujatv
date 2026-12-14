@@ -1,2 +1,2 @@
-- Ustawienia → „Przeglądarka, kopia i raport”: adres strony ustawień pokazany jako adres komputera w sieci domowej (zamiast localhost), z przyciskiem kopiowania.
-- Pierwsza wersja BynioTV na macOS: ten sam silnik odtwarzania co na Apple TV, interfejs pod mysz i klawiaturę.
+- Synchronizacja z Apple TV: Ustawienia → „Przeglądarka, kopia i raport” → wpisz adres i kod z Apple TV. Konta, ulubione, ukryte pozycje, nazwy i kolejność list oraz klucze serwisów są potem takie same na obu urządzeniach (wymaga BynioTV 3.23.0 na Apple TV).
+- Adres strony ustawień pokazany jako adres komputera w sieci domowej (zamiast localhost), z przyciskiem kopiowania.

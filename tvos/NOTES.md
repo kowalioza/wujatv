@@ -1,4 +1,2 @@
-Wersja 3.22.1.
-
-- Gdy źródło całkiem przestaje nadawać i nie ma działającego zapasu, po 20 s pojawia się plansza „Brak sygnału”, a aplikacja co 20 s uruchamia kanał od nowa. Dotąd zamrożona klatka stała prawie 3 minuty bez żadnej informacji.
-- Postój trwający w chwili wyjścia z kanału jest liczony jako zacięcie w raporcie i pomiarach źródeł.
+- Synchronizacja z BynioTV na macOS: po jednorazowym połączeniu (w aplikacji na komputerze wpisuje się adres i kod z Apple TV) konta, ulubione, ukryte pozycje, nazwy i kolejność list oraz klucze serwisów są takie same na obu urządzeniach.
+- Stan połączenia widać w Ustawienia → Ustawienia z przeglądarki.

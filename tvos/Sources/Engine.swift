@@ -635,6 +635,22 @@ final class LocalServer {
                 let d: Data = DispatchQueue.main.sync { Store.shared.exportConfig() }
                 respond(c, 200, "application/json; charset=utf-8", d)
             }
+        case "/api/pair", "/api/sync":
+            // synchronizacja kont i list między urządzeniami w sieci domowej (Sync.swift)
+            var body = Data(acc[he.upperBound...])
+            let want = lines.first { $0.lowercased().hasPrefix("content-length:") }.flatMap { Int($0.split(separator: ":")[1].trimmingCharacters(in: .whitespaces)) } ?? 0
+            while body.count < want && want < 20 << 20 {
+                let n = recv(c, &buf, buf.count, 0)
+                if n <= 0 { break }
+                body.append(buf, count: n)
+            }
+            var pa = sockaddr_in()
+            var plen = socklen_t(MemoryLayout<sockaddr_in>.size)
+            _ = withUnsafeMutablePointer(to: &pa) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getpeername(c, $0, &plen) } }
+            let ip = String(cString: inet_ntoa(pa.sin_addr))
+            let (pk, sk, sp, sc) = (q("k"), q("key"), q("port"), code)
+            let r: (Int, Data) = DispatchQueue.main.sync { Sync.shared.serve(path: path, method: method, code: pk, key: sk, port: sp, ip: ip, body: body, serverCode: sc) }
+            respond(c, r.0, "application/json; charset=utf-8", r.1)
         default:
             respond(c, 200, "text/html; charset=utf-8", Data(webPage.utf8))
         }
