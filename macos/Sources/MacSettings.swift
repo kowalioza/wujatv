@@ -37,12 +37,11 @@ struct MacSettings: View {
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Ustawienia").font(.system(size: 22, weight: .heavy)).padding(.horizontal, 10).padding(.bottom, 10)
                 ForEach(Tab.allCases) { t in
                     Button { tab = t } label: {
                         Text(t.title).font(.system(size: 13, weight: tab == t ? .bold : .medium)).padding(.horizontal, 10).frame(height: 32).frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .buttonStyle(MRow(selected: tab == t, radius: 7))
+                    .buttonStyle(MRow(selected: tab == t, radius: 8, accent: true))
                 }
                 Spacer()
                 Text("BynioTV \(appVersion) (budowanie \(appBuild))").font(.system(size: 11)).foregroundStyle(M.dim).padding(.horizontal, 10)
@@ -60,7 +59,6 @@ struct MacSettings: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .padding(.top, 28)
         .sheet(item: $edit) { p in MacProfileForm(editing: p) { edit = nil }.environmentObject(store).background(M.bg) }
         .sheet(isPresented: $adding) { MacProfileForm(editing: nil) { adding = false }.environmentObject(store).background(M.bg) }
         .alert("Przywrócić domyślne listy?", isPresented: $resetAsk) {

@@ -169,12 +169,12 @@ final class MacUI: ObservableObject {
         }
     }
 
-    /// Esc / „Zamknij”: z pełnego ekranu do podglądu (kanał w Live TV gra dalej obok listy), w innych miejscach – koniec odtwarzania.
+    /// Esc / „Zamknij”: kanał wraca z pełnego ekranu do okna (podgląd w Live TV albo miniatura w dolnym pasku) i gra dalej; film się kończy.
     func leaveFull() {
         panel = .none
         if enteredFS && windowFS { window?.toggleFullScreen(nil) }
         enteredFS = false
-        if p.kind == .live && section == .live { p.fullscreen = false } else { p.stop() }
+        if p.kind == .live { p.fullscreen = false } else { p.stop() }
         overlay = true
     }
 

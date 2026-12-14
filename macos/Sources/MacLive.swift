@@ -30,9 +30,8 @@ struct MacLive: View {
             Rectangle().fill(Color(hex: "#26262E")).frame(width: 1)
             listColumn.frame(width: 340)
             Rectangle().fill(Color(hex: "#26262E")).frame(width: 1)
-            ScrollView { playerColumn.padding(18) }
+            ScrollView { playerColumn.padding(22) }
         }
-        .padding(.top, 28)
         .task(id: "\(cat)|\(q)|\(lib.channels.count)|\(store.editsVersion)") { await rebuild() }
         .task(id: current?.id) {
             epg = []
@@ -112,7 +111,7 @@ struct MacLive: View {
             }
             .padding(.horizontal, 10).frame(height: 30)
         }
-        .buttonStyle(MRow(selected: cat == id, radius: 7))
+        .buttonStyle(MRow(selected: cat == id, radius: 8, accent: true))
         .contextMenu { if id.first != "*" { Button("Ukryj kategorię") { store.toggleHidden(store.editKey("live", "cats"), id); if cat == id { cat = "*all" } } } }
     }
 
@@ -131,7 +130,7 @@ struct MacLive: View {
     private var playerColumn: some View {
         VStack(alignment: .leading, spacing: 14) {
             ZStack {
-                RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.black)
+                RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.black)
                 if player.kind != .live {
                     if let c = current {
                         VStack(spacing: 14) {
@@ -145,7 +144,8 @@ struct MacLive: View {
             }
             .aspectRatio(16 / 9, contentMode: .fit)
             .frame(maxWidth: .infinity)
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(M.line, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(M.line, lineWidth: 1))
+            .shadow(color: .black.opacity(0.5), radius: 24, y: 14)
             .background(GeometryReader { g in Color.clear.preference(key: MacPreviewKey.self, value: g.frame(in: .named("root"))) })
 
             if let c = current {
@@ -160,7 +160,6 @@ struct MacLive: View {
                     }
                     Spacer(minLength: 0)
                 }
-                if player.kind == .live { controls(c) }
                 program
             }
         }
@@ -178,21 +177,6 @@ struct MacLive: View {
         if !player.engineName.isEmpty { p.append(player.engineName) }
         p.append(player.alts.isEmpty ? "jedno źródło" : "źródeł zapasowych: \(player.alts.count)")
         return p.joined(separator: " · ")
-    }
-
-    private func controls(_ c: Channel) -> some View {
-        HStack(spacing: 8) {
-            Button { ui.toggleFull() } label: { Label("Pełny ekran", systemImage: "arrow.up.left.and.arrow.down.right") }.buttonStyle(MButton(primary: true))
-            Button { player.togglePause() } label: { Label(player.paused ? "Wznów" : "Pauza", systemImage: player.paused ? "play.fill" : "pause.fill") }.buttonStyle(MButton())
-            if player.timeshift { Button("Wróć do nadawania") { player.backToLive() }.buttonStyle(MButton()) }
-            Button { player.switchAlt() } label: { Text(player.alts.isEmpty ? "Źródło" : "Źródło · \(player.alts.count)") }.buttonStyle(MButton()).disabled(player.alts.isEmpty)
-            MacAudioMenu()
-            Button { store.toggleFav("live", String(c.id)) } label: {
-                Label(store.isFav("live", String(c.id)) ? "Ulubiony" : "Do ulubionych", systemImage: store.isFav("live", String(c.id)) ? "heart.fill" : "heart")
-            }.buttonStyle(MButton())
-            Button { player.stop() } label: { Label("Stop", systemImage: "stop.fill") }.buttonStyle(MButton())
-            Spacer(minLength: 0)
-        }
     }
 
     private var program: some View {

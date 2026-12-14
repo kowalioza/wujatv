@@ -31,7 +31,6 @@ struct MacMedia: View {
             Rectangle().fill(Color(hex: "#26262E")).frame(width: 1)
             VStack(alignment: .leading, spacing: 12) {
                 HStack(spacing: 10) {
-                    Text(movies ? "Filmy" : "Seriale").font(.system(size: 22, weight: .heavy))
                     Text("\(shown.count)").font(.system(size: 12)).foregroundStyle(M.dim)
                     Spacer()
                     TextField(movies ? "Szukaj filmu…" : "Szukaj serialu…", text: $q)
@@ -66,7 +65,6 @@ struct MacMedia: View {
             }
             .padding(.horizontal, 18).padding(.bottom, 12)
         }
-        .padding(.top, 28)
         .modifier(MacDetailSheets(movie: $movieOpen, series: $seriesOpen))
         .task { await lib.ensureVOD() }
         .task(id: "\(cat)|\(q)|\(sort)|\(movies ? lib.movies.count : lib.series.count)|\(store.editsVersion)") {
@@ -86,7 +84,7 @@ struct MacMedia: View {
             }
             .padding(.horizontal, 10).frame(height: 30)
         }
-        .buttonStyle(MRow(selected: cat == id, radius: 7))
+        .buttonStyle(MRow(selected: cat == id, radius: 8, accent: true))
     }
 
     private func open(_ it: MediaItem) {
@@ -333,7 +331,6 @@ struct MacFavs: View {
         let series = fs.isEmpty ? [] : lib.series.filter { fs.contains(String($0.id)) }
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                Text("Ulubione").font(.system(size: 22, weight: .heavy))
                 if chans.isEmpty && movies.isEmpty && series.isEmpty {
                     Text("Nic tu jeszcze nie ma. Kliknij prawym przyciskiem kanał, film albo serial i dodaj go do ulubionych.").font(.system(size: 13)).foregroundStyle(M.soft)
                 }
@@ -343,7 +340,6 @@ struct MacFavs: View {
             }
             .padding(20)
         }
-        .padding(.top, 28)
         .modifier(MacDetailSheets(movie: $movieOpen, series: $seriesOpen))
         .task { await lib.ensureVOD() }
     }
@@ -410,10 +406,9 @@ struct MacSearch: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(spacing: 10) {
-                    Text("Szukaj").font(.system(size: 22, weight: .heavy))
                     if busy { ProgressView().controlSize(.small) }
                 }
-                if q.count < 2 { Text("Wpisz co najmniej 2 litery w polu „Szukaj” po lewej (⌘F).").font(.system(size: 13)).foregroundStyle(M.soft) }
+                if q.count < 2 { Text("Wpisz co najmniej 2 litery w polu „Szukaj” u góry (⌘F).").font(.system(size: 13)).foregroundStyle(M.soft) }
                 if q.count >= 2 && !busy && mainEmpty && otherEmpty { Text("Brak wyników dla „\(q)”").font(.system(size: 13)).foregroundStyle(M.soft) }
                 if q.count >= 2 && !busy && mainEmpty && !otherEmpty { Text("Brak wyników na Twoich aktywnych listach").font(.system(size: 13)).foregroundStyle(M.soft) }
                 MacResults(title: "KANAŁY", chans: chans, movies: [], series: [], movieOpen: $movieOpen, seriesOpen: $seriesOpen)
@@ -436,7 +431,6 @@ struct MacSearch: View {
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.top, 28)
         .modifier(MacDetailSheets(movie: $movieOpen, series: $seriesOpen))
         .task { await lib.ensureVOD() }
         .task(id: ui.query) { await search(ui.query) }

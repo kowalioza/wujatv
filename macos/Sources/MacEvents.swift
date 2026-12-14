@@ -17,7 +17,6 @@ struct MacEvents: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     HStack(spacing: 12) {
-                        Text("Wydarzenia").font(.system(size: 22, weight: .heavy))
                         if m.loading { ProgressView().controlSize(.small) }
                         Spacer()
                         Button { Task { await m.refresh(force: true) } } label: { Label("Odśwież", systemImage: "arrow.clockwise") }.buttonStyle(MButton())
@@ -33,7 +32,6 @@ struct MacEvents: View {
                 .padding(20)
             }
         }
-        .padding(.top, 28)
         .task(id: "\(lib.channels.count)|\(lib.foreignCount)") { await m.refresh() }
         .sheet(item: $pick) { e in MacEventSources(event: e) { pick = nil } }
     }
