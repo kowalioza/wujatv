@@ -265,7 +265,7 @@ struct MacProfileForm: View {
                 SecureField("Hasło", text: $pass).textFieldStyle(.roundedBorder)
             }
             .frame(width: 420)
-            Text("Masz konta na Apple TV? W przeglądarce otwórz stronę ustawień Apple TV, pobierz kopię zapasową i wgraj ją pod adresem http://localhost:\(String(LocalServer.shared.port)) (kod \(LocalServer.shared.code)).")
+            Text("Masz konta na Apple TV? W przeglądarce otwórz stronę ustawień Apple TV, pobierz kopię zapasową i wgraj ją pod adresem http://\(localIPAddress() ?? "localhost"):\(String(LocalServer.shared.port)) (kod \(LocalServer.shared.code)).")
                 .font(.system(size: 12)).foregroundStyle(M.soft).multilineTextAlignment(.center).frame(width: 460)
             if let e = err { Text(e).font(.system(size: 13)).foregroundStyle(W.bad).multilineTextAlignment(.center).frame(width: 460) }
             HStack(spacing: 12) {

@@ -148,12 +148,16 @@ struct MacSettings: View {
     }
 
     @ViewBuilder private var web: some View {
-        note("Strona ustawień (konta, klucze, kategorie, Centrum wydarzeń, kopia zapasowa, raport) – na tym komputerze:")
-        Button("Otwórz http://localhost:\(String(LocalServer.shared.port))") {
-            if let u = URL(string: "http://localhost:\(String(LocalServer.shared.port))") { NSWorkspace.shared.open(u) }
-        }.buttonStyle(MButton())
-        Text("Kod: \(LocalServer.shared.code)").font(.system(size: 18, weight: .heavy))
-        note("Z innego urządzenia w tej samej sieci: http://\(localIPAddress() ?? "adres-komputera"):\(String(LocalServer.shared.port)). Kod zmienia się po każdym uruchomieniu aplikacji.")
+        let port = String(LocalServer.shared.port)
+        let addr = "http://\(localIPAddress() ?? "localhost"):\(port)"
+        note("Strona ustawień (konta, klucze, kategorie, Centrum wydarzeń, kopia zapasowa, raport). Na komputerze lub telefonie w tej samej sieci otwórz:")
+        Text(addr).font(.system(size: 20, weight: .heavy)).textSelection(.enabled)
+        Text("Kod: \(LocalServer.shared.code)").font(.system(size: 20, weight: .heavy)).textSelection(.enabled)
+        HStack(spacing: 10) {
+            Button("Otwórz na tym komputerze") { if let u = URL(string: "http://localhost:\(port)") { NSWorkspace.shared.open(u) } }.buttonStyle(MButton())
+            Button("Kopiuj adres") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(addr, forType: .string) }.buttonStyle(MButton())
+        }
+        note("Kod zmienia się po każdym uruchomieniu aplikacji. Raport: \(addr)/raport.txt")
         head("Kopia zapasowa (konta, ustawienia, ulubione, edycja list)")
         HStack(spacing: 10) {
             Button("Wczytaj kopię z pliku…") { importBackup() }.buttonStyle(MButton())

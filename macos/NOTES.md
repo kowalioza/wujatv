@@ -1,3 +1,2 @@
-- Pierwsza wersja BynioTV na macOS: ten sam silnik odtwarzania co na Apple TV (bufor, wybór odtwarzacza, zapasowe źródła, raporty), interfejs pod mysz i klawiaturę.
-- Live TV z odtwarzaczem obok listy, pełny ekran (F / dwuklik), Start, Wydarzenia, Filmy, Seriale, Ulubione, Szukaj, Ustawienia.
-- Aktualizacja z poziomu aplikacji (Ustawienia → Aktualizacje).
+- Ustawienia → „Przeglądarka, kopia i raport”: adres strony ustawień pokazany jako adres komputera w sieci domowej (zamiast localhost), z przyciskiem kopiowania.
+- Pierwsza wersja BynioTV na macOS: ten sam silnik odtwarzania co na Apple TV, interfejs pod mysz i klawiaturę.
