@@ -1,2 +1,1 @@
-- Synchronizacja z BynioTV na macOS: po jednorazowym połączeniu (w aplikacji na komputerze wpisuje się adres i kod z Apple TV) konta, ulubione, ukryte pozycje, nazwy i kolejność list oraz klucze serwisów są takie same na obu urządzeniach.
-- Stan połączenia widać w Ustawienia → Ustawienia z przeglądarki.
+- Nowe intro przy uruchamianiu aplikacji (3 s): logo na tle złotych promieni, napis BynioTV litera po literze. Pokazuje się tylko przy zimnym starcie, nie przy powrocie z tła; listy wczytują się w tym czasie pod spodem.

@@ -12,6 +12,7 @@ struct BynioTVMacApp: App {
     var body: some Scene {
         Window("BynioTV", id: "main") {
             MacRoot()
+                .modifier(IntroOverlay())
                 .environmentObject(store)
                 .frame(minWidth: 980, minHeight: 620)
                 .preferredColorScheme(.dark)
@@ -194,6 +195,8 @@ final class MacUI: ObservableObject {
             return false
         }
         if !mods.isEmpty { return false }
+        // dowolny klawisz kończy intro
+        if IntroGate.shared.on { IntroGate.shared.skip(); return true }
         if typing {
             // Esc w polu tekstowym: oddaje klawiaturę odtwarzaczowi
             if e.keyCode == 53 { NSApp.keyWindow?.makeFirstResponder(nil); return true }

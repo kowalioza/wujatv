@@ -16,6 +16,7 @@ struct WujaTVApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                .modifier(IntroOverlay())   // intro tylko przy zimnym starcie; powrót z tła go nie pokazuje
                 .environmentObject(store)
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
                     // Wyjście na ekran główny / uśpienie: zamykamy połączenie z dostawcą (limit połączeń konta) i zapamiętujemy, co grało.
