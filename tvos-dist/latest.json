@@ -1,8 +1,8 @@
 {
  "version": "3.22.1",
  "url": "https://github.com/kowalioza/wujatv/releases/download/tv-3.22.1/WujaTV.ipa",
- "sha256": "b766c22ff03d8e88d48048208a0bb3d3a63bd5bb4aac89e0dc6c26518a0ba165",
- "size": 20771968,
+ "sha256": "9d3d6253b7f12557b76049d58bcb5d6ce40bdddca35d2705ccfa096fb5da2eaa",
+ "size": 20770427,
  "notes": [
   "Gdy źródło całkiem przestaje nadawać i nie ma działającego zapasu, po 20 s pojawia się plansza „Brak sygnału”, a aplikacja co 20 s uruchamia kanał od nowa. Dotąd zamrożona klatka stała prawie 3 minuty bez żadnej informacji.",
   "Postój trwający w chwili wyjścia z kanału jest liczony jako zacięcie w raporcie i pomiarach źródeł."
