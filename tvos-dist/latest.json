@@ -1,10 +1,10 @@
 {
- "version": "3.22.1",
- "url": "https://github.com/kowalioza/wujatv/releases/download/tv-3.22.1/WujaTV.ipa",
- "sha256": "9d3d6253b7f12557b76049d58bcb5d6ce40bdddca35d2705ccfa096fb5da2eaa",
- "size": 20770427,
+ "version": "3.23.0",
+ "url": "https://github.com/kowalioza/wujatv/releases/download/tv-3.23.0/WujaTV.ipa",
+ "sha256": "ae83b035c31884353bd93e5ca3e53b1f0de494040dce4ffc0a6a5bfd011716a4",
+ "size": 20797652,
  "notes": [
-  "Gdy źródło całkiem przestaje nadawać i nie ma działającego zapasu, po 20 s pojawia się plansza „Brak sygnału”, a aplikacja co 20 s uruchamia kanał od nowa. Dotąd zamrożona klatka stała prawie 3 minuty bez żadnej informacji.",
-  "Postój trwający w chwili wyjścia z kanału jest liczony jako zacięcie w raporcie i pomiarach źródeł."
+  "Synchronizacja z BynioTV na macOS: po jednorazowym połączeniu (w aplikacji na komputerze wpisuje się adres i kod z Apple TV) konta, ulubione, ukryte pozycje, nazwy i kolejność list oraz klucze serwisów są takie same na obu urządzeniach.",
+  "Stan połączenia widać w Ustawienia → Ustawienia z przeglądarki."
  ]
 }
