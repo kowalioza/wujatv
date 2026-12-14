@@ -26,7 +26,9 @@ struct MacLive: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
-            listColumn.frame(width: 380)
+            catColumn.frame(width: 200)
+            Rectangle().fill(Color(hex: "#26262E")).frame(width: 1)
+            listColumn.frame(width: 340)
             Rectangle().fill(Color(hex: "#26262E")).frame(width: 1)
             ScrollView { playerColumn.padding(18) }
         }
@@ -44,16 +46,9 @@ struct MacLive: View {
     private var listColumn: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Live TV").font(.system(size: 22, weight: .heavy))
+                Text(catTitle).font(.system(size: 20, weight: .heavy)).lineLimit(1)
                 Spacer()
                 Text("\(shown.count) kanałów").font(.system(size: 12)).foregroundStyle(M.dim)
-            }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    chip("Wszystkie", "*all")
-                    chip("Ulubione", "*fav")
-                    ForEach(cats) { c in chip(store.name(store.editKey("live", "cats"), c.id, c.name), c.id) }
-                }
             }
             TextField("Szukaj kanału…", text: $q)
                 .textFieldStyle(.plain).font(.system(size: 13))
@@ -86,17 +81,39 @@ struct MacLive: View {
         .padding(.horizontal, 14).padding(.bottom, 12)
     }
 
-    private func chip(_ t: String, _ id: String) -> some View {
-        let on = cat == id
-        return Button { cat = id } label: {
-            Text(t).font(.system(size: 12, weight: .semibold)).lineLimit(1)
-                .foregroundStyle(on ? M.dark : Color(hex: "#E4E4E8"))
-                .padding(.horizontal, 12).frame(height: 28)
-                .background(Capsule().fill(on ? M.gold : Color.clear))
-                .overlay(Capsule().strokeBorder(on ? M.gold : M.line2, lineWidth: 1))
-                .contentShape(Capsule())
+    /// kategorie w kolumnie (jak na Apple TV): Wszystkie, Ulubione, potem kategorie konta w ustawionej kolejności
+    private var catColumn: some View {
+        ScrollViewReader { sv in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 2) {
+                    MLabel("KATEGORIE").padding(.horizontal, 10).padding(.bottom, 6)
+                    catRow("Wszystkie kanały", "*all", lib.channels.count)
+                    catRow("Ulubione", "*fav", (store.favs[store.key("live")] ?? []).count)
+                    ForEach(cats) { c in catRow(store.name(store.editKey("live", "cats"), c.id, c.name), c.id, lib.liveCounts[c.id] ?? 0).id(c.id) }
+                }
+                .padding(.horizontal, 8).padding(.bottom, 12)
+            }
+            .onAppear { sv.scrollTo(cat, anchor: .center) }
         }
-        .buttonStyle(.plain)
+    }
+    private var catTitle: String {
+        switch cat {
+        case "*all": return "Wszystkie kanały"
+        case "*fav": return "Ulubione"
+        default: return lib.liveCats.first { $0.id == cat }.map { store.name(store.editKey("live", "cats"), $0.id, $0.name) } ?? "Kanały"
+        }
+    }
+    private func catRow(_ t: String, _ id: String, _ n: Int) -> some View {
+        Button { cat = id } label: {
+            HStack {
+                Text(t).font(.system(size: 13, weight: cat == id ? .bold : .medium)).lineLimit(1)
+                Spacer()
+                Text("\(n)").font(.system(size: 11)).opacity(0.6)
+            }
+            .padding(.horizontal, 10).frame(height: 30)
+        }
+        .buttonStyle(MRow(selected: cat == id, radius: 7))
+        .contextMenu { if id.first != "*" { Button("Ukryj kategorię") { store.toggleHidden(store.editKey("live", "cats"), id); if cat == id { cat = "*all" } } } }
     }
 
     @ViewBuilder private func menu(_ ch: Channel) -> some View {

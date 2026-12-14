@@ -1,2 +1,3 @@
+- Live TV: kategorie w osobnej kolumnie po lewej (zamiast paska przewijanego w poziomie); prawy przycisk na kategorii – ukrycie.
 - Synchronizacja z Apple TV: Ustawienia → „Przeglądarka, kopia i raport” → wpisz adres i kod z Apple TV. Konta, ulubione, ukryte pozycje, nazwy i kolejność list oraz klucze serwisów są potem takie same na obu urządzeniach (wymaga BynioTV 3.23.0 na Apple TV).
 - Adres strony ustawień pokazany jako adres komputera w sieci domowej (zamiast localhost), z przyciskiem kopiowania.
