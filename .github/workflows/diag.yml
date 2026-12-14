@@ -1,0 +1,16 @@
+name: Diagnostyka kolejki
+on:
+  push:
+    paths: ['.github/workflows/diag.yml']
+  workflow_dispatch:
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: echo "maszyna linux przydzielona"
+  mac14:
+    runs-on: macos-14
+    timeout-minutes: 3
+    steps:
+      - run: echo "maszyna macos-14 przydzielona"; ls /Applications | grep -i xcode | tr '\n' ' '
