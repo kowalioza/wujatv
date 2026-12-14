@@ -2,7 +2,7 @@ name: tvOS
 on:
   push:
     branches: [main]
-    paths: ['tvos/**', '.github/workflows/tvos.yml']
+    paths: ['tvos/**', '.github/workflows/tvos.yml', '.github/runner.txt']
   workflow_dispatch:
 permissions:
   contents: write
@@ -10,14 +10,36 @@ concurrency:
   group: tvos
   cancel-in-progress: true
 jobs:
+  # Która maszyna buduje: plik .github/runner.txt (self-hosted = MacBook właściciela, macos-15-intel = maszyna GitHuba)
+  pick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      runner: ${{ steps.r.outputs.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/runner.txt
+          sparse-checkout-cone-mode: false
+      - id: r
+        run: echo "runner=$(tr -d '[:space:]' < .github/runner.txt)" >> "$GITHUB_OUTPUT"
   build:
-    runs-on: macos-15-intel
+    needs: pick
+    runs-on: ${{ needs.pick.outputs.runner }}
+    env:
+      LANG: en_US.UTF-8
+      LC_ALL: en_US.UTF-8
+      HOMEBREW_NO_AUTO_UPDATE: "1"
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - name: Narzędzia
         run: |
-          brew install xcodegen
+          # własna maszyna: narzędzia z Homebrew są już zainstalowane (ścieżka dla usługi działającej w tle)
+          for d in /opt/homebrew/bin /usr/local/bin; do [ -d "$d" ] && echo "$d" >> "$GITHUB_PATH" && export PATH="$d:$PATH"; done
+          command -v xcodegen >/dev/null || brew install xcodegen
+          command -v pod >/dev/null || brew install cocoapods
+          command -v gh >/dev/null || brew install gh
           # nowszy Xcode = natywny Liquid Glass (.glassEffect); gdy brak SDK tvOS – próba pobrania, a w razie niepowodzenia powrót do domyślnego
           if [ -d /Applications/Xcode_26.3.app ]; then
             sudo xcode-select -s /Applications/Xcode_26.3.app
