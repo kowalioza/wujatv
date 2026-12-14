@@ -1,16 +1,11 @@
-Xcode 16.4
-Build version 16F6
-podpis lokalny: OK
-x86_64 arm64
-VLCKit.framework
-run=6 sha=ea9aa3cc15fef2ee2666392702fbd7ba396822b1 wynik=success
+run=11 sha=f216959bfbf18466540af8989e6364a235ab0a1c wynik=failure
 
 === błędy ===
-pod.log:9:[!] Please close any current Xcode sessions and use `BynioTV.xcworkspace` for this project from now on.
+build.log:1:xcode-select: error: tool 'xcodebuild' requires Xcode, but active developer directory '/Library/Developer/CommandLineTools' is a command line tools instance
+pod.log:8:[!] Please close any current Xcode sessions and use `BynioTV.xcworkspace` for this project from now on.
 
 === koniec pod.log ===
 Updating local specs repositories
-Adding spec repo `trunk` with CDN `https://cdn.cocoapods.org/`
 Analyzing dependencies
 Downloading dependencies
 Installing VLCKit (3.7.3)
@@ -21,83 +16,4 @@ Integrating client project
 Pod installation complete! There is 1 dependency from the Podfile and 1 total pod installed.
 
 === koniec build.log ===
-    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/wujatv/wujatv/macos/build/Build/Intermediates.noindex/BynioTV.build/Release/BynioTV.build/Objects-normal/x86_64/BynioTV.swiftmodule /Users/runner/work/wujatv/wujatv/macos/build/Build/Products/Release/BynioTV.swiftmodule/x86_64-apple-macos.swiftmodule
-
-Copy /Users/runner/work/wujatv/wujatv/macos/build/Build/Products/Release/BynioTV.swiftmodule/x86_64-apple-macos.abi.json /Users/runner/work/wujatv/wujatv/macos/build/Build/Intermediates.noindex/BynioTV.build/Release/BynioTV.build/Objects-normal/x86_64/BynioTV.abi.json (in target 'BynioTV' from project 'BynioTV')
-    cd /Users/runner/work/wujatv/wujatv/macos
-    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/wujatv/wujatv/macos/build/Build/Intermediates.noindex/BynioTV.build/Release/BynioTV.build/Objects-normal/x86_64/BynioTV.abi.json /Users/runner/work/wujatv/wujatv/macos/build/Build/Products/Release/BynioTV.swiftmodule/x86_64-apple-macos.abi.json
-
-Copy /Users/runner/work/wujatv/wujatv/macos/build/Build/Products/Release/BynioTV.swiftmodule/x86_64-apple-macos.swiftdoc /Users/runner/work/wujatv/wujatv/macos/build/Build/Intermediates.noindex/BynioTV.build/Release/BynioTV.build/Objects-normal/x86_64/BynioTV.swiftdoc (in target 'BynioTV' from project 'BynioTV')
-    cd /Users/runner/work/wujatv/wujatv/macos
-    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/wujatv/wujatv/macos/build/Build/Intermediates.noindex/BynioTV.build/Release/BynioTV.build/Objects-normal/x86_64/BynioTV.swiftdoc /Users/runner/work/wujatv/wujatv/macos/build/Build/Products/Release/BynioTV.swiftmodule/x86_64-apple-macos.swiftdoc
-
-Copy /Users/runner/work/wujatv/wujatv/macos/build/Build/Products/Release/BynioTV.swiftmodule/Project/x86_64-apple-macos.swiftsourceinfo /Users/runner/work/wujatv/wujatv/macos/build/Build/Intermediates.noindex/BynioTV.build/Release/BynioTV.build/Objects-normal/x86_64/BynioTV.swiftsourceinfo (in target 'BynioTV' from project 'BynioTV')
-    cd /Users/runner/work/wujatv/wujatv/macos
-    builtin-copy -exclude .DS_Store -exclude CVS -exclude .svn -exclude .git -exclude .hg -resolve-src-symlinks -rename /Users/runner/work/wujatv/wujatv/macos/build/Build/Intermediates.noindex/BynioTV.build/Release/BynioTV.build/Objects-normal/x86_64/BynioTV.swiftsourceinfo /Users/runner/work/wujatv/wujatv/macos/build/Build/Products/Release/BynioTV.swiftmodule/Project/x86_64-apple-macos.swiftsourceinfo
-
-Ld /Users/runner/work/wujatv/wujatv/macos/build/Build/Intermediates.noindex/BynioTV.build/Release/BynioTV.build/Objects-normal/arm64/Binary/BynioTV normal arm64 (in target 'BynioTV' from project 'BynioTV')
-    cd /Users/runner/work/wujatv/wujatv/macos
-    /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target arm64-apple-macos14.0 -isysroot /Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.5.sdk -Os -L/Users/runner/work/wujatv/wujatv/macos/build/Build/Intermediates.noindex/EagerLinkingTBDs/Release -L/Users/runner/work/wujatv/wujatv/macos/build/Build/Products/Release -F/Users/runner/work/wujatv/wujatv/macos/build/Build/Intermediates.noindex/EagerLinkingTBDs/Release -F/Users/runner/work/wujatv/wujatv/macos/build/Build/Products/Release -F/Users/runner/work/wujatv/wujatv/macos/Pods/VLCKit -F/Users/runner/work/wujatv/wujatv/macos/build/Build/Products/Release/XCFrameworkIntermediates/VLCKit -filelist /Users/runner/work/wujatv/wujatv/macos/build/Build/Intermediates.noindex/BynioTV.build/Release/BynioTV.build/Objects-normal/arm64/BynioTV.LinkFileList -Xlinker -rpath -Xlinker @executable_path/../Frameworks -Xlinker -rpath -Xlinker @loader_path/Frameworks -Xlinker -object_path_lto -Xlinker /Users/runner/work/wujatv/wujatv/macos/build/Build/Intermediates.noindex/BynioTV.build/Release/BynioTV.build/Objects-normal/arm64/BynioTV_lto.o -Xlinker -dependency_info -Xlinker /Users/runner/work/wujatv/wujatv/macos/build/Build/Intermediates.noindex/BynioTV.build/Release/BynioTV.build/Objects-normal/arm64/BynioTV_dependency_info.dat -fobjc-link-runtime -L/Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx -L/usr/lib/swift -Xlinker -add_ast_path -Xlinker /Users/runner/work/wujatv/wujatv/macos/build/Build/Intermediates.noindex/BynioTV.build/Release/BynioTV.build/Objects-normal/arm64/BynioTV.swiftmodule -liconv -framework Foundation -framework VLCKit -framework AVKit -framework Pods_BynioTV -o /Users/runner/work/wujatv/wujatv/macos/build/Build/Intermediates.noindex/BynioTV.build/Release/BynioTV.build/Objects-normal/arm64/Binary/BynioTV
-
-Ld /Users/runner/work/wujatv/wujatv/macos/build/Build/Intermediates.noindex/BynioTV.build/Release/BynioTV.build/Objects-normal/x86_64/Binary/BynioTV normal x86_64 (in target 'BynioTV' from project 'BynioTV')
-    cd /Users/runner/work/wujatv/wujatv/macos
-    /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -Xlinker -reproducible -target x86_64-apple-macos14.0 -isysroot /Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.5.sdk -Os -L/Users/runner/work/wujatv/wujatv/macos/build/Build/Intermediates.noindex/EagerLinkingTBDs/Release -L/Users/runner/work/wujatv/wujatv/macos/build/Build/Products/Release -F/Users/runner/work/wujatv/wujatv/macos/build/Build/Intermediates.noindex/EagerLinkingTBDs/Release -F/Users/runner/work/wujatv/wujatv/macos/build/Build/Products/Release -F/Users/runner/work/wujatv/wujatv/macos/Pods/VLCKit -F/Users/runner/work/wujatv/wujatv/macos/build/Build/Products/Release/XCFrameworkIntermediates/VLCKit -filelist /Users/runner/work/wujatv/wujatv/macos/build/Build/Intermediates.noindex/BynioTV.build/Release/BynioTV.build/Objects-normal/x86_64/BynioTV.LinkFileList -Xlinker -rpath -Xlinker @executable_path/../Frameworks -Xlinker -rpath -Xlinker @loader_path/Frameworks -Xlinker -object_path_lto -Xlinker /Users/runner/work/wujatv/wujatv/macos/build/Build/Intermediates.noindex/BynioTV.build/Release/BynioTV.build/Objects-normal/x86_64/BynioTV_lto.o -Xlinker -dependency_info -Xlinker /Users/runner/work/wujatv/wujatv/macos/build/Build/Intermediates.noindex/BynioTV.build/Release/BynioTV.build/Objects-normal/x86_64/BynioTV_dependency_info.dat -fobjc-link-runtime -L/Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/macosx -L/usr/lib/swift -Xlinker -add_ast_path -Xlinker /Users/runner/work/wujatv/wujatv/macos/build/Build/Intermediates.noindex/BynioTV.build/Release/BynioTV.build/Objects-normal/x86_64/BynioTV.swiftmodule -liconv -framework Foundation -framework VLCKit -framework AVKit -framework Pods_BynioTV -o /Users/runner/work/wujatv/wujatv/macos/build/Build/Intermediates.noindex/BynioTV.build/Release/BynioTV.build/Objects-normal/x86_64/Binary/BynioTV
-
-CreateUniversalBinary /Users/runner/work/wujatv/wujatv/macos/build/Build/Products/Release/BynioTV.app/Contents/MacOS/BynioTV normal arm64\ x86_64 (in target 'BynioTV' from project 'BynioTV')
-    cd /Users/runner/work/wujatv/wujatv/macos
-    /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/lipo -create /Users/runner/work/wujatv/wujatv/macos/build/Build/Intermediates.noindex/BynioTV.build/Release/BynioTV.build/Objects-normal/arm64/Binary/BynioTV /Users/runner/work/wujatv/wujatv/macos/build/Build/Intermediates.noindex/BynioTV.build/Release/BynioTV.build/Objects-normal/x86_64/Binary/BynioTV -output /Users/runner/work/wujatv/wujatv/macos/build/Build/Products/Release/BynioTV.app/Contents/MacOS/BynioTV
-
-PhaseScriptExecution [CP]\ Embed\ Pods\ Frameworks /Users/runner/work/wujatv/wujatv/macos/build/Build/Intermediates.noindex/BynioTV.build/Release/BynioTV.build/Script-26BB360D62D11E9AD2376707.sh (in target 'BynioTV' from project 'BynioTV')
-    cd /Users/runner/work/wujatv/wujatv/macos
-    /bin/sh -c /Users/runner/work/wujatv/wujatv/macos/build/Build/Intermediates.noindex/BynioTV.build/Release/BynioTV.build/Script-26BB360D62D11E9AD2376707.sh
-mkdir -p /Users/runner/work/wujatv/wujatv/macos/build/Build/Products/Release/BynioTV.app/Contents/Frameworks
-rsync --delete -av --filter P .*.?????? --links --filter "- CVS/" --filter "- .svn/" --filter "- .git/" --filter "- .hg/" --filter "- Headers" --filter "- PrivateHeaders" --filter "- Modules" "/Users/runner/work/wujatv/wujatv/macos/build/Build/Products/Release/XCFrameworkIntermediates/VLCKit/VLCKit.framework" "/Users/runner/work/wujatv/wujatv/macos/build/Build/Products/Release/BynioTV.app/Contents/Frameworks"
-Transfer starting: 11 files
-VLCKit.framework/
-VLCKit.framework/Resources
-VLCKit.framework/VLCKit
-VLCKit.framework/Versions/
-VLCKit.framework/Versions/Current
-VLCKit.framework/Versions/A/
-VLCKit.framework/Versions/A/VLCKit
-VLCKit.framework/Versions/A/Resources/
-VLCKit.framework/Versions/A/Resources/Info.plist
-VLCKit.framework/Versions/A/_CodeSignature/
-VLCKit.framework/Versions/A/_CodeSignature/CodeResources
-
-sent 82420255 bytes  received 134 bytes  42373342 bytes/sec
-total size is 82409202  speedup is 1.00
-Destination binary is symlinked...
-
-ExtractAppIntentsMetadata (in target 'BynioTV' from project 'BynioTV')
-    cd /Users/runner/work/wujatv/wujatv/macos
-    /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsmetadataprocessor --toolchain-dir /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain --module-name BynioTV --sdk-root /Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.5.sdk --xcode-version 16F6 --platform-family macOS --deployment-target 14.0 --bundle-identifier pl.wujatv.mac --output /Users/runner/work/wujatv/wujatv/macos/build/Build/Products/Release/BynioTV.app/Contents/Resources --target-triple arm64-apple-macos14.0 --target-triple x86_64-apple-macos14.0 --binary-file /Users/runner/work/wujatv/wujatv/macos/build/Build/Products/Release/BynioTV.app/Contents/MacOS/BynioTV --dependency-file /Users/runner/work/wujatv/wujatv/macos/build/Build/Intermediates.noindex/BynioTV.build/Release/BynioTV.build/Objects-normal/arm64/BynioTV_dependency_info.dat --dependency-file /Users/runner/work/wujatv/wujatv/macos/build/Build/Intermediates.noindex/BynioTV.build/Release/BynioTV.build/Objects-normal/x86_64/BynioTV_dependency_info.dat --stringsdata-file /Users/runner/work/wujatv/wujatv/macos/build/Build/Intermediates.noindex/BynioTV.build/Release/BynioTV.build/Objects-normal/arm64/ExtractedAppShortcutsMetadata.stringsdata --stringsdata-file /Users/runner/work/wujatv/wujatv/macos/build/Build/Intermediates.noindex/BynioTV.build/Release/BynioTV.build/Objects-normal/x86_64/ExtractedAppShortcutsMetadata.stringsdata --source-file-list /Users/runner/work/wujatv/wujatv/macos/build/Build/Intermediates.noindex/BynioTV.build/Release/BynioTV.build/Objects-normal/arm64/BynioTV.SwiftFileList --source-file-list /Users/runner/work/wujatv/wujatv/macos/build/Build/Intermediates.noindex/BynioTV.build/Release/BynioTV.build/Objects-normal/x86_64/BynioTV.SwiftFileList --metadata-file-list /Users/runner/work/wujatv/wujatv/macos/build/Build/Intermediates.noindex/BynioTV.build/Release/BynioTV.build/BynioTV.DependencyMetadataFileList --static-metadata-file-list /Users/runner/work/wujatv/wujatv/macos/build/Build/Intermediates.noindex/BynioTV.build/Release/BynioTV.build/BynioTV.DependencyStaticMetadataFileList --swift-const-vals-list /Users/runner/work/wujatv/wujatv/macos/build/Build/Intermediates.noindex/BynioTV.build/Release/BynioTV.build/Objects-normal/arm64/BynioTV.SwiftConstValuesFileList --swift-const-vals-list /Users/runner/work/wujatv/wujatv/macos/build/Build/Intermediates.noindex/BynioTV.build/Release/BynioTV.build/Objects-normal/x86_64/BynioTV.SwiftConstValuesFileList --compile-time-extraction --deployment-aware-processing --validate-assistant-intents --no-app-shortcuts-localization
-2026-12-14 11:50:25.254 appintentsmetadataprocessor[21557:54747] Starting appintentsmetadataprocessor export
-2026-12-14 11:50:25.270 appintentsmetadataprocessor[21557:54747] warning: Metadata extraction skipped. No AppIntents.framework dependency found.
-
-CopySwiftLibs /Users/runner/work/wujatv/wujatv/macos/build/Build/Products/Release/BynioTV.app (in target 'BynioTV' from project 'BynioTV')
-    cd /Users/runner/work/wujatv/wujatv/macos
-    builtin-swiftStdLibTool --copy --verbose --scan-executable /Users/runner/work/wujatv/wujatv/macos/build/Build/Products/Release/BynioTV.app/Contents/MacOS/BynioTV --scan-folder /Users/runner/work/wujatv/wujatv/macos/build/Build/Products/Release/BynioTV.app/Contents/Frameworks --scan-folder /Users/runner/work/wujatv/wujatv/macos/build/Build/Products/Release/BynioTV.app/Contents/PlugIns --scan-folder /Users/runner/work/wujatv/wujatv/macos/build/Build/Products/Release/BynioTV.app/Contents/Library/SystemExtensions --scan-folder /Users/runner/work/wujatv/wujatv/macos/build/Build/Products/Release/BynioTV.app/Contents/Extensions --scan-folder /Applications/Xcode_16.4.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX15.5.sdk/System/Library/Frameworks/AVKit.framework --scan-folder /Users/runner/work/wujatv/wujatv/macos/build/Build/Products/Release/Pods_BynioTV.framework --platform macosx --toolchain /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain --destination /Users/runner/work/wujatv/wujatv/macos/build/Build/Products/Release/BynioTV.app/Contents/Frameworks --strip-bitcode --strip-bitcode-tool /Applications/Xcode_16.4.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/bitcode_strip --emit-dependency-info /Users/runner/work/wujatv/wujatv/macos/build/Build/Intermediates.noindex/BynioTV.build/Release/BynioTV.build/SwiftStdLibToolInputDependencies.dep --filter-for-swift-os
-Ignoring --strip-bitcode because --sign was not passed
-
-RegisterExecutionPolicyException /Users/runner/work/wujatv/wujatv/macos/build/Build/Products/Release/BynioTV.app (in target 'BynioTV' from project 'BynioTV')
-    cd /Users/runner/work/wujatv/wujatv/macos
-    builtin-RegisterExecutionPolicyException /Users/runner/work/wujatv/wujatv/macos/build/Build/Products/Release/BynioTV.app
-
-Validate /Users/runner/work/wujatv/wujatv/macos/build/Build/Products/Release/BynioTV.app (in target 'BynioTV' from project 'BynioTV')
-    cd /Users/runner/work/wujatv/wujatv/macos
-    builtin-validationUtility /Users/runner/work/wujatv/wujatv/macos/build/Build/Products/Release/BynioTV.app -no-validate-extension -infoplist-subpath Contents/Info.plist
-
-Touch /Users/runner/work/wujatv/wujatv/macos/build/Build/Products/Release/BynioTV.app (in target 'BynioTV' from project 'BynioTV')
-    cd /Users/runner/work/wujatv/wujatv/macos
-    /usr/bin/touch -c /Users/runner/work/wujatv/wujatv/macos/build/Build/Products/Release/BynioTV.app
-
-RegisterWithLaunchServices /Users/runner/work/wujatv/wujatv/macos/build/Build/Products/Release/BynioTV.app (in target 'BynioTV' from project 'BynioTV')
-    cd /Users/runner/work/wujatv/wujatv/macos
-    /System/Library/Frameworks/CoreServices.framework/Versions/Current/Frameworks/LaunchServices.framework/Versions/Current/Support/lsregister -f -R -trusted /Users/runner/work/wujatv/wujatv/macos/build/Build/Products/Release/BynioTV.app
-
-note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'VLCKit' from project 'Pods')
-note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'Pods-BynioTV' from project 'Pods')
-note: Disabling previews because SWIFT_VERSION is set and SWIFT_OPTIMIZATION_LEVEL=-O, expected -Onone (in target 'BynioTV' from project 'BynioTV')
-** BUILD SUCCEEDED **
-
+xcode-select: error: tool 'xcodebuild' requires Xcode, but active developer directory '/Library/Developer/CommandLineTools' is a command line tools instance
