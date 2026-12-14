@@ -434,8 +434,13 @@ final class PlayerModel: NSObject, ObservableObject {
                 if PlayerModel.failedRecently(k) { return (9, 0, 0) }
                 return (q == 1 ? 0 : q == 0 ? 1 : q, (srcFps[k] ?? 0) >= 48 ? 0 : 1, -EventRules.quality(a.ch.name))
             }
-            alts = alts.enumerated().map { ($0.offset, $0.element, rank($0.element)) }
-                .sorted { $0.2 != $1.2 ? $0.2 < $1.2 : $0.0 < $1.0 }.map { $0.1 }
+            var ranked: [(i: Int, a: Alt, r: (Int, Int, Int))] = []
+            for (i, a) in alts.enumerated() { ranked.append((i: i, a: a, r: rank(a))) }
+            ranked.sort { (x, y) -> Bool in
+                if x.r != y.r { return x.r < y.r }
+                return x.i < y.i
+            }
+            alts = ranked.map { $0.a }
         }
         if altTried.isEmpty || !(altTried.contains(":\(ch.id)") || srcProfile != nil) { altTried = [":\(ch.id)"] }
         if let s = alt { altTried.insert(s.id) }
