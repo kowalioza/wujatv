@@ -1,1 +1,1 @@
-- Nowe intro przy uruchamianiu aplikacji (3 s): logo na tle złotych promieni, napis BynioTV litera po literze. Pokazuje się tylko przy zimnym starcie, nie przy powrocie z tła; listy wczytują się w tym czasie pod spodem.
+- Nowe intro przy uruchamianiu aplikacji (3 s) w stylu oprawy kanału telewizyjnego: złote plansze, obracające się logo, napis BynioTV z plakietką i podpisem. Pokazuje się tylko przy zimnym starcie, nie przy powrocie z tła; listy wczytują się w tym czasie pod spodem.
