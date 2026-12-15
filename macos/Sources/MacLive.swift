@@ -24,13 +24,15 @@ struct MacLive: View {
     private var cats: [Category] { store.apply(store.editKey("live", "cats"), lib.liveCats, id: { $0.id }, showHidden: false) }
     private func name(_ c: Channel) -> String { store.edit(chKey).names[String(c.id)] ?? c.name }
 
+    @Environment(\.macCompact) private var compact
+
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
-            catColumn.frame(width: 200)
-            Rectangle().fill(Color(hex: "#26262E")).frame(width: 1)
-            listColumn.frame(width: 340)
-            Rectangle().fill(Color(hex: "#26262E")).frame(width: 1)
-            ScrollView { playerColumn.padding(22) }
+            catColumn.frame(width: compact ? 178 : 214)
+            Rectangle().fill(Color.white.opacity(0.05)).frame(width: 1)
+            listColumn.frame(width: compact ? 300 : 350)
+            Rectangle().fill(Color.white.opacity(0.05)).frame(width: 1)
+            ScrollView { playerColumn.padding(.horizontal, compact ? 20 : 28).padding(.top, 4).padding(.bottom, 24) }
         }
         .task(id: "\(cat)|\(q)|\(lib.channels.count)|\(store.editsVersion)") { await rebuild() }
         .task(id: current?.id) {
@@ -43,37 +45,39 @@ struct MacLive: View {
 
     // MARK: lista
     private var listColumn: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                Text(catTitle).font(.system(size: 20, weight: .heavy)).lineLimit(1)
-                Spacer()
-                Text("\(shown.count) kanałów").font(.system(size: 12)).foregroundStyle(M.dim)
+                Text(catTitle).font(.system(size: 19, weight: .semibold)).foregroundStyle(M.text).lineLimit(1)
+                Spacer(minLength: 8)
+                Text("\(shown.count)").font(.system(size: 12, weight: .medium)).foregroundStyle(M.text3).monospacedDigit()
             }
-            TextField("Szukaj kanału w tej kategorii…", text: $q).modifier(MField())
+            .padding(.horizontal, 4)
+            TextField("Szukaj kanału w tej kategorii", text: $q).modifier(MField())
             if let e = lib.error {
                 Text("Nie udało się wczytać list: \(e)").font(.system(size: 12)).foregroundStyle(W.bad)
                 Button("Spróbuj ponownie") { Task { await lib.load(force: true) } }.buttonStyle(MButton())
             }
             if rows.isEmpty {
                 if lib.loading || building { ProgressView().frame(maxWidth: .infinity).padding(30) }
-                else { Text(cat == "*fav" ? "Brak ulubionych kanałów. Kliknij kanał prawym przyciskiem i wybierz „Dodaj do ulubionych”." : "Brak kanałów").font(.system(size: 13)).foregroundStyle(M.soft).padding(.top, 20) }
+                else { Text(cat == "*fav" ? "Brak ulubionych kanałów. Kliknij kanał prawym przyciskiem i wybierz „Dodaj do ulubionych”." : "Brak kanałów").font(MFont.meta).foregroundStyle(M.text2).padding(.top, 20).padding(.horizontal, 4) }
             }
             ScrollViewReader { sv in
                 ScrollView {
-                    LazyVStack(spacing: 3) {
+                    LazyVStack(spacing: 2) {
                         ForEach(rows) { row in
-                            MacChannelRow(ch: row.ch, name: name(row.ch), playing: player.kind == .live && player.channel?.id == row.ch.id) { tap(row.ch) }
+                            MacChannelRow(ch: row.ch, name: name(row.ch), playing: player.kind == .live && player.channel?.id == row.ch.id, num: row.num) { tap(row.ch) }
                                 .contextMenu { menu(row.ch) }
                                 .id(row.ch.id)
                         }
-                        if more > 0 { Text("…i jeszcze \(more) kanałów – wybierz kategorię albo użyj wyszukiwania").font(.system(size: 12)).foregroundStyle(M.dim).padding(12) }
+                        if more > 0 { Text("…i jeszcze \(more) kanałów – wybierz kategorię albo użyj wyszukiwania").font(.system(size: 12)).foregroundStyle(M.text3).padding(12) }
                     }
+                    .padding(.bottom, 8)
                 }
                 .onAppear { if let id = current?.id { sv.scrollTo(id, anchor: .center) } }
                 .onChange(of: player.channel?.id) { id in if let id = id { withAnimation { sv.scrollTo(id, anchor: .center) } } }
             }
         }
-        .padding(.horizontal, 14).padding(.bottom, 12)
+        .padding(.horizontal, 12).padding(.top, 4)
     }
 
     /// kategorie w kolumnie (jak na Apple TV): Wszystkie, Ulubione, potem kategorie konta w ustawionej kolejności
@@ -81,12 +85,13 @@ struct MacLive: View {
         ScrollViewReader { sv in
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
-                    MLabel("KATEGORIE").padding(.horizontal, 10).padding(.bottom, 6)
-                    catRow("Wszystkie kanały", "*all", lib.channels.count)
-                    catRow("Ulubione", "*fav", (store.favs[store.key("live")] ?? []).count)
-                    ForEach(cats) { c in catRow(store.name(store.editKey("live", "cats"), c.id, c.name), c.id, lib.liveCounts[c.id] ?? 0).id(c.id) }
+                    MLabel("Kategorie").padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 8)
+                    catRow("Wszystkie kanały", "*all", lib.channels.count, icon: "square.grid.2x2")
+                    catRow("Ulubione", "*fav", (store.favs[store.key("live")] ?? []).count, icon: "heart")
+                    Rectangle().fill(Color.white.opacity(0.06)).frame(height: 1).padding(.horizontal, 12).padding(.vertical, 8)
+                    ForEach(cats) { c in catRow(store.name(store.editKey("live", "cats"), c.id, c.name), c.id, lib.liveCounts[c.id] ?? 0, icon: nil).id(c.id) }
                 }
-                .padding(.horizontal, 8).padding(.bottom, 12)
+                .padding(.horizontal, 10).padding(.bottom, 12)
             }
             .onAppear { sv.scrollTo(cat, anchor: .center) }
         }
@@ -98,16 +103,18 @@ struct MacLive: View {
         default: return lib.liveCats.first { $0.id == cat }.map { store.name(store.editKey("live", "cats"), $0.id, $0.name) } ?? "Kanały"
         }
     }
-    private func catRow(_ t: String, _ id: String, _ n: Int) -> some View {
+    private func catRow(_ t: String, _ id: String, _ n: Int, icon: String?) -> some View {
         Button { cat = id } label: {
-            HStack {
-                Text(t).font(.system(size: 13, weight: cat == id ? .bold : .medium)).lineLimit(1)
-                Spacer()
-                Text("\(n)").font(.system(size: 11)).opacity(0.6)
+            HStack(spacing: 9) {
+                if let i = icon { Image(systemName: i).font(.system(size: 12, weight: .medium)).frame(width: 16) }
+                Text(t).font(.system(size: 13, weight: cat == id ? .semibold : .regular)).lineLimit(1)
+                Spacer(minLength: 6)
+                Text("\(n)").font(.system(size: 11, weight: .medium)).monospacedDigit().foregroundStyle(cat == id ? M.gold : M.text3)
             }
-            .padding(.horizontal, 10).frame(height: 30)
+            .padding(.horizontal, 12).frame(height: 34)
         }
-        .buttonStyle(MRow(selected: cat == id, radius: 8, accent: true))
+        .buttonStyle(MRow(selected: cat == id, radius: 9, accent: true))
+        .help(t)
         .contextMenu { if id.first != "*" { Button("Ukryj kategorię") { store.toggleHidden(store.editKey("live", "cats"), id); if cat == id { cat = "*all" } } } }
     }
 
@@ -124,40 +131,65 @@ struct MacLive: View {
 
     // MARK: odtwarzacz i program
     private var playerColumn: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 20) {
             ZStack {
                 RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.black)
                 if player.kind != .live {
                     if let c = current {
-                        VStack(spacing: 14) {
-                            Logo(url: c.icon, name: c.name, inset: 0.14, radius: 0).frame(width: 200, height: 112)
-                            Button { ui.playLive(c, in: shown.contains(c) ? shown : (lib.chByCat[c.catId] ?? [c]), full: false) } label: { Label("Oglądaj", systemImage: "play.fill") }.buttonStyle(MButton(primary: true))
+                        VStack(spacing: 18) {
+                            Logo(url: c.icon, name: c.name, inset: 0.14, radius: 12).frame(width: 220, height: 124)
+                            Button { ui.playLive(c, in: shown.contains(c) ? shown : (lib.chByCat[c.catId] ?? [c]), full: false) } label: { Label("Oglądaj", systemImage: "play.fill") }
+                                .buttonStyle(MButton(.primary, large: true))
                         }
                     } else {
-                        Text("Wybierz kanał z listy").font(.system(size: 14)).foregroundStyle(M.dim)
+                        VStack(spacing: 10) {
+                            Image(systemName: "tv").font(.system(size: 30, weight: .light)).foregroundStyle(M.text3)
+                            Text("Wybierz kanał z listy").font(MFont.meta).foregroundStyle(M.text2)
+                        }
                     }
                 }
             }
             .aspectRatio(16 / 9, contentMode: .fit)
             .frame(maxWidth: .infinity)
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(M.line, lineWidth: 1))
-            .shadow(color: .black.opacity(0.5), radius: 24, y: 14)
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.06), lineWidth: 1))
+            .shadow(color: .black.opacity(0.45), radius: 26, y: 14)
             .background(GeometryReader { g in Color.clear.preference(key: MacPreviewKey.self, value: g.frame(in: .named("root"))) })
 
             if let c = current {
-                HStack(alignment: .top, spacing: 12) {
-                    Logo(url: c.icon, name: c.name, radius: 8).frame(width: 84, height: 50)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(name(c)).font(.system(size: 20, weight: .heavy)).lineLimit(1)
-                        Text(nowLine).font(.system(size: 13)).foregroundStyle(M.soft).lineLimit(1)
-                        if player.kind == .live {
-                            Text(statusLine).font(.system(size: 12)).foregroundStyle(M.dim).lineLimit(1)
-                        }
-                    }
-                    Spacer(minLength: 0)
-                }
+                info(c)
                 program
             }
+        }
+    }
+
+    /// Kanał i trwająca audycja pod obrazem.
+    private func info(_ c: Channel) -> some View {
+        let now = epg.first { $0.start <= Date() && $0.end > Date() }
+        return HStack(alignment: .top, spacing: 16) {
+            Logo(url: c.icon, name: c.name, inset: 0.1, radius: 10).frame(width: 96, height: 56)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    if player.kind == .live {
+                        MLiveBadge(text: player.paused ? "PAUZA" : (player.timeshift ? "Z OPÓŹNIENIEM" : "NA ŻYWO"), red: !player.paused && !player.timeshift)
+                    }
+                    Text(name(c)).font(.system(size: 14, weight: .medium)).foregroundStyle(M.text2).lineLimit(1)
+                }
+                Text(now?.title ?? (epg.first?.title ?? name(c))).font(.system(size: 24, weight: .bold)).tracking(-0.3).foregroundStyle(M.text).lineLimit(2)
+                if let e = now ?? epg.first {
+                    HStack(spacing: 10) {
+                        Text(hm(e.start)).monospacedDigit()
+                        MTimeProgress(start: e.start, end: e.end, height: 4).frame(maxWidth: 320)
+                        Text(hm(e.end)).monospacedDigit()
+                    }
+                    .font(.system(size: 12, weight: .medium)).foregroundStyle(M.text2)
+                } else {
+                    Text(nowLine).font(MFont.meta).foregroundStyle(M.text2)
+                }
+                if player.kind == .live {
+                    Text(statusLine).font(.system(size: 11.5)).foregroundStyle(M.text3).lineLimit(1)
+                }
+            }
+            Spacer(minLength: 0)
         }
     }
 
@@ -176,18 +208,26 @@ struct MacLive: View {
     }
 
     private var program: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            MLabel("PROGRAM")
-            if epg.isEmpty { Text("Brak programu TV dla tego kanału").font(.system(size: 13)).foregroundStyle(M.dim) }
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Program").font(.system(size: 17, weight: .semibold)).foregroundStyle(M.text).padding(.bottom, 8)
+            if epg.isEmpty { Text("Brak programu TV dla tego kanału").font(MFont.meta).foregroundStyle(M.text3) }
             ForEach(Array(epg.prefix(8).enumerated()), id: \.offset) { i, e in
-                HStack(alignment: .firstTextBaseline, spacing: 14) {
-                    Text(hm(e.start)).font(.system(size: 13, weight: .bold)).monospacedDigit().foregroundStyle(i == 0 ? M.gold : M.dim).frame(width: 44, alignment: .leading)
-                    Text(e.title).font(.system(size: 13, weight: i == 0 ? .bold : .regular)).foregroundStyle(i == 0 ? W.textPrimary : Color(hex: "#D2D2D7")).lineLimit(1)
+                let on = e.start <= Date() && e.end > Date()
+                HStack(alignment: .firstTextBaseline, spacing: 16) {
+                    Text(hm(e.start)).font(.system(size: 13, weight: on ? .semibold : .regular)).monospacedDigit()
+                        .foregroundStyle(on ? M.goldHi : M.text3).frame(width: 46, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(e.title).font(.system(size: 13.5, weight: on ? .semibold : .regular)).foregroundStyle(on ? M.text : Color(hex: "#D0D0D6")).lineLimit(1)
+                        if on { Text("teraz · do \(hm(e.end))").font(.system(size: 11)).foregroundStyle(M.text3) }
+                    }
+                    Spacer(minLength: 0)
                 }
+                .padding(.horizontal, 12).padding(.vertical, 9)
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(on ? M.goldTint : (i % 2 == 0 ? Color.white.opacity(0.02) : Color.clear)))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .mCard(14)
+        .mCard(16)
     }
 
     // MARK: dane
@@ -239,32 +279,36 @@ struct MacLive: View {
 
 struct NumRow: Identifiable { let id: Int; let num: Int; let ch: Channel }
 
-/// Wiersz kanału: logo, nazwa, bieżąca audycja z postępem.
+/// Wiersz kanału: numer, logo, nazwa, bieżąca audycja z postępem; grający kanał – złote zaznaczenie.
 struct MacChannelRow: View {
     let ch: Channel
     let name: String
     let playing: Bool
+    var num: Int? = nil
     let action: () -> Void
     @State private var now: EpgItem?
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                Logo(url: ch.icon, name: ch.name, radius: 7).frame(width: 64, height: 38)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(name).font(.system(size: 14, weight: .bold)).lineLimit(1)
+                if let n = num {
+                    Text("\(n)").font(.system(size: 11, weight: .medium)).monospacedDigit().foregroundStyle(playing ? M.gold : M.text3).frame(width: 26, alignment: .trailing)
+                }
+                Logo(url: ch.icon, name: ch.name, inset: 0.1, radius: 7).frame(width: 60, height: 36)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(name).font(.system(size: 13.5, weight: .semibold)).foregroundStyle(playing ? M.goldHi : M.text).lineLimit(1)
                     if let e = now {
-                        Text(e.title).font(.system(size: 12)).opacity(0.7).lineLimit(1)
-                        ThinProgress(value: Date().timeIntervalSince(e.start) / max(1, e.end.timeIntervalSince(e.start)))
+                        Text(e.title).font(.system(size: 12)).foregroundStyle(M.text2).lineLimit(1)
+                        MProgress(value: Date().timeIntervalSince(e.start) / max(1, e.end.timeIntervalSince(e.start)), height: 2.5)
                     }
                 }
                 Spacer(minLength: 0)
-                if playing { Image(systemName: "play.fill").font(.system(size: 11)) }
+                if playing { Image(systemName: "speaker.wave.2.fill").font(.system(size: 11)).foregroundStyle(M.gold).help("Teraz grany") }
             }
-            .padding(.horizontal, 10).padding(.vertical, 8)
+            .padding(.leading, num == nil ? 10 : 4).padding(.trailing, 10).padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .buttonStyle(MRow(selected: playing))
+        .buttonStyle(MRow(selected: playing, radius: 10, accent: true))
         .task(id: ch.id) { now = await NowEpg.shared.get(ch.id) }
     }
 }
@@ -277,10 +321,11 @@ struct MacAudioMenu: View {
             let tracks = p.audioTracks
             if tracks.isEmpty { Text("Jedna ścieżka dźwięku") }
             ForEach(tracks, id: \.0) { t in Button(t.1) { p.setAudio(t.0) } }
-        } label: { Text("Dźwięk").font(.system(size: 13, weight: .semibold)) }
+        } label: { Label("Dźwięk", systemImage: "waveform").font(.system(size: 12, weight: .medium)) }
         .menuStyle(.borderlessButton).fixedSize()
-        .padding(.horizontal, 12).frame(height: 34)
-        .overlay(Capsule().strokeBorder(M.line2, lineWidth: 1))
+        .padding(.horizontal, 12).frame(height: 32)
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(M.line2, lineWidth: 1))
+        .help("Ścieżka dźwięku")
     }
 }
 
@@ -305,14 +350,14 @@ struct MacPlayerStatus: View {
         ZStack {
             if p.kind == .live, let why = p.noSignal {
                 VStack(spacing: 8) {
-                    Image(systemName: "antenna.radiowaves.left.and.right.slash").font(.system(size: compact ? 24 : 34)).foregroundStyle(M.soft)
-                    Text("Brak sygnału").font(.system(size: compact ? 18 : 26, weight: .heavy))
+                    Image(systemName: "antenna.radiowaves.left.and.right.slash").font(.system(size: compact ? 24 : 34, weight: .light)).foregroundStyle(M.gold)
+                    Text("Brak sygnału").font(.system(size: compact ? 18 : 26, weight: .bold))
                     Text(why).font(.system(size: compact ? 12 : 15)).foregroundStyle(M.soft).multilineTextAlignment(.center).lineLimit(3)
                     Text("Ponawiam automatycznie. ↑↓ inny kanał · „Źródło” – zapasowe źródło").font(.system(size: compact ? 11 : 14)).foregroundStyle(Color(hex: "#D2D2D7"))
                 }
-                .padding(.horizontal, 28).padding(.vertical, 20).frame(maxWidth: 560)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(M.bg.opacity(0.94)))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(M.line, lineWidth: 1))
+                .padding(.horizontal, 28).padding(.vertical, 22).frame(maxWidth: 560)
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(M.surface.opacity(0.95)))
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.08), lineWidth: 1))
             } else if p.kind == .live, p.starting, let ch = p.channel {
                 VStack(spacing: 16) {
                     Logo(url: ch.icon, name: ch.name, inset: 0.1, radius: 0).frame(width: compact ? 150 : 220, height: compact ? 84 : 124).id(ch.id)
@@ -324,7 +369,7 @@ struct MacPlayerStatus: View {
             if !p.notice.isEmpty {
                 Text(p.notice).font(.system(size: compact ? 12 : 15, weight: .medium)).multilineTextAlignment(.center)
                     .padding(.horizontal, 16).padding(.vertical, 9)
-                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(M.bg.opacity(0.92)))
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(M.surface.opacity(0.94)))
                     .frame(maxWidth: 760).frame(maxHeight: .infinity, alignment: .top).padding(.top, compact ? 12 : 60)
             }
         }
