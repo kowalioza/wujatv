@@ -11,17 +11,17 @@
    "versions": [
     {
      "version": "3.24.0",
-     "date": "2026-12-14",
+     "date": "2026-12-15",
      "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.24.0/WujaTV.ipa",
-     "size": 20813658,
+     "size": 20879399,
      "localizedDescription": "Nowe intro przy uruchamianiu aplikacji (3 s) w stylu oprawy kanału telewizyjnego: złote plansze, obracające się logo, napis BynioTV z plakietką i podpisem. Pokazuje się tylko przy zimnym starcie, nie przy powrocie z tła; listy wczytują się w tym czasie pod spodem.",
      "minOSVersion": "17.0"
     }
    ],
    "version": "3.24.0",
-   "versionDate": "2026-12-14",
+   "versionDate": "2026-12-15",
    "downloadURL": "https://github.com/kowalioza/wujatv/releases/download/tv-3.24.0/WujaTV.ipa",
-   "size": 20813658
+   "size": 20879399
   }
  ]
 }
