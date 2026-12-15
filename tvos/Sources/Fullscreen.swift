@@ -253,7 +253,7 @@ struct SubtitleLayer: View {
     @EnvironmentObject var store: Store
     let raised: Bool
     var body: some View {
-        if !d.line.isEmpty { SubtitleText(text: d.line, s: store.settings).padding(.bottom, raised ? 360 : (store.settings.subPos == 1 ? 170 : 70)).allowsHitTesting(false) }
+        if !d.line.isEmpty { SubtitleText(text: d.line, s: store.settings).padding(.bottom, raised ? 440 : (store.settings.subPos == 1 ? 170 : 70)).allowsHitTesting(false) }
     }
 }
 

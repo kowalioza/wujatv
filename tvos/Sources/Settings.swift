@@ -41,16 +41,16 @@ struct SettingsView: View {
     var body: some View {
         HStack(alignment: .top, spacing: 40) {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Ustawienia").font(.system(size: 40, weight: .heavy)).padding(.bottom, 10)
+                Text("Ustawienia").font(TVFont.screen).foregroundStyle(TV.text).padding(.bottom, 10).padding(.horizontal, 20)
                 ForEach(Tab.allCases) { t in
                     Button { tab = t } label: {
-                        HStack(spacing: 16) { Image(systemName: t.icon).frame(width: 40); Text(t.title).font(.system(size: 26, weight: .semibold)); Spacer() }
+                        HStack(spacing: 18) { Image(systemName: t.icon).font(.system(size: 26)).frame(width: 40); Text(t.title).font(.system(size: 27, weight: .medium)).lineLimit(1); Spacer() }
                     }
-                    .buttonStyle(CardStyle(selected: tab == t, radius: 14, padV: 16, fireWhenSelected: false))
+                    .buttonStyle(TVRowStyle(selected: tab == t, radius: 14, padV: 16))
                     .focused($menuFocus, equals: t)
                 }
                 Spacer()
-                Text("BynioTV \(appVersion) (budowanie \(appBuild))").font(.system(size: 19)).foregroundStyle(W.textTertiary)
+                Text("BynioTV \(appVersion) (budowanie \(appBuild))").font(.system(size: 20)).foregroundStyle(TV.text3).padding(.horizontal, 20)
             }
             .frame(width: 520)
             .focusSection()
@@ -58,17 +58,18 @@ struct SettingsView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text(tab.title).font(.system(size: 34, weight: .heavy))
+                    Text(tab.title).font(.system(size: 40, weight: .bold)).foregroundStyle(TV.text).padding(.bottom, 6)
                     pane
                 }
-                .padding(34)
+                .padding(40)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Color.white.opacity(0.05)))
+                .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(TV.panel.opacity(0.85)))
+                .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(TV.borderSoft, lineWidth: 1))
                 .padding(.bottom, W.marginV)
             }
             .focusSection()
         }
-        .padding(.horizontal, W.marginH)
+        .padding(.horizontal, TV.marginH)
         .sheet(item: $edit) { p in ProfileForm(editing: p).environmentObject(store) }
         .sheet(isPresented: $adding) { ProfileForm(editing: nil).environmentObject(store) }
         .alert("Przywrócić domyślne listy?", isPresented: $resetAsk) {
@@ -90,29 +91,29 @@ struct SettingsView: View {
                     } label: {
                         HStack { Text(p.name).font(.system(size: 24, weight: .semibold)); Spacer(); if p.id == store.currentId { Image(systemName: "checkmark.circle.fill") } }
                     }
-                    .buttonStyle(CardStyle(selected: p.id == store.currentId, radius: 12, fireWhenSelected: false))
-                    Button("Edytuj") { edit = p }.buttonStyle(PillStyle())
+                    .buttonStyle(TVRowStyle(selected: p.id == store.currentId, radius: 12))
+                    Button("Edytuj") { edit = p }.buttonStyle(TVButtonStyle(size: 24))
                     Button("Usuń") {
                         store.profiles.removeAll { $0.id == p.id }
                         if store.currentId == p.id { lib.reset(); store.currentId = store.profiles.first?.id }
-                    }.buttonStyle(PillStyle())
+                    }.buttonStyle(TVButtonStyle(size: 24))
                 }
             }
             HStack(spacing: 18) {
-                Button("＋ Dodaj konto") { adding = true }.buttonStyle(PillStyle())
-                Button("↻ Odśwież listy") { Task { await lib.load(force: true) } }.buttonStyle(PillStyle())
+                Button("＋ Dodaj konto") { adding = true }.buttonStyle(TVButtonStyle(size: 24))
+                Button("↻ Odśwież listy") { Task { await lib.load(force: true) } }.buttonStyle(TVButtonStyle(size: 24))
             }
             if !lib.accountInfo.isEmpty { note(lib.accountInfo) }
         case .playback:
             head("Opóźnienie / zapas na żywo")
             ForEach(LatencyMode.allCases) { m in
                 Button { store.settings.latency = m } label: { row(m.title, store.settings.latency == m) }
-                    .buttonStyle(CardStyle(selected: store.settings.latency == m, radius: 12, padV: 10, fireWhenSelected: false))
+                    .buttonStyle(TVRowStyle(selected: store.settings.latency == m, radius: 12, padV: 10))
             }
             head("Odtwarzacz kanałów na żywo")
             ForEach([("auto", "Automatyczny – Apple, a VLC dla nietypowych formatów (zalecane)"), ("apple", "Zawsze systemowy Apple"), ("vlc", "Zawsze VLC")], id: \.0) { e in
                 Button { store.settings.engine = e.0 } label: { row(e.1, (store.settings.engine ?? "auto") == e.0) }
-                    .buttonStyle(CardStyle(selected: (store.settings.engine ?? "auto") == e.0, radius: 12, padV: 10, fireWhenSelected: false))
+                    .buttonStyle(TVRowStyle(selected: (store.settings.engine ?? "auto") == e.0, radius: 12, padV: 10))
             }
             toggle("Usuwanie przeplotu w VLC (1080i/576i)", $store.settings.deinterlace)
             toggle("Przełączaj ekran 50/60 Hz dla kanałów z USA (ekran gaśnie na 1–2 s)", $store.settings.matchRate)
@@ -121,7 +122,7 @@ struct SettingsView: View {
             Button { connTest.run() } label: {
                 Text(connTest.running ? "Test trwa…" : "Sprawdź, czy konta pozwalają na dwa połączenia naraz").font(.system(size: 22, weight: .semibold)).frame(maxWidth: .infinity, alignment: .leading)
             }
-            .buttonStyle(CardStyle(radius: 12, padV: 10))
+            .buttonStyle(TVRowStyle(radius: 12, padV: 10))
             .disabled(connTest.running)
             Text(connTest.lines.isEmpty ? "Test otwiera na każdym koncie dwa kanały naraz na kilkanaście sekund (ok. 1 min na konto). Uruchamiaj, gdy nic nie gra. Gdy konto pozwala na dwa połączenia, zmiana kanału nie czeka już na zwolnienie poprzedniego." : connTest.lines.joined(separator: "\n"))
                 .font(.system(size: 19)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -142,8 +143,8 @@ struct SettingsView: View {
             note("Klucze i konta do tych serwisów wpisuje się wygodnie z komputera lub telefonu – dział „Ustawienia z przeglądarki”.")
         case .updates:
             note("Zainstalowana wersja: \(appVersion) (budowanie \(appBuild))")
-            Text(upd.status).foregroundStyle(upd.newer ? W.accentRubyLight : W.textSecondary).font(.system(size: 22))
-            Button("Sprawdź teraz") { Task { await upd.check() } }.buttonStyle(PillStyle())
+            Text(upd.status).foregroundStyle(upd.newer ? TV.gold : TV.text2).font(.system(size: 24))
+            Button("Sprawdź teraz") { Task { await upd.check() } }.buttonStyle(TVButtonStyle(size: 24))
             note("Automatyczne aktualizacje: w ATVLoadly przy aplikacji BynioTV ustaw źródło")
             Text("github.com/kowalioza/wujatv").font(.system(size: 24, weight: .bold))
         case .web:
@@ -153,32 +154,32 @@ struct SettingsView: View {
             note("Dodasz tam konta, wpiszesz klucze do napisów i ocen, zmienisz ustawienia, uporządkujesz kategorie, zrobisz i wgrasz kopię zapasową, pobierzesz raport. Kod zmienia się po każdym uruchomieniu aplikacji.")
             head("Synchronizacja z komputerem (BynioTV na macOS)")
             note(sync.paired ? "Połączono z \(sync.peer). Konta, ulubione i edycja list są takie same na obu urządzeniach. \(sync.status)" : "Nie połączono. W BynioTV na macOS: Ustawienia → „Przeglądarka, kopia i raport” → wpisz powyższy adres i kod.")
-            if sync.paired { Button("Wyłącz synchronizację na Apple TV") { sync.unpair() }.buttonStyle(PillStyle()) }
+            if sync.paired { Button("Wyłącz synchronizację na Apple TV") { sync.unpair() }.buttonStyle(TVButtonStyle(size: 24)) }
         case .lists:
             note("Ukrywanie, zmiana nazw i kolejność: przycisk „Edytuj listy” w Live TV, Filmach i Serialach.")
-            Button("Przywróć domyślne listy tego konta") { resetAsk = true }.buttonStyle(PillStyle())
+            Button("Przywróć domyślne listy tego konta") { resetAsk = true }.buttonStyle(TVButtonStyle(size: 24))
         }
     }
 
-    private func head(_ t: String) -> some View { Text(t).font(.system(size: 22, weight: .semibold)).padding(.top, 8) }
-    private func note(_ t: String) -> some View { Text(t).font(.system(size: 21)).foregroundStyle(W.textSecondary) }
+    private func head(_ t: String) -> some View { TVEyebrow(t, color: TV.text3).padding(.top, 14) }
+    private func note(_ t: String) -> some View { Text(t).font(.system(size: 22)).foregroundStyle(TV.text2) }
     private func row(_ t: String, _ on: Bool) -> some View {
-        HStack { Text(t).font(.system(size: 22)); Spacer(); if on { Image(systemName: "checkmark") } }
+        HStack { Text(t).font(.system(size: 24)); Spacer(); if on { Image(systemName: "checkmark").font(.system(size: 24, weight: .bold)) } }
     }
 
     /// przycisk przełączający kolejne wartości (OK = następna)
     private func cycle(_ t: String, _ names: [String], _ b: Binding<Int>) -> some View {
         Button { b.wrappedValue = (b.wrappedValue + 1) % names.count } label: {
-            HStack { Text(t).font(.system(size: 22)); Spacer(); Text(names[min(max(b.wrappedValue, 0), names.count - 1)]).font(.system(size: 20, weight: .heavy)) }
+            HStack { Text(t).font(.system(size: 24)); Spacer(); Text(names[min(max(b.wrappedValue, 0), names.count - 1)]).font(.system(size: 23, weight: .semibold)).modifier(SettingValueStyle()) }
         }
-        .buttonStyle(CardStyle(radius: 12, padV: 12))
+        .buttonStyle(TVRowStyle(radius: 12, padV: 12))
     }
 
     private func toggle(_ t: String, _ b: Binding<Bool>) -> some View {
         Button { b.wrappedValue.toggle() } label: {
-            HStack { Text(t).font(.system(size: 22)); Spacer(); Text(b.wrappedValue ? "WŁ." : "WYŁ.").font(.system(size: 20, weight: .heavy)) }
+            HStack { Text(t).font(.system(size: 24)); Spacer(); Text(b.wrappedValue ? "Włączone" : "Wyłączone").font(.system(size: 23, weight: .semibold)).modifier(SettingValueStyle()) }
         }
-        .buttonStyle(CardStyle(radius: 12, padV: 12))
+        .buttonStyle(TVRowStyle(radius: 12, padV: 12))
     }
 }
 
@@ -195,8 +196,8 @@ struct ProfileForm: View {
 
     var body: some View {
         VStack(spacing: 28) {
-            Image("Logo").resizable().scaledToFit().frame(height: 160)
-            Text(editing == nil ? "Dodaj konto Xtream" : "Edytuj konto").font(.system(size: 40, weight: .heavy))
+            TVBrand(logo: 150, text: 64)
+            Text(editing == nil ? "Dodaj konto Xtream" : "Edytuj konto").font(.system(size: 44, weight: .bold)).foregroundStyle(TV.text)
             VStack(spacing: 18) {
                 TextField("Nazwa (dowolna)", text: $name)
                 TextField("Adres serwera, np. http://serwer.pl:8080", text: $server).textContentType(.URL)
@@ -207,8 +208,8 @@ struct ProfileForm: View {
             Text("Wygodniej: otwórz w przeglądarce http://\(localIPAddress() ?? "adres-apple-tv"):\(String(LocalServer.shared.port)) i wpisz kod \(LocalServer.shared.code)").font(.system(size: 22)).foregroundStyle(.secondary)
             if let e = err { Text(e).foregroundStyle(T.bad).multilineTextAlignment(.center).frame(width: 1200) }
             HStack(spacing: 30) {
-                Button(busy ? "Sprawdzam…" : "Zapisz i zaloguj") { Task { await save() } }.buttonStyle(PillStyle(primary: true)).disabled(busy || server.isEmpty || user.isEmpty)
-                if !store.profiles.isEmpty { Button("Anuluj") { dismiss() }.buttonStyle(PillStyle()) }
+                Button(busy ? "Sprawdzam…" : "Zapisz i zaloguj") { Task { await save() } }.buttonStyle(TVButtonStyle(kind: .primary, size: 26)).disabled(busy || server.isEmpty || user.isEmpty)
+                if !store.profiles.isEmpty { Button("Anuluj") { dismiss() }.buttonStyle(TVButtonStyle(size: 24)) }
             }
         }
         .padding(60)
@@ -231,4 +232,10 @@ struct ProfileForm: View {
             err = "Nie udało się zalogować: \(error.localizedDescription)"
         }
     }
+}
+
+/// Wartość ustawienia: złota, a na białym tle zaznaczonego wiersza – ciemna.
+private struct SettingValueStyle: ViewModifier {
+    @Environment(\.isFocused) private var focused
+    func body(content: Content) -> some View { content.foregroundStyle(focused ? TV.focusText : TV.gold) }
 }

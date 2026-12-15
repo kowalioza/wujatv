@@ -7,14 +7,7 @@ struct Shelf<C: View>: View {
     let title: String
     @ViewBuilder var content: () -> C
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.system(size: 36, weight: .bold)).padding(.leading, W.marginH)
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 36) { content() }.padding(.horizontal, W.marginH).padding(.vertical, 30)
-            }
-            .scrollClipDisabled()
-        }
-        .focusSection()
+        TVShelf(title: title, content: content)
     }
 }
 
@@ -77,27 +70,28 @@ struct FavsView: View {
         let fs = Set(store.favs[store.key("series")] ?? [])
         let series = fs.isEmpty ? [] : lib.series.filter { fs.contains(String($0.id)) }
         ScrollView {
-            VStack(alignment: .leading, spacing: 30) {
+            VStack(alignment: .leading, spacing: 20) {
+                Text("Ulubione").font(TVFont.screen).foregroundStyle(TV.text).padding(.horizontal, TV.marginH)
                 if chans.isEmpty && movies.isEmpty && series.isEmpty {
                     EmptyState(icon: "heart", text: "Nic tu jeszcze nie ma.\nPrzytrzymaj OK na kanale, filmie lub serialu i wybierz „Dodaj do ulubionych”.").padding(.top, 120)
                 }
                 if !chans.isEmpty {
                     Shelf(title: "Kanały") {
                         ForEach(chans) { ch in
-                            Button { nav.section = .live; PlayerModel.shared.playLive(ch, in: chans) } label: { WideCard(title: ch.name, image: ch.icon, logoStyle: true) }
-                                .buttonStyle(LiftStyle())
+                            Button { nav.section = .live; PlayerModel.shared.playLive(ch, in: chans) } label: { TVChannelTile(ch: ch) }
+                                .buttonStyle(TVCardStyle())
                                 .contextMenu { Button("Usuń z ulubionych") { store.toggleFav("live", String(ch.id)) } }
                         }
                     }
                 }
                 if !movies.isEmpty {
                     Shelf(title: "Filmy") {
-                        ForEach(movies) { m in Button { movieOpen = m } label: { Poster(title: m.name, icon: m.icon, rating: m.rating, kind: "m", progress: store.progress("m\(m.id)")) }.buttonStyle(LiftStyle()) }
+                        ForEach(movies) { m in Button { movieOpen = m } label: { TVPoster(title: m.name, icon: m.icon, rating: m.rating, kind: "m", progress: store.progress("m\(m.id)"), width: 220) }.buttonStyle(TVCardStyle(radius: 20)) }
                     }
                 }
                 if !series.isEmpty {
                     Shelf(title: "Seriale") {
-                        ForEach(series) { s in Button { seriesOpen = s } label: { Poster(title: s.name, icon: s.icon, rating: s.rating, kind: "s") }.buttonStyle(LiftStyle()) }
+                        ForEach(series) { s in Button { seriesOpen = s } label: { TVPoster(title: s.name, icon: s.icon, rating: s.rating, kind: "s", width: 220) }.buttonStyle(TVCardStyle(radius: 20)) }
                     }
                 }
             }
@@ -134,12 +128,13 @@ struct SearchView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 30) {
-                TextField("Szukaj kanałów, filmów i seriali…", text: $q).padding(.horizontal, W.marginH)
+                Text("Szukaj").font(TVFont.screen).foregroundStyle(TV.text).padding(.horizontal, TV.marginH)
+                TextField("Szukaj kanałów, filmów i seriali…", text: $q).font(.system(size: 28)).padding(.horizontal, TV.marginH)
                 if busy { ProgressView().frame(maxWidth: .infinity) }
                 if q.count >= 2 && !busy && mainEmpty && otherEmpty { EmptyState(icon: "magnifyingglass", text: "Brak wyników dla „\(q)”") }
                 if q.count < 2 { EmptyState(icon: "magnifyingglass", text: "Wpisz co najmniej 2 litery") }
                 if q.count >= 2 && !busy && mainEmpty && !otherEmpty {
-                    Text("Brak wyników na Twoich aktywnych listach").font(.system(size: 24)).foregroundStyle(.secondary).padding(.horizontal, W.marginH)
+                    Text("Brak wyników na Twoich aktywnych listach").font(.system(size: 24)).foregroundStyle(TV.text2).padding(.horizontal, TV.marginH)
                 }
                 channelShelf("Kanały", chans)
                 movieShelf("Filmy", movies)
@@ -152,10 +147,10 @@ struct SearchView: View {
                             Image(systemName: "eye.slash").font(.system(size: 28, weight: .semibold))
                             Text("SPOZA TWOICH LIST").font(.system(size: 26, weight: .heavy)).tracking(2)
                         }
-                        .foregroundStyle(W.accentRuby)
-                        Text("Te wyniki pochodzą z kategorii, które masz ukryte.").font(.system(size: 22)).foregroundStyle(.secondary)
+                        .foregroundStyle(TV.gold)
+                        Text("Te wyniki pochodzą z kategorii, które masz ukryte.").font(.system(size: 22)).foregroundStyle(TV.text2)
                     }
-                    .padding(.horizontal, W.marginH).padding(.top, 10)
+                    .padding(.horizontal, TV.marginH).padding(.top, 10)
                     Group {
                         channelShelf("Kanały spoza Twoich list", xChans)
                         movieShelf("Filmy spoza Twoich list", xMovies)
@@ -201,15 +196,15 @@ struct SearchView: View {
         if !list.isEmpty {
             Shelf(title: title) {
                 ForEach(list) { ch in
-                    Button { nav.section = .live; PlayerModel.shared.playLive(ch, in: list) } label: { WideCard(title: ch.name, image: ch.icon, logoStyle: true) }.buttonStyle(LiftStyle())
+                    Button { nav.section = .live; PlayerModel.shared.playLive(ch, in: list) } label: { TVChannelTile(ch: ch) }.buttonStyle(TVCardStyle())
                 }
             }
         }
     }
     @ViewBuilder private func movieShelf(_ title: String, _ list: [Movie]) -> some View {
-        if !list.isEmpty { Shelf(title: title) { ForEach(list) { m in Button { movieOpen = m } label: { Poster(title: m.name, icon: m.icon, rating: m.rating, kind: "m") }.buttonStyle(LiftStyle()) } } }
+        if !list.isEmpty { Shelf(title: title) { ForEach(list) { m in Button { movieOpen = m } label: { TVPoster(title: m.name, icon: m.icon, rating: m.rating, kind: "m", width: 220) }.buttonStyle(TVCardStyle(radius: 20)) } } }
     }
     @ViewBuilder private func seriesShelf(_ title: String, _ list: [Series]) -> some View {
-        if !list.isEmpty { Shelf(title: title) { ForEach(list) { s in Button { seriesOpen = s } label: { Poster(title: s.name, icon: s.icon, rating: s.rating, kind: "s") }.buttonStyle(LiftStyle()) } } }
+        if !list.isEmpty { Shelf(title: title) { ForEach(list) { s in Button { seriesOpen = s } label: { TVPoster(title: s.name, icon: s.icon, rating: s.rating, kind: "s", width: 220) }.buttonStyle(TVCardStyle(radius: 20)) } } }
     }
 }

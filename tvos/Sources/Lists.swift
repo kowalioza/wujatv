@@ -85,10 +85,10 @@ struct CategoryColumn: View {
                     LazyVStack(alignment: .leading, spacing: 4) {
                         ForEach(rows) { r in
                             Button { tap(r) } label: {
-                                HStack(spacing: 14) {
-                                    Image(systemName: editMode && !r.id.hasPrefix("*") ? (sel.contains(r.id) ? "checkmark.circle.fill" : "circle") : r.id == "*fav" ? "star.fill" : r.id == "*all" ? "globe" : r.hidden ? "eye.slash" : r.pinned ? "pin.fill" : "square.stack")
-                                        .font(.system(size: 24)).frame(width: 36).foregroundStyle(.secondary)
-                                    Text(r.name).font(.system(size: 27, weight: .semibold)).lineLimit(1).opacity(r.hidden ? 0.45 : 1)
+                                HStack(spacing: 12) {
+                                    // ikona tylko tam, gdzie coś znaczy (edycja, ulubione, ukryta, przypięta)
+                                    if let i = catIcon(r) { Image(systemName: i).font(.system(size: 22)).frame(width: 30).foregroundStyle(.secondary) }
+                                    Text(r.name).font(.system(size: 27, weight: .medium)).lineLimit(1).opacity(r.hidden ? 0.45 : 1)
                                     Spacer(minLength: 4)
                                     if let n = r.count { Text("\(n)").font(.system(size: 23, weight: .medium)).foregroundStyle(.secondary).monospacedDigit() }
                                 }
@@ -104,7 +104,7 @@ struct CategoryColumn: View {
                             .id(r.id)
                         }
                     }
-                    .padding(.horizontal, 12).padding(.vertical, 10)
+                    .padding(.horizontal, 4).padding(.vertical, 8)
                 }
                 .onAppear { sv.scrollTo(selected, anchor: .center) }
             }
@@ -113,6 +113,14 @@ struct CategoryColumn: View {
         .editDialogs($editTarget)
         .task(id: "\(cats.count)|\(store.editsVersion)|\(query)|\(editMode)|\(counts.count)") { rebuild() }
         .onChange(of: editMode) { _ in sel = [] }
+    }
+
+    private func catIcon(_ r: CatRow) -> String? {
+        if editMode && !r.id.hasPrefix("*") { return sel.contains(r.id) ? "checkmark.circle.fill" : "circle" }
+        if r.id == "*fav" { return "star.fill" }
+        if r.hidden { return "eye.slash" }
+        if r.pinned { return "pin.fill" }
+        return nil
     }
 
     private func tap(_ r: CatRow) {
@@ -147,26 +155,10 @@ struct CategoryColumn: View {
     }
 }
 
-/// Wiersz kategorii: bez tła, wybrana – jasna z rubinowym paskiem, focus – jasna uniesiona.
+/// Wiersz kategorii: wybrana – złoty tekst, fokus – białe tło i ciemny tekst (bez powiększania listy).
 struct CategoryStyle: ButtonStyle {
     let selected: Bool
-    func makeBody(configuration: Configuration) -> some View { CatBody(configuration: configuration, selected: selected) }
-    struct CatBody: View {
-        let configuration: Configuration
-        let selected: Bool
-        @Environment(\.isFocused) private var focused
-        var body: some View {
-            let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-            configuration.label
-                .padding(.horizontal, 18).padding(.vertical, 16)
-                .foregroundStyle(focused ? W.focusText : W.textPrimary)
-                .background(shape.fill(focused ? W.focusFill : (selected ? Color.white.opacity(0.18) : Color.clear)))
-                .overlay(alignment: .leading) { if selected { Capsule().fill(W.accentRuby).frame(width: 6).padding(.vertical, 8) } }
-                .scaleEffect(focused ? 1.02 : 1)
-                .shadow(color: .black.opacity(focused ? 0.45 : 0), radius: 24, y: 12)
-                .animation(W.spring, value: focused)
-        }
-    }
+    func makeBody(configuration: Configuration) -> some View { TVCategoryStyle(selected: selected).makeBody(configuration: configuration) }
 }
 
 /// Działania na wielu zaznaczonych pozycjach w trybie edycji list.
@@ -183,7 +175,7 @@ struct BulkBar: View {
                 b("checkmark.circle.fill", all); b("circle", none); b("eye.slash", hide); b("eye", show); b("arrow.up.to.line", top)
             }
             Text(count == 0 ? "Zaznacz pozycje (OK) albo wszystkie ✓ · potem: ukryj, pokaż, na górę" : "Zaznaczono: \(count)")
-                .font(.system(size: 19)).foregroundStyle(W.textSecondary).lineLimit(1)
+                .font(.system(size: 19)).foregroundStyle(TV.text2).lineLimit(1)
         }
         .padding(.horizontal, 12)
         .focusSection()
@@ -201,10 +193,11 @@ struct SectionBar: View {
     var body: some View {
         HStack(spacing: 24) {
             TextField(placeholder, text: $query).font(.system(size: 24)).frame(maxWidth: 900)
-            Button { editMode.toggle() } label: { Label(editMode ? "Gotowe" : "Edytuj listy", systemImage: editMode ? "checkmark" : "slider.horizontal.3") }
-                .buttonStyle(PillStyle(primary: editMode))
+            Button { editMode.toggle() } label: { Label(editMode ? "Gotowe" : "Edytuj", systemImage: editMode ? "checkmark" : "slider.horizontal.3") }
+                .buttonStyle(TVButtonStyle(kind: editMode ? .primary : .secondary, size: 24))
+                .fixedSize()
             if editMode {
-                Text("OK zaznacza · przytrzymaj OK: nazwa i kolejność").font(.system(size: 20)).foregroundStyle(W.textSecondary).lineLimit(1)
+                Text("OK zaznacza · przytrzymaj OK: nazwa i kolejność").font(.system(size: 20)).foregroundStyle(TV.text2).lineLimit(1)
             }
             Spacer()
         }

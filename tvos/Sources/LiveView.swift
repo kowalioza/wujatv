@@ -29,18 +29,16 @@ struct LiveView: View {
     private var ordKey: String { store.editKey("live", "ord:\(cat)") }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 36) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("KATEGORIE").font(.system(size: 19, weight: .bold)).tracking(2).foregroundStyle(Color(hex: "#9A9AA1")).padding(.horizontal, 30).padding(.top, 20)
+        HStack(alignment: .top, spacing: 40) {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Kategorie").font(.system(size: 40, weight: .bold)).foregroundStyle(TV.text).padding(.horizontal, 20)
                 CategoryColumn(sec: "live", cats: lib.liveCats, counts: lib.liveCounts, total: lib.channels.count, selected: $cat, editMode: editMode)
             }
-            .frame(width: 410)
-            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color(hex: "#131318")))
-            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color(hex: "#2E2E36"), lineWidth: 1))
-            channelColumn.frame(width: 690)
+            .frame(width: 330)
+            channelColumn.frame(width: 560)
             PreviewColumn(ch: focusCh ?? lastWatched, name: { c in store.edit(chKey).names[String(c.id)] ?? c.name }) { c in player.playLive(c, in: shown.contains(c) ? shown : (lib.chByCat[c.catId] ?? [c])) }
         }
-        .padding(.horizontal, W.marginH - 20).padding(.bottom, 16)
+        .padding(.horizontal, TV.marginH).padding(.bottom, 24)
         .task(id: focusCh?.id) {
             // klatka dopiero, gdy fokus chwilę postoi na kanale – przewijanie listy nie łączy się z dostawcą
             guard let c = focusCh else { return }
@@ -62,12 +60,12 @@ struct LiveView: View {
     }
 
     private var channelColumn: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("KATEGORIA · KANAŁÓW: \(shown.count)").font(.system(size: 19, weight: .bold)).tracking(2).foregroundStyle(W.accentRuby)
-                Text(catTitle).font(.system(size: 34, weight: .heavy)).lineLimit(1)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline, spacing: 16) {
+                Text(catTitle).font(.system(size: 40, weight: .bold)).foregroundStyle(TV.text).lineLimit(1)
+                Text("\(shown.count)").font(.system(size: 26, weight: .medium)).monospacedDigit().foregroundStyle(TV.gold)
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 20)
             SectionBar(placeholder: "Szukaj kanału…", query: $q, editMode: $editMode)
             if editMode {
                 BulkBar(count: sel.count,
@@ -76,8 +74,8 @@ struct LiveView: View {
                         top: { store.moveToTop(ordKey, all: store.apply(ordKey, baseList(), id: { String($0.id) }, showHidden: true).map { String($0.id) }, sel) })
             }
             if let e = lib.error {
-                Text("Nie udało się wczytać list: \(e)").foregroundStyle(W.bad).font(.system(size: 22))
-                Button("Spróbuj ponownie") { Task { await lib.load(force: true) } }.buttonStyle(PillStyle())
+                Text("Nie udało się wczytać list: \(e)").foregroundStyle(TV.live).font(.system(size: 22))
+                Button("Spróbuj ponownie") { Task { await lib.load(force: true) } }.buttonStyle(TVButtonStyle())
             }
             if rows.isEmpty {
                 if lib.loading || building { ProgressView().frame(maxWidth: .infinity).padding(40) }
@@ -85,7 +83,7 @@ struct LiveView: View {
             }
             ScrollViewReader { sv in
                 ScrollView {
-                    LazyVStack(spacing: 8) {
+                    LazyVStack(spacing: 6) {
                         let names = store.edit(chKey)
                         ForEach(rows) { row in
                             let ch = row.ch
@@ -99,13 +97,13 @@ struct LiveView: View {
                             .id(ch.id)
                         }
                     }
-                    .padding(.horizontal, 16).padding(.vertical, 14)
-                    if more > 0 { Text("…i jeszcze \(more) kanałów – wybierz kategorię albo użyj wyszukiwania").font(.system(size: 20)).foregroundStyle(W.textTertiary).padding(20) }
+                    .padding(.horizontal, 6).padding(.vertical, 10)
+                    if more > 0 { Text("…i jeszcze \(more) kanałów – wybierz kategorię albo użyj wyszukiwania").font(.system(size: 20)).foregroundStyle(TV.text3).padding(20) }
                 }
                 .onAppear { if let id = player.channel?.id ?? lastWatched?.id { sv.scrollTo(id, anchor: .center) } }
             }
-            HStack(spacing: 28) { osdHint("▲▼", "kanał"); osdHint("◀▶", "kategorie / podgląd"); osdHint("OK", "oglądaj"); osdHint("Przytrzymaj OK", "ulubione, edycja") }
-                .padding(.horizontal, 16)
+            TVHintBar(items: [(.ok, "Oglądaj"), (.text("Przytrzymaj OK"), "Ulubione, edycja")], spacing: 30)
+                .padding(.horizontal, 20)
         }
         .focusSection()
     }
@@ -173,16 +171,12 @@ struct EmptyState: View {
     let icon: String
     let text: String
     var body: some View {
-        VStack(spacing: 16) {
-            Image(systemName: icon).font(.system(size: 54)).foregroundStyle(W.textTertiary)
-            Text(text).font(.system(size: 24)).foregroundStyle(W.textSecondary).multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity).padding(40)
+        TVEmpty(icon: icon, text: text)
     }
 }
 
 func osdHint(_ k: String, _ t: String) -> some View {
-    (Text(k).foregroundColor(W.accentRuby).fontWeight(.bold) + Text("  " + t).foregroundColor(Color(hex: "#D2D2D7"))).font(.system(size: 21))
+    (Text(k).foregroundColor(TV.gold).fontWeight(.bold) + Text("  " + t).foregroundColor(TV.text)).font(.system(size: 21))
 }
 
 struct ChannelRow: View {
@@ -201,22 +195,24 @@ struct ChannelRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 18) {
+            HStack(spacing: 16) {
                 if let c = checked { Image(systemName: c ? "checkmark.circle.fill" : "circle").font(.system(size: 28)) }
-                Logo(url: ch.icon, name: ch.name).frame(width: 116, height: 66)
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(name).font(.system(size: 27, weight: .bold)).lineLimit(1).opacity(hidden ? 0.45 : 1)
-                    Text(now?.title ?? " ").font(.system(size: 20)).foregroundStyle(.secondary).lineLimit(1)
-                    ThinProgress(value: now.map { Date().timeIntervalSince($0.start) / max(1, $0.end.timeIntervalSince($0.start)) } ?? 0).frame(height: 5).opacity(now == nil ? 0 : 1)
+                Text(String(format: "%02d", num)).font(.system(size: 23, weight: .medium)).monospacedDigit().foregroundStyle(.secondary).frame(minWidth: 38, alignment: .leading)
+                Logo(url: ch.icon, name: ch.name, inset: 0.1).frame(width: 96, height: 56)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(name).font(.system(size: 26, weight: .semibold)).lineLimit(1).opacity(hidden ? 0.45 : 1)
+                    Text(now?.title ?? " ").font(.system(size: 22)).foregroundStyle(.secondary).lineLimit(1)
+                    TVProgressBar(value: tvProgress(now), height: 4).opacity(now == nil ? 0 : 1).padding(.top, 2)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if hidden { Image(systemName: "eye.slash").foregroundStyle(.secondary) }
                 QualityDot(level: store.qLevel(ch.key))
-                if store.isFav("live", String(ch.id)) { Image(systemName: "heart.fill").font(.system(size: 18)).foregroundStyle(W.accentRuby) }
-                if let n = now { Text(hm(n.end)).font(.system(size: 22)).monospacedDigit().foregroundStyle(.secondary) }
+                if store.isFav("live", String(ch.id)) { Image(systemName: "heart.fill").font(.system(size: 18)).foregroundStyle(TV.gold) }
+                if playing { Image(systemName: "waveform").font(.system(size: 24, weight: .semibold)) }
+                else if let n = now { Text(hm(n.end)).font(.system(size: 21)).monospacedDigit().foregroundStyle(.secondary) }
             }
         }
-        .buttonStyle(CardStyle(selected: playing, radius: 16, padH: 18, padV: 12, scale: 1.0))
+        .buttonStyle(TVRowStyle(playing: playing, radius: 16, padH: 16, padV: 12))
         .focused($focused)
         .onChange(of: focused) { f in if f { onFocus() } }
         .contextMenu {
@@ -235,90 +231,69 @@ struct PreviewColumn: View {
     @ObservedObject var thumbs = LiveThumbs.shared
     @EnvironmentObject var store: Store
     @State private var epg: [EpgItem] = []
-    private let panelBg = Color(hex: "#0C0C10")
-    private let panel2 = Color(hex: "#131318")
-    private let line = Color(hex: "#2E2E36")
-    private let soft = Color(hex: "#B4B4BA")
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 22) {
             ZStack {
-                RoundedRectangle(cornerRadius: 20, style: .continuous).fill(Color.black)
+                RoundedRectangle(cornerRadius: 22, style: .continuous).fill(Color.black)
                 if let c = ch, let img = thumbs.images[c.id] {
                     Image(uiImage: img).resizable().aspectRatio(contentMode: .fill)
                 } else if let c = ch {
-                    Logo(url: c.icon, name: c.name, inset: 0.2, radius: 0).frame(width: 300, height: 170).opacity(0.9)
+                    // brak klatki: logo stacji na ciemnym gradiencie
+                    LinearGradient(colors: [Color(hex: "#1D2230"), TV.bg2], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    Logo(url: c.icon, name: c.name, inset: 0.12, radius: 16).frame(width: 320, height: 180)
                 } else {
                     VStack(spacing: 14) {
-                        Image(systemName: "play.tv").font(.system(size: 60)).foregroundStyle(W.textTertiary)
-                        Text("Wybierz kanał z listy").foregroundStyle(W.textSecondary)
+                        Image(systemName: "play.tv").font(.system(size: 60, weight: .light)).foregroundStyle(TV.text3)
+                        Text("Wybierz kanał z listy").foregroundStyle(TV.text2)
                     }
                 }
             }
             .aspectRatio(16 / 9, contentMode: .fit)
-            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(line, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(TV.borderSoft, lineWidth: 1))
             .overlay(alignment: .topLeading) {
                 if let c = ch, thumbs.images[c.id] != nil {
-                    Text("KLATKA Z KANAŁU").font(.system(size: 18, weight: .bold)).tracking(1.5).foregroundStyle(soft)
-                        .padding(.horizontal, 14).padding(.vertical, 8).background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(panelBg)).padding(16)
+                    Text("KLATKA Z KANAŁU").font(.system(size: 18, weight: .bold)).tracking(1.5).foregroundStyle(TV.text2)
+                        .padding(.horizontal, 14).padding(.vertical, 8).background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(TV.bg.opacity(0.85))).padding(16)
                 }
             }
-
 
             if let c = ch {
                 let cur = epg.first { $0.start <= Date() && $0.end > Date() } ?? epg.first
                 let rest = epg.filter { e in cur.map { e.start >= $0.end } ?? false }
-                HStack(spacing: 0) {
-                    Logo(url: c.icon, name: c.name, inset: 0.14, radius: 0).frame(width: 150)
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(name(c)).font(.system(size: 20, weight: .bold)).foregroundStyle(soft).lineLimit(1)
-                        HStack(alignment: .firstTextBaseline, spacing: 14) {
-                            Text("TERAZ").font(.system(size: 19, weight: .bold)).tracking(1.5).foregroundStyle(W.accentRuby)
-                            Text(cur?.title ?? "Brak informacji o programie").font(.system(size: 28, weight: .bold)).lineLimit(1)
-                        }
-                        if let e = cur {
-                            HStack(spacing: 14) {
-                                Text(hm(e.start)).font(.system(size: 21)).monospacedDigit().foregroundStyle(soft)
-                                ThinProgress(value: Date().timeIntervalSince(e.start) / max(1, e.end.timeIntervalSince(e.start))).frame(height: 7)
-                                Text(hm(e.end)).font(.system(size: 21)).monospacedDigit().foregroundStyle(soft)
-                            }
-                        }
-                        if let n = rest.first {
-                            HStack(alignment: .firstTextBaseline, spacing: 14) {
-                                Text("POTEM").font(.system(size: 19, weight: .bold)).tracking(1.5).foregroundStyle(Color(hex: "#9A9AA1"))
-                                Text("\(hm(n.start)) · \(n.title)").font(.system(size: 22)).foregroundStyle(Color(hex: "#D2D2D7")).lineLimit(1)
-                            }
-                        }
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(spacing: 18) {
+                        TVLiveBadge(size: 20)
+                        Text(name(c)).font(.system(size: 28, weight: .semibold)).foregroundStyle(TV.text).lineLimit(1)
+                        Spacer(minLength: 10)
+                        if let e = cur { Text("\(hm(e.start)) – \(hm(e.end))").font(.system(size: 26)).monospacedDigit().foregroundStyle(TV.text) }
                     }
-                    .padding(.horizontal, 24).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    Text(cur?.title ?? "Brak informacji o programie").font(.system(size: 40, weight: .bold)).foregroundStyle(TV.text).lineLimit(2).minimumScaleFactor(0.7)
+                    if let e = cur { TVTimeProgress(start: e.start, end: e.end, height: 6, knob: false) }
+                    if let n = rest.first {
+                        Text("Potem   \(hm(n.start))   •   \(n.title)").font(.system(size: 26)).foregroundStyle(TV.text2).lineLimit(1)
+                    }
                 }
-                .frame(height: 190)
-                .background(panelBg)
-                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(line, lineWidth: 1))
 
-                HStack(spacing: 14) {
-                    Button { play(c) } label: { Label("Oglądaj", systemImage: "play.fill") }.buttonStyle(PillStyle(primary: true))
+                HStack(spacing: 18) {
+                    Button { play(c) } label: { Label("Oglądaj", systemImage: "play.fill") }.buttonStyle(TVButtonStyle(kind: .primary))
                     Button { store.toggleFav("live", String(c.id)) } label: {
-                        Label("Ulubione", systemImage: store.isFav("live", String(c.id)) ? "heart.fill" : "heart")
-                    }.buttonStyle(PillStyle())
+                        Label(store.isFav("live", String(c.id)) ? "Usuń z ulubionych" : "Dodaj do ulubionych", systemImage: store.isFav("live", String(c.id)) ? "heart.fill" : "heart")
+                    }.buttonStyle(TVButtonStyle())
                 }
                 if rest.count > 1 {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("PROGRAM KANAŁU").font(.system(size: 19, weight: .bold)).tracking(2).foregroundStyle(Color(hex: "#9A9AA1"))
+                        TVEyebrow("Program kanału", color: TV.text3)
                         ForEach(Array(rest.dropFirst().prefix(3).enumerated()), id: \.offset) { _, e in
                             HStack(alignment: .firstTextBaseline, spacing: 18) {
-                                Text(hm(e.start)).monospacedDigit().foregroundStyle(soft).frame(width: 80, alignment: .leading)
-                                Text(e.title).lineLimit(1)
+                                Text(hm(e.start)).monospacedDigit().foregroundStyle(TV.text2).frame(width: 80, alignment: .leading)
+                                Text(e.title).foregroundStyle(TV.text).lineLimit(1)
                             }
-                            .font(.system(size: 22))
+                            .font(.system(size: 23))
                         }
                     }
-                    .padding(.horizontal, 24).padding(.vertical, 18)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(panel2))
-                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(line, lineWidth: 1))
+                    .padding(.top, 6)
                 }
             }
             Spacer(minLength: 0)

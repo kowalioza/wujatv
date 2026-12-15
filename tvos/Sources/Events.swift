@@ -695,24 +695,24 @@ struct EventsView: View {
             let today = m.events.filter { $0.start > now && $0.start < endToday }
             let tomorrow = m.events.filter { $0.start >= endToday }
             ScrollView {
-                VStack(alignment: .leading, spacing: 26) {
-                    HStack(spacing: 20) {
-                        Text("Wydarzenia").font(.system(size: 44, weight: .heavy))
+                VStack(alignment: .leading, spacing: 18) {
+                    HStack(alignment: .center, spacing: 22) {
+                        Text("Wydarzenia").font(TVFont.screen).foregroundStyle(TV.text)
                         if m.loading { ProgressView() }
                         Spacer()
-                        Button { Task { await m.refresh(force: true) } } label: { Label("Odśwież", systemImage: "arrow.clockwise") }.buttonStyle(PillStyle())
+                        Button { Task { await m.refresh(force: true) } } label: { Label("Odśwież", systemImage: "arrow.clockwise") }.buttonStyle(TVButtonStyle(size: 24))
                     }
-                    .padding(.horizontal, W.marginH)
+                    .padding(.horizontal, TV.marginH)
                     .focusSection()
-                    if !m.info.isEmpty { Text(m.info).font(.system(size: 24)).foregroundStyle(W.textSecondary).padding(.horizontal, W.marginH) }
-                    if !live.isEmpty { Shelf(title: "Trwa teraz") { ForEach(live) { e in card(e, now: now, live: true) } } }
-                    if !today.isEmpty { Shelf(title: "Za chwilę / Dzisiaj") { ForEach(today.prefix(60)) { e in card(e, now: now, live: false) } } }
-                    if !tomorrow.isEmpty { Shelf(title: "Jutro") { ForEach(tomorrow.prefix(60)) { e in card(e, now: now, live: false) } } }
+                    if !m.info.isEmpty { Text(m.info).font(.system(size: 24)).foregroundStyle(TV.text2).padding(.horizontal, TV.marginH) }
+                    if !live.isEmpty { section("Trwa teraz", live, now: now, live: true) }
+                    if !today.isEmpty { section("Dzisiaj", Array(today.prefix(60)), now: now, live: false) }
+                    if !tomorrow.isEmpty { section("Jutro", Array(tomorrow.prefix(60)), now: now, live: false) }
                     if !m.loading && m.events.isEmpty && m.info.isEmpty {
-                        Text("Brak wydarzeń w programie TV. Słowa kluczowe i kategorie ustawisz w przeglądarce (Centrum wydarzeń).").font(.system(size: 24)).foregroundStyle(W.textSecondary).padding(.horizontal, W.marginH)
+                        TVEmpty(icon: "sportscourt", text: "Brak wydarzeń w programie TV.\nSłowa kluczowe i kategorie ustawisz w przeglądarce (Centrum wydarzeń).")
                     }
                 }
-                .padding(.bottom, W.marginV)
+                .padding(.bottom, TV.marginV)
             }
         }
         .task(id: "\(lib.channels.count)|\(lib.foreignCount)") { await m.refresh() }
@@ -720,42 +720,80 @@ struct EventsView: View {
         .fullScreenCover(item: $pick) { e in EventSourcesView(event: e) { pick = nil } }
     }
 
+    private func section(_ title: String, _ list: [LiveEvent], now: Date, live: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title).font(TVFont.section).foregroundStyle(TV.text).padding(.horizontal, TV.marginH).padding(.top, 12)
+            LazyVStack(spacing: 14) {
+                ForEach(list) { e in card(e, now: now, live: live) }
+            }
+            .padding(.horizontal, TV.marginH)
+        }
+        .focusSection()
+    }
+
     /// Trwające: OK = wybór kanału (gdy jest ich kilka). Nadchodzące: OK = przypomnienie. Przytrzymanie OK = wybór źródła.
     private func card(_ e: LiveEvent, now: Date, live: Bool) -> some View {
-        Button {
+        let reminded = m.reminders[e.id] != nil
+        return Button {
             if e.channels.isEmpty { return }
             if live { if e.channels.count > 1 { pick = e } else { m.play(e) } } else { m.toggleReminder(e) }
         } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text(e.badge.uppercased()).font(.system(size: 18, weight: .heavy)).tracking(1).lineLimit(1)
-                    Spacer()
-                    if m.reminders[e.id] != nil { Image(systemName: "bell.fill").font(.system(size: 20)) }
-                    if live { Circle().fill(W.live).frame(width: 12, height: 12) }
+            HStack(spacing: 30) {
+                Group {
+                    if live { TVLiveBadge(size: 20) }
+                    else { Text(hm(e.start)).font(.system(size: 32, weight: .semibold)).monospacedDigit() }
                 }
-                Text(e.title).font(.system(size: 27, weight: .bold)).lineLimit(2).multilineTextAlignment(.leading).frame(maxWidth: .infinity, minHeight: 68, alignment: .topLeading)
-                Text(e.detail.isEmpty ? "\(hm(e.start)) – \(hm(e.end))" : "\(hm(e.start)) · \(e.detail)").font(.system(size: 22, weight: .medium)).monospacedDigit().lineLimit(1)
-                HStack(spacing: 10) {
-                    if let ch = e.channels.first {
-                        Logo(url: ch.icon, name: ch.name, radius: 6).frame(width: 52, height: 34)
-                        Text(e.channels.count > 1 ? "\(ch.name) · \(e.channels.count) źródła" : ch.name).font(.system(size: 19)).lineLimit(1)
-                    } else {
-                        Image(systemName: "tv.slash").font(.system(size: 18))
-                        Text(e.stations.isEmpty ? "brak transmisji na liście kanałów" : "\(e.stations.prefix(3).joined(separator: ", ")) – brak na liście kanałów").font(.system(size: 19)).lineLimit(1)
+                .frame(width: 190, alignment: .leading)
+                Group {
+                    if let ch = e.channels.first { Logo(url: ch.icon, name: ch.name, inset: 0.08).frame(width: 150, height: 66) }
+                    else { Image(systemName: "tv.slash").font(.system(size: 30)).foregroundStyle(.secondary).frame(width: 150, height: 66) }
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(e.title).font(.system(size: 32, weight: .semibold)).lineLimit(1)
+                    Text(subline(e)).font(.system(size: 25)).foregroundStyle(.secondary).lineLimit(1)
+                    if live { TVProgressBar(value: now.timeIntervalSince(e.start) / max(1, e.end.timeIntervalSince(e.start)), height: 4).frame(maxWidth: 520).padding(.top, 4) }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if !e.channels.isEmpty {
+                    HStack(spacing: 12) {
+                        if live {
+                            Text(e.channels.count > 1 ? plSources(e.channels.count) : "Oglądaj")
+                            Image(systemName: "chevron.right").font(.system(size: 22, weight: .bold))
+                        } else {
+                            Image(systemName: reminded ? "bell.fill" : "bell")
+                            Text(reminded ? "Przypomnienie ustawione" : "Przypomnij")
+                        }
                     }
+                    .font(.system(size: 26, weight: .medium))
+                    .modifier(GoldUnlessFocused())
                 }
-                if live { ThinProgress(value: now.timeIntervalSince(e.start) / max(1, e.end.timeIntervalSince(e.start))).frame(height: 6) }
-                else if !e.channels.isEmpty { Text(m.reminders[e.id] != nil ? "Przypomnienie ustawione" : "OK – przypomnij").font(.system(size: 17)).opacity(0.7) }
             }
-            .frame(width: 420, height: 236, alignment: .topLeading)
+            .frame(minHeight: 84)
             .opacity(e.channels.isEmpty ? 0.5 : 1)
         }
-        .buttonStyle(CardStyle(radius: 22, padH: 22, padV: 20, scale: 1.05))
+        .buttonStyle(TVRowStyle(radius: 20, padH: 34, padV: 16, separator: false, idleFill: TV.card))
         .contextMenu {
             ForEach(Array(e.channels.prefix(14).enumerated()), id: \.offset) { _, ch in Button(m.label(e, ch)) { m.play(e, ch) } }
-            if !live { Button(m.reminders[e.id] != nil ? "Usuń przypomnienie" : "Przypomnij") { m.toggleReminder(e) } }
+            if !live { Button(reminded ? "Usuń przypomnienie" : "Przypomnij") { m.toggleReminder(e) } }
         }
     }
+
+    /// dyscyplina • stacja (• szczegóły z terminarza, np. wynik) – brak kanału na liście jest opisany wprost
+    private func subline(_ e: LiveEvent) -> String {
+        var p: [String] = []
+        if !e.badge.isEmpty { p.append(e.badge) }
+        if let ch = e.channels.first { p.append(ch.name) }
+        else { p.append(e.stations.isEmpty ? "brak transmisji na liście kanałów" : "\(e.stations.prefix(3).joined(separator: ", ")) – brak na liście kanałów") }
+        if !e.detail.isEmpty { p.append(e.detail) }
+        if e.start > Date() || e.end <= Date() { p.append("\(hm(e.start)) – \(hm(e.end))") }
+        return p.joined(separator: "   •   ")
+    }
+}
+
+/// Złoty tekst wiersza; przy fokusie (białe tło) – ciemny.
+private struct GoldUnlessFocused: ViewModifier {
+    @Environment(\.isFocused) private var focused
+    func body(content: Content) -> some View { content.foregroundStyle(focused ? TV.focusText : TV.gold) }
 }
 
 /// Baner przypomnienia w rogu ekranu (nie zabiera focusu). Przełączenie: przycisk w górnym pasku albo OK w odtwarzaczu.
@@ -764,19 +802,26 @@ struct ReminderBanner: View {
     let inPlayer: Bool
     var body: some View {
         if let r = m.due {
-            HStack(spacing: 14) {
-                Image(systemName: "bell.fill").foregroundStyle(W.accentRubyLight)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Za chwilę: \(r.title)").font(.system(size: 22, weight: .semibold)).lineLimit(1)
-                    Text(r.chName + (inPlayer ? " · naciśnij OK, aby przełączyć" : " · przycisk z dzwonkiem w górnym pasku")).font(.system(size: 18)).foregroundStyle(W.textSecondary).lineLimit(1)
+            HStack(spacing: 18) {
+                Image(systemName: "bell.fill").font(.system(size: 30)).foregroundStyle(TV.gold)
+                    .frame(width: 60, height: 60).background(Circle().fill(TV.gold.opacity(0.14)))
+                VStack(alignment: .leading, spacing: 4) {
+                    TVEyebrow("Za chwilę  ·  \(hm(Date(timeIntervalSince1970: r.start)))")
+                    Text(r.title).font(.system(size: 26, weight: .semibold)).foregroundStyle(TV.text).lineLimit(1)
+                    HStack(spacing: 10) {
+                        Text(r.chName).foregroundStyle(TV.text2).lineLimit(1)
+                        if inPlayer { TVHint(.ok, "Przełącz") } else { Text("· przycisk z dzwonkiem w górnym pasku").foregroundStyle(TV.text2).lineLimit(1) }
+                    }
+                    .font(.system(size: 21))
                 }
             }
-            .padding(.horizontal, 22).padding(.vertical, 14)
-            .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.black.opacity(0.78)))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(W.glassSpecularBorder, lineWidth: 1))
-            .frame(maxWidth: 760)
+            .padding(.horizontal, 26).padding(.vertical, 18)
+            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(TV.sheet.opacity(0.95)))
+            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(TV.gold.opacity(0.35), lineWidth: 1))
+            .shadow(color: .black.opacity(0.5), radius: 26, y: 12)
+            .frame(maxWidth: 780)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-            .padding(.trailing, W.marginH).padding(.top, inPlayer ? W.marginV + 90 : 150)
+            .padding(.trailing, TV.marginH).padding(.top, inPlayer ? TV.marginV + 90 : 150)
             .allowsHitTesting(false)
             .transition(.opacity)
         }

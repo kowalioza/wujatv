@@ -62,7 +62,7 @@ struct RootView: View {
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .topLeading) {
-                Backdrop()
+                TVBackdrop()
                 if store.profile == nil {
                     ProfileForm(editing: nil).frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
@@ -120,19 +120,19 @@ struct RootView: View {
 
     @ViewBuilder private var content: some View {
         switch nav.section {
-        case .home: HomeView().padding(.top, 170)
-        case .live: LiveView().padding(.top, 170)
-        case .events: EventsView().padding(.top, 170)
-        case .vod: VodView().padding(.top, 170)
-        case .series: SeriesView().padding(.top, 170)
-        case .favs: FavsView().padding(.top, 170)
-        case .search: SearchView().padding(.top, 170)
-        case .settings: SettingsView().padding(.top, 170)
+        case .home: HomeView()   // baner Startu sięga pod górny pasek – odstęp ustawia sam ekran
+        case .live: LiveView().padding(.top, TV.contentTop)
+        case .events: EventsView().padding(.top, TV.contentTop)
+        case .vod: VodView().padding(.top, TV.contentTop)
+        case .series: SeriesView().padding(.top, TV.contentTop)
+        case .favs: FavsView().padding(.top, TV.contentTop)
+        case .search: SearchView().padding(.top, TV.contentTop)
+        case .settings: SettingsView().padding(.top, TV.contentTop)
         }
     }
 }
 
-/// Pływający górny pasek: logo, kapsuła zakładek, ustawienia. Zakładka zmienia się po najechaniu (jak w aplikacjach Apple).
+/// Górny pasek: logo BynioTV, zakładki (bez kapsuły), szukaj, ustawienia, zegar. Zakładka zmienia się po najechaniu (jak w aplikacjach Apple).
 struct TopBar: View {
     var focus: FocusState<NavSection?>.Binding
     @ObservedObject var nav = Nav.shared
@@ -142,33 +142,38 @@ struct TopBar: View {
     var body: some View {
         ZStack {
             HStack(spacing: 14) {
-                Image("Logo").resizable().scaledToFit().frame(width: 64, height: 64)
-                if ev.due == nil { (Text("Bynio").foregroundColor(W.textPrimary) + Text("TV").foregroundColor(W.accentRuby)).font(.system(size: 32, weight: .heavy)) }
+                TVBrand(logo: 70, text: 38, showName: ev.due == nil)
                 if lib.loading { ProgressView().padding(.leading, 10) }
                 Spacer()
+                TVClock(font: .system(size: 38, weight: .semibold))
             }
-            HStack(spacing: 4) {
+            HStack(spacing: 6) {
                 ForEach([NavSection.home, .live, .events, .vod, .series, .favs], id: \.self) { s in
                     Button { nav.section = s } label: { Text(s.title) }
                         .buttonStyle(TabStyle(active: nav.section == s))
                         .focused(focus, equals: s)
                 }
-                Button { nav.section = .search } label: { Image(systemName: "magnifyingglass") }
+                Button { nav.section = .search } label: { Image(systemName: "magnifyingglass").accessibilityLabel("Szukaj") }
                     .buttonStyle(TabStyle(active: nav.section == .search))
                     .focused(focus, equals: .search)
-                // Ustawienia są zwykłą zakładką w tej samej kapsule – dojście pilotem jak do każdej innej
-                Button { nav.section = .settings } label: { Image(systemName: "gearshape.fill") }
+                    .padding(.leading, 10)
+                // Ustawienia są zwykłą zakładką w tym samym rzędzie – dojście pilotem jak do każdej innej
+                Button { nav.section = .settings } label: { Image(systemName: "gearshape").accessibilityLabel("Ustawienia") }
                     .buttonStyle(TabStyle(active: nav.section == .settings))
                     .focused(focus, equals: .settings)
                 if ev.due != nil {
                     Button { ev.switchToDue() } label: { Label("Przełącz", systemImage: "bell.fill") }
-                        .buttonStyle(TabStyle(active: true))
+                        .buttonStyle(TVButtonStyle(kind: .primary, size: 26))
+                        .padding(.leading, 10)
                 }
             }
-            .padding(8)
-            .wujaGlassCapsule()
         }
-        .padding(.horizontal, W.marginH).padding(.top, W.marginV)
+        .padding(.horizontal, TV.marginH).padding(.top, 40)
+        .background(alignment: .top) {
+            // delikatne przyciemnienie pod paskiem – czytelność nad banerem Startu
+            LinearGradient(colors: [TV.bg.opacity(0.75), TV.bg.opacity(0)], startPoint: .top, endPoint: .bottom)
+                .frame(height: 190).ignoresSafeArea().allowsHitTesting(false)
+        }
         .focusSection()
         .defaultFocus(focus, nav.section)
         .onChange(of: focus.wrappedValue) { f in
@@ -177,23 +182,8 @@ struct TopBar: View {
     }
 }
 
+/// Zakładka górnego paska: otwarta sekcja – złoty tekst i złota kreska, wskazana pilotem – białe tło i ciemny tekst.
 struct TabStyle: ButtonStyle {
     let active: Bool
-    func makeBody(configuration: Configuration) -> some View { TabBody(configuration: configuration, active: active) }
-    struct TabBody: View {
-        let configuration: Configuration
-        let active: Bool
-        @Environment(\.isFocused) private var focused
-        var body: some View {
-            configuration.label
-                .font(.system(size: 27, weight: .semibold))
-                .foregroundStyle(active || focused ? W.focusText : W.textPrimary.opacity(0.85))
-                .padding(.horizontal, 21).padding(.vertical, 14)
-                .background(Capsule().fill(focused ? W.focusFill : (active ? W.focusFill.opacity(0.9) : Color.clear)))
-                .scaleEffect(focused ? 1.06 : 1)
-                .shadow(color: .black.opacity(focused ? 0.4 : 0), radius: 18, y: 8)
-                .animation(W.spring, value: focused)
-                .animation(W.spring, value: active)
-        }
-    }
+    func makeBody(configuration: Configuration) -> some View { TVTabStyle(active: active).makeBody(configuration: configuration) }
 }

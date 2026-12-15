@@ -19,42 +19,40 @@ struct MediaBrowser: View {
     private var movies: Bool { sec == "vod" }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 30) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("KATEGORIE").font(.system(size: 19, weight: .bold)).tracking(2).foregroundStyle(DK.dim).padding(.horizontal, 30).padding(.top, 20)
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .center, spacing: 22) {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(alignment: .firstTextBaseline, spacing: 18) {
+                        Text(movies ? "Filmy" : "Seriale").font(TVFont.screen).foregroundStyle(TV.text)
+                        Text("\(cleanTitle(catTitle).title)  ·  \(shown.count)").font(.system(size: 26)).monospacedDigit().foregroundStyle(TV.text2).lineLimit(1)
+                    }
+                    TVHintBar(items: [(.ok, "Szczegóły"), (.play, "Odtwórz od razu"), (.text("Przytrzymaj OK"), "Moja lista")], spacing: 30)
+                }
+                Spacer(minLength: 20)
+                // jeden pasek narzędzi: szukanie, sortowanie i edycja list w jednej linii
+                TextField(movies ? "Szukaj filmu…" : "Szukaj serialu…", text: $q).font(.system(size: 23)).frame(width: 460)
+                Button { sort = (sort + 1) % Self.sorts.count } label: { Label(Self.sorts[sort], systemImage: "arrow.up.arrow.down") }
+                    .buttonStyle(TVButtonStyle(size: 24)).fixedSize()
+                Button { editMode.toggle() } label: { Label(editMode ? "Gotowe" : "Edytuj", systemImage: editMode ? "checkmark" : "slider.horizontal.3") }
+                    .buttonStyle(TVButtonStyle(kind: editMode ? .primary : .secondary, size: 24)).fixedSize()
+            }
+            .padding(.horizontal, TV.marginH)
+            .focusSection()
+            if editMode {
+                Text("Edycja: przytrzymaj OK na kategorii – nazwa, kolejność, ukrycie").font(.system(size: 21)).foregroundStyle(TV.text2).padding(.horizontal, TV.marginH)
+            }
+            HStack(alignment: .top, spacing: 34) {
                 CategoryColumn(sec: sec, cats: movies ? lib.vodCats : lib.seriesCats, counts: movies ? lib.vodCounts : lib.seriesCounts,
                                total: movies ? lib.movies.count : lib.series.count, selected: $cat, editMode: editMode)
-            }
-            .frame(width: 380)
-            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(DK.panel))
-            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(DK.line, lineWidth: 1))
-
-            VStack(alignment: .leading, spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("KATEGORIA · \(movies ? "FILMÓW" : "SERIALI"): \(shown.count)").font(.system(size: 19, weight: .bold)).tracking(2).foregroundStyle(W.accentRuby)
-                    Text(cleanTitle(catTitle).title).font(.system(size: 34, weight: .heavy)).lineLimit(1)
-                }
-                .padding(.horizontal, 10)
-                // jeden pasek narzędzi: szukanie, sortowanie i edycja list w jednej linii, ta sama wysokość
-                HStack(spacing: 14) {
-                    TextField(movies ? "Szukaj filmu…" : "Szukaj serialu…", text: $q).font(.system(size: 23))
-                    Button { sort = (sort + 1) % Self.sorts.count } label: { Label(Self.sorts[sort], systemImage: "arrow.up.arrow.down") }
-                        .buttonStyle(PillStyle()).fixedSize()
-                    Button { editMode.toggle() } label: { Label(editMode ? "Gotowe" : "Edytuj", systemImage: editMode ? "checkmark" : "slider.horizontal.3") }
-                        .buttonStyle(PillStyle(primary: editMode)).fixedSize()
-                }
-                .focusSection()
-                if editMode {
-                    Text("Edycja: przytrzymaj OK na kategorii – nazwa, kolejność, ukrycie").font(.system(size: 20)).foregroundStyle(DK.soft).padding(.horizontal, 10)
-                }
+                    .frame(width: 320)
                 ScrollView {
-                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(196), spacing: 28), count: 4), spacing: 36) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(232), spacing: 30), count: 5), spacing: 40) {
                         ForEach(shown) { it in
                             Button { open(it) } label: {
-                                Poster(title: it.name, icon: it.icon, rating: it.rating, kind: it.kind, fav: store.isFav(it.favKey, String(it.id)),
-                                       progress: it.series ? 0 : store.progress("m\(it.id)"), width: 196)
+                                TVPoster(title: it.name, icon: it.icon, rating: it.rating, kind: it.kind, fav: store.isFav(it.favKey, String(it.id)),
+                                         progress: it.series ? 0 : store.progress("m\(it.id)"), width: 232)
                             }
-                            .buttonStyle(LiftStyle())
+                            .buttonStyle(TVCardStyle(radius: 20))
                             .focused($focusId, equals: it.id)
                             .onPlayPauseCommand { playNow(it) }
                             .contextMenu {
@@ -62,20 +60,18 @@ struct MediaBrowser: View {
                             }
                         }
                     }
-                    .padding(.horizontal, 14).padding(.vertical, 22)
+                    .padding(.horizontal, 16).padding(.vertical, 26)
                     if shown.isEmpty {
-                        if lib.loading || lib.vodLoading || !lib.vodLoaded { VStack(spacing: 14) { ProgressView(); Text("Wczytuję \(movies ? "filmy" : "seriale")…").foregroundStyle(DK.soft) }.padding(40) }
+                        if lib.loading || lib.vodLoading || !lib.vodLoaded { VStack(spacing: 14) { ProgressView(); Text("Wczytuję \(movies ? "filmy" : "seriale")…").foregroundStyle(TV.text2) }.padding(40) }
                         else { EmptyState(icon: movies ? "film" : "rectangle.stack", text: movies ? "Brak filmów" : "Brak seriali") }
                     }
                 }
                 .clipShape(Rectangle())   // okładki nie wchodzą pod pasek narzędzi
                 .focusSection()
             }
-            .frame(width: 900)
-
-            MediaInfoPanel(item: focusedItem)
+            .padding(.horizontal, TV.marginH)
         }
-        .padding(.horizontal, W.marginH - 20).padding(.bottom, 16)
+        .padding(.bottom, 16)
         .fullScreenCover(item: $movieOpen) { m in MovieDetail(m: m).environmentObject(store) }
         .fullScreenCover(item: $seriesOpen) { s in SeriesDetail(s: s).environmentObject(store) }
         .task { await lib.ensureVOD() }
@@ -269,9 +265,9 @@ struct MovieDetail: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            DK.deep.ignoresSafeArea()
+            TV.bg.ignoresSafeArea()
             ArtImage(url: info.backdrop ?? m.icon, name: m.name, kind: "m", maxPixel: 1920).frame(width: 1920, height: 1080).clipped().ignoresSafeArea()
-            Color(hex: "#0C0C10").opacity(0.8).ignoresSafeArea()
+            TVDetailScrim()
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .top, spacing: 56) {
                     ZStack {
@@ -280,39 +276,40 @@ struct MovieDetail: View {
                         ArtImage(url: m.icon, name: m.name, kind: "m", maxPixel: 600)
                     }
                     .frame(width: 300, height: 450)
-                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(TV.border, lineWidth: 1))
+                    .shadow(color: .black.opacity(0.5), radius: 30, y: 16)
                     VStack(alignment: .leading, spacing: 18) {
-                        Text(label).font(.system(size: 20, weight: .heavy)).tracking(2).foregroundStyle(W.accentRuby).lineLimit(1)
-                        Text(cleanTitle(m.name).title).font(.system(size: 66, weight: .heavy)).lineLimit(2)
+                        TVEyebrow(label)
+                        Text(cleanTitle(m.name).title).font(TVFont.hero).foregroundStyle(TV.text).lineLimit(2).minimumScaleFactor(0.7)
                         HStack(spacing: 12) {
                             ForEach(ext.chips(provider: m.rating), id: \.0) { c in RatingChip(source: c.0, value: c.1) }
                             let tags = nameTags(m.name)
                             if !tags.isEmpty { Text(tags.joined(separator: " · ")).font(.system(size: 21)).foregroundStyle(DK.soft).padding(.leading, 8) }
                         }
                         if let p = ext.plot ?? (info.plot.isEmpty ? nil : info.plot) {
-                            Text(p).font(.system(size: 24)).foregroundStyle(Color(hex: "#D2D2D7")).lineLimit(9).frame(maxWidth: 1180, alignment: .leading).layoutPriority(-1)
+                            Text(p).font(.system(size: 25)).foregroundStyle(TV.text2).lineLimit(9).frame(maxWidth: 1180, alignment: .leading).layoutPriority(-1)
                         }
                         credits
                         let r = store.resume["m\(m.id)"] ?? 0, len = store.lengths["m\(m.id)"] ?? 0
                         if r > 60 {
                             HStack(spacing: 14) {
                                 Text("Obejrzane \(clock(r))").monospacedDigit()
-                                ThinProgress(value: len > 0 ? r / len : 0).frame(height: 6)
+                                TVProgressBar(value: len > 0 ? r / len : 0, height: 6)
                                 if len > 0 { Text(clock(len)).monospacedDigit() }
                             }
-                            .font(.system(size: 20)).foregroundStyle(DK.soft).frame(width: 640)
+                            .font(.system(size: 21)).foregroundStyle(TV.text2).frame(width: 640)
                         }
                         HStack(spacing: 16) {
                             if r > 60 {
-                                Button { dismiss(); playMovie(m) } label: { Label("Wznów od \(clock(r))", systemImage: "play.fill") }.buttonStyle(PillStyle(primary: true))
-                                Button { dismiss(); playMovie(m, fromStart: true) } label: { Label("Od początku", systemImage: "arrow.counterclockwise") }.buttonStyle(PillStyle())
+                                Button { dismiss(); playMovie(m) } label: { Label("Wznów od \(clock(r))", systemImage: "play.fill") }.buttonStyle(TVButtonStyle(kind: .light))
+                                Button { dismiss(); playMovie(m, fromStart: true) } label: { Label("Od początku", systemImage: "arrow.counterclockwise") }.buttonStyle(TVButtonStyle())
                             } else {
-                                Button { dismiss(); playMovie(m) } label: { Label("Odtwórz", systemImage: "play.fill") }.buttonStyle(PillStyle(primary: true))
+                                Button { dismiss(); playMovie(m) } label: { Label("Oglądaj", systemImage: "play.fill") }.buttonStyle(TVButtonStyle(kind: .light))
                             }
                             Button { store.toggleFav("vod", String(m.id)) } label: {
                                 Label("Moja lista", systemImage: store.isFav("vod", String(m.id)) ? "checkmark" : "plus")
-                            }.buttonStyle(PillStyle())
+                            }.buttonStyle(TVButtonStyle())
                         }
                         .padding(.top, 4)
                     }
@@ -321,11 +318,11 @@ struct MovieDetail: View {
                 Spacer(minLength: 20)
                 let more = (lib.moviesByCat[m.catId] ?? []).filter { $0.id != m.id }.prefix(24)
                 if !more.isEmpty {
-                    Text("Więcej z kategorii \(catName)").font(.system(size: 26, weight: .heavy)).padding(.bottom, 6)
+                    Text("Więcej z kategorii \(catName)").font(TVFont.section).foregroundStyle(TV.text).padding(.bottom, 2)
                     ScrollView(.horizontal, showsIndicators: false) {
-                        LazyHStack(spacing: 24) {
+                        LazyHStack(alignment: .top, spacing: 26) {
                             ForEach(Array(more)) { x in
-                                Button { m = x } label: { Poster(title: x.name, icon: x.icon, rating: x.rating, kind: "m", width: 170) }.buttonStyle(LiftStyle())
+                                Button { m = x } label: { TVPoster(title: x.name, icon: x.icon, rating: x.rating, kind: "m", width: 170) }.buttonStyle(TVCardStyle(radius: 20))
                             }
                         }
                         .padding(.vertical, 20).padding(.horizontal, 10)
@@ -356,7 +353,7 @@ struct MovieDetail: View {
         if !parts.isEmpty {
             HStack(spacing: 18) {
                 ForEach(parts, id: \.0) { pr in
-                    (Text(pr.0 + "  ").font(.system(size: 18, weight: .heavy)).foregroundColor(DK.dim) + Text(pr.1).font(.system(size: 21)).foregroundColor(DK.soft)).lineLimit(1)
+                    (Text(pr.0 + "  ").font(.system(size: 18, weight: .bold)).foregroundColor(TV.text3) + Text(pr.1).font(.system(size: 22)).foregroundColor(TV.text2)).lineLimit(1)
                 }
             }
             .frame(maxWidth: 1180, alignment: .leading)
@@ -389,9 +386,9 @@ struct SeriesDetail: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            DK.deep.ignoresSafeArea()
+            TV.bg.ignoresSafeArea()
             ArtImage(url: s.icon, name: s.name, kind: "s", maxPixel: 1200).frame(width: 1920, height: 1080).clipped().blur(radius: 30).ignoresSafeArea()
-            Color(hex: "#0C0C10").opacity(0.82).ignoresSafeArea()
+            TVDetailScrim(strength: 0.9)
             HStack(alignment: .top, spacing: 64) {
                 VStack(alignment: .leading, spacing: 20) {
                     HStack(alignment: .top, spacing: 28) {
@@ -401,30 +398,31 @@ struct SeriesDetail: View {
                             ArtImage(url: s.icon, name: s.name, kind: "s", maxPixel: 500)
                         }
                         .frame(width: 220, height: 330)
-                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.18), lineWidth: 1))
+                        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(TV.border, lineWidth: 1))
+                        .shadow(color: .black.opacity(0.5), radius: 30, y: 16)
                         VStack(alignment: .leading, spacing: 14) {
-                            Text("SERIAL").font(.system(size: 19, weight: .heavy)).tracking(2).foregroundStyle(W.accentRuby)
-                            Text(cleanTitle(s.name).title).font(.system(size: 46, weight: .heavy)).lineLimit(3)
+                            TVEyebrow("Serial")
+                            Text(cleanTitle(s.name).title).font(.system(size: 54, weight: .bold)).foregroundStyle(TV.text).lineLimit(3).minimumScaleFactor(0.7)
                             let chips = ext.chips(provider: s.rating)
                             if !chips.isEmpty { HStack(spacing: 10) { ForEach(chips, id: \.0) { c in RatingChip(source: c.0, value: c.1) } } }
                             if !eps.isEmpty {
                                 Text("\(seasons.count) \(seasons.count == 1 ? "sezon" : (seasons.count < 5 ? "sezony" : "sezonów")) · \(eps.count) odc.")
-                                    .font(.system(size: 21)).foregroundStyle(DK.soft)
+                                    .font(.system(size: 22)).foregroundStyle(TV.text2)
                             }
                         }
                     }
-                    if let p = ext.plot ?? s.plot { Text(p).font(.system(size: 23)).foregroundStyle(Color(hex: "#D2D2D7")).lineLimit(10).layoutPriority(-1) }
+                    if let p = ext.plot ?? s.plot { Text(p).font(.system(size: 24)).foregroundStyle(TV.text2).lineLimit(10).layoutPriority(-1) }
                     HStack(spacing: 14) {
                         if let e = resumeEp {
                             let isLast = last?.key == "e\(e.id)"
                             Button { dismiss(); playEpisode(e, of: s, eps: eps) } label: {
-                                Label("\(isLast ? "Wznów" : (last == nil ? "Odtwórz" : "Dalej")) S\(e.season) · O\(e.num)", systemImage: "play.fill")
-                            }.buttonStyle(PillStyle(primary: true))
+                                Label("\(isLast ? "Kontynuuj" : (last == nil ? "Oglądaj" : "Dalej")) S\(e.season) · O\(e.num)", systemImage: "play.fill")
+                            }.buttonStyle(TVButtonStyle(kind: .light))
                         }
                         Button { store.toggleFav("series", String(s.id)) } label: {
                             Label("Moja lista", systemImage: store.isFav("series", String(s.id)) ? "checkmark" : "plus")
-                        }.buttonStyle(PillStyle())
+                        }.buttonStyle(TVButtonStyle())
                     }
                     .padding(.top, 6)
                     Spacer(minLength: 0)
@@ -437,7 +435,7 @@ struct SeriesDetail: View {
                         ScrollView(.horizontal, showsIndicators: false) {
                             HStack(spacing: 12) {
                                 ForEach(seasons, id: \.self) { n in
-                                    Button("Sezon \(n)") { season = n }.buttonStyle(PillStyle(primary: n == season))
+                                    Button("Sezon \(n)") { season = n }.buttonStyle(TVTabStyle(active: n == season))
                                 }
                             }
                             .padding(.vertical, 14).padding(.horizontal, 8)
@@ -445,7 +443,7 @@ struct SeriesDetail: View {
                         .scrollClipDisabled()
                         .focusSection()
                     } else {
-                        Text(seasons.first.map { "SEZON \($0)" } ?? "ODCINKI").font(.system(size: 19, weight: .bold)).tracking(2).foregroundStyle(DK.dim).padding(.horizontal, 8).padding(.top, 8)
+                        TVEyebrow(seasons.first.map { "Sezon \($0)" } ?? "Odcinki").padding(.horizontal, 8).padding(.top, 8)
                     }
                     if loading { ProgressView().padding(30) }
                     if !loading && eps.isEmpty { EmptyState(icon: "rectangle.stack", text: "Brak odcinków") }
@@ -466,13 +464,13 @@ struct SeriesDetail: View {
                                                     Text(prog > 0.95 ? "obejrzany" : (r > 60 ? "wznów od \(clock(r))" : "")).font(.system(size: 19)).foregroundStyle(.secondary)
                                                 }
                                                 if let p = e.plot, !p.isEmpty { Text(p).font(.system(size: 19)).foregroundStyle(.secondary).lineLimit(1) }
-                                                ThinProgress(value: prog).frame(height: 5).opacity(prog > 0 ? 1 : 0)
+                                                TVProgressBar(value: prog, height: 4).opacity(prog > 0 ? 1 : 0)
                                             }
                                             .frame(maxWidth: .infinity, alignment: .leading)
                                             if let sec = e.secs { Text("\(max(1, sec / 60)) min").font(.system(size: 21)).foregroundStyle(.secondary) }
                                         }
                                     }
-                                    .buttonStyle(CardStyle(selected: isLast, radius: 16, padH: 18, padV: 10, scale: 1.0))
+                                    .buttonStyle(TVRowStyle(playing: isLast, radius: 18, padH: 18, padV: 10))
                                     .focused($focus, equals: e.id)
                                     .id(e.id)
                                 }
@@ -484,8 +482,8 @@ struct SeriesDetail: View {
                     .focusSection()
                 }
                 .padding(28)
-                .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(DK.deep))
-                .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(DK.line, lineWidth: 1))
+                .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(TV.sheet.opacity(0.92)))
+                .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(TV.borderSoft, lineWidth: 1))
             }
             .padding(.horizontal, 96).padding(.top, 70).padding(.bottom, 50)
         }
@@ -505,10 +503,25 @@ struct EpisodeThumb: View {
     let series: String
     var body: some View {
         ZStack {
-            Color(hex: "#2C3646")
-            Text("O\(e.num)").font(.system(size: 24, weight: .heavy)).foregroundStyle(Color(hex: "#DDE3EC"))
+            LinearGradient(colors: [Color(hex: "#262A35"), Color(hex: "#171A22")], startPoint: .top, endPoint: .bottom)
+            Text("O\(e.num)").font(.system(size: 24, weight: .bold)).foregroundStyle(TV.text2)
             ArtImage(url: e.image, name: series, kind: "s", season: e.season, episode: e.num, maxPixel: 400)
         }
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+}
+
+/// Kinowe przyciemnienie tła ekranu szczegółów: mocniej z lewej (tekst) i u dołu.
+struct TVDetailScrim: View {
+    var strength: Double = 0.95
+    var body: some View {
+        ZStack {
+            TV.bg.opacity(0.35)
+            LinearGradient(stops: [.init(color: TV.bg.opacity(strength), location: 0), .init(color: TV.bg.opacity(strength * 0.75), location: 0.45), .init(color: TV.bg.opacity(0.2), location: 1)],
+                           startPoint: .leading, endPoint: .trailing)
+            LinearGradient(colors: [TV.bg.opacity(0), TV.bg.opacity(0.95)], startPoint: .center, endPoint: .bottom)
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
     }
 }
