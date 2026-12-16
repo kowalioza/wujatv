@@ -118,10 +118,13 @@ struct MacEventSources: View {
     let close: () -> Void
     @ObservedObject var m = EventsModel.shared
     @ObservedObject var probe = SourceProbe.shared
+    @ObservedObject var player = PlayerModel.shared
 
     var body: some View {
         let e = m.events.first { $0.id == event.id } ?? event
         let busy = probe.runningFor == e.id
+        // pomiar potrzebuje wolnego połączenia u dostawcy – na Macu coś zwykle gra w pasku na dole, więc najpierw je zatrzymujemy
+        let playing = player.kind != .none
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 6) {
@@ -133,11 +136,20 @@ struct MacEventSources: View {
                 Button { probe.cancel(); close() } label: { Image(systemName: "xmark") }.buttonStyle(MIconButton(size: 32)).help("Zamknij")
             }
             HStack(spacing: 12) {
-                Button { if busy { probe.cancel() } else { probe.compare(e) } } label: {
-                    Label(busy ? "Przerwij porównywanie (\(probe.progress))" : "Porównaj jakość i opóźnienie źródeł", systemImage: busy ? "stop.fill" : "speedometer")
+                Button {
+                    if busy { probe.cancel() }
+                    else {
+                        if playing { player.stop() }
+                        probe.compare(e)
+                    }
+                } label: {
+                    Label(busy ? "Przerwij porównywanie (\(probe.progress))" : (playing ? "Zatrzymaj odtwarzanie i porównaj źródła" : "Porównaj jakość i opóźnienie źródeł"),
+                          systemImage: busy ? "stop.fill" : "speedometer")
                 }
                 .buttonStyle(MButton(primary: !busy))
-                Text(busy ? "Każde źródło włącza się na kilka sekund – w tym czasie odczytuję zegar meczu z obrazu." : "Źródeł: \(e.channels.count). Porównanie działa, gdy nic nie gra.")
+                Text(busy ? "Każde źródło włącza się na kilka sekund – w tym czasie odczytuję zegar meczu z obrazu."
+                     : (playing ? "Źródeł: \(e.channels.count). Pomiar potrzebuje wolnego połączenia, więc bieżące odtwarzanie zostanie zatrzymane."
+                        : "Źródeł: \(e.channels.count). Każde źródło sprawdzam przez kilka sekund."))
                     .font(.system(size: 12)).foregroundStyle(M.text2).lineLimit(2)
             }
             ScrollView {
