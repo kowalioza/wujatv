@@ -1,9 +1,9 @@
 {
  "version": "1.3.1",
- "build": 17,
+ "build": 18,
  "url": "https://github.com/kowalioza/wujatv/releases/download/mac-1.3.1/BynioTV-macOS.zip",
- "sha256": "4191ccbd81782810fb6f4f6393c411d1b991b05e9818264252ca1cd2828c8d8a",
- "size": 39731540,
+ "sha256": "0695ff425e07100d8c49cfd43323963f037f76e0fa121351dd0d8563f6f56fca",
+ "size": 39733109,
  "notes": [
   "Wydarzenia, Filmy, Seriale, Ustawienia i nakładka pełnego ekranu dopasowane do nowego stylu (zaokrąglone przyciski i pola, karty z podświetleniem po najechaniu).",
   "Nowy wygląd aplikacji: wąska szyna z ikonami (logo i nazwa u góry), górny pasek z wyszukiwarką, ekran Start z kaflami.",
