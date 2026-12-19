@@ -6,7 +6,8 @@ struct MacLive: View {
     @EnvironmentObject var store: Store
     @ObservedObject var lib = Library.shared
     @ObservedObject var player = PlayerModel.shared
-    @ObservedObject var st = PlayerStats.shared
+    // PlayerStats (zapas, kl./s) zmienia się kilka razy na sekundę – czyta go tylko mały widok MacStatsLine,
+    // żeby nie przeliczać całej listy kanałów przy każdej zmianie
     @ObservedObject var ui = MacUI.shared
     @AppStorage("macLiveCat") private var cat = "*all"
     @State private var q = ""
@@ -84,7 +85,7 @@ struct MacLive: View {
     private var catColumn: some View {
         ScrollViewReader { sv in
             ScrollView {
-                VStack(alignment: .leading, spacing: 2) {
+                LazyVStack(alignment: .leading, spacing: 2) {   // leniwie: setki kategorii VOD nie są budowane naraz
                     MLabel("Kategorie").padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 8)
                     catRow("Wszystkie kanały", "*all", lib.channels.count, icon: "square.grid.2x2")
                     catRow("Ulubione", "*fav", (store.favs[store.key("live")] ?? []).count, icon: "heart")
@@ -186,7 +187,7 @@ struct MacLive: View {
                     Text(nowLine).font(MFont.meta).foregroundStyle(M.text2)
                 }
                 if player.kind == .live {
-                    Text(statusLine).font(.system(size: 11.5)).foregroundStyle(M.text3).lineLimit(1)
+                    MacStatsLine(style: .live).font(.system(size: 11.5)).foregroundStyle(M.text3).lineLimit(1)
                 }
             }
             Spacer(minLength: 0)
@@ -197,14 +198,6 @@ struct MacLive: View {
         let cur = epg.first { $0.start <= Date() && $0.end > Date() } ?? epg.first
         guard let e = cur else { return "Brak informacji o programie" }
         return "\(e.title) · \(hm(e.start))–\(hm(e.end))"
-    }
-    private var statusLine: String {
-        var p: [String] = []
-        if !st.streamLabel.isEmpty { p.append(st.streamLabel) }
-        p.append("zapas \(Int(st.cushion.rounded())) s")
-        if !player.engineName.isEmpty { p.append(player.engineName) }
-        p.append(player.alts.isEmpty ? "jedno źródło" : "źródeł zapasowych: \(player.alts.count)")
-        return p.joined(separator: " · ")
     }
 
     private var program: some View {

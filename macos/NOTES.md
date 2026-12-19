@@ -1,3 +1,4 @@
+- Mniejsze zużycie baterii i procesora: gdy nic nie gra, aplikacja nie budzi się co pół sekundy i nie zapisuje co 5 s pliku diagnostycznego; podczas oglądania przeliczają się tylko liczniki (pozycja, zapas), a nie cały ekran z listą kanałów.
 - Wydarzenia, Filmy, Seriale, Ustawienia i nakładka pełnego ekranu dopasowane do nowego stylu (zaokrąglone przyciski i pola, karty z podświetleniem po najechaniu).
 - Nowy wygląd aplikacji: wąska szyna z ikonami (logo i nazwa u góry), górny pasek z wyszukiwarką, ekran Start z kaflami.
 - Dolny pasek odtwarzania: kanał gra dalej podczas przeglądania innych zakładek (miniatura, zmiana kanału, pauza, źródło, głośność, pełny ekran). Esc z pełnego ekranu wraca do okna bez przerywania kanału.

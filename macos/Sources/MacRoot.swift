@@ -289,7 +289,7 @@ struct MacTopBar: View {
 struct MacNowBar: View {
     @EnvironmentObject var store: Store
     @ObservedObject var p = PlayerModel.shared
-    @ObservedObject var st = PlayerStats.shared
+    // PlayerStats czyta tylko MacStatsLine (rzadsze przeliczanie paska)
     @ObservedObject var ui = MacUI.shared
     @Environment(\.macCompact) private var compact
 
@@ -361,7 +361,7 @@ struct MacNowBar: View {
                 MTimeProgress(start: e.start, end: e.end)
                 Text(hm(e.end)).monospacedDigit()
             } else {
-                Text(st.streamLabel.isEmpty ? " " : st.streamLabel)
+                MacStatsLine(style: .label)
             }
         }
         .font(.system(size: 11)).foregroundStyle(M.text3)

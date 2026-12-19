@@ -67,6 +67,7 @@ final class EventsModel: ObservableObject {
     init() {
         if let d = UserDefaults.standard.data(forKey: "evRem"), let r = try? JSONDecoder().decode([String: EventReminder].self, from: d) { reminders = r }
         timer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in Task { @MainActor in self?.tick() } }
+        timer?.tolerance = 3   // przypomnienia mają minutę zapasu – system może zgrupować wybudzenia
     }
 
     private func tick() {

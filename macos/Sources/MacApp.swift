@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import Combine
 import VLCKit
 
 /// BynioTV na macOS. Silnik (połączenia z dostawcą, bufor, wybór odtwarzacza, zapasowe źródła, raporty) jest wspólny
@@ -91,6 +92,7 @@ final class MacUI: ObservableObject {
     private var touched = Date()
     private var enteredFS = false
     private var timer: Timer?
+    private var kindWatch: AnyCancellable?
     private var awake: NSObjectProtocol?
     /// stan „pełnego ekranu” sprzed uśpienia komputera
     var wasFull = false
@@ -103,7 +105,26 @@ final class MacUI: ObservableObject {
     func start() {
         NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] e in (self?.key(e) ?? false) ? nil : e }
         NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel]) { [weak self] e in (self?.scroll(e) ?? false) ? nil : e }
-        timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.tick() }
+        // zegar nakładki działa tylko podczas odtwarzania – gdy nic nie gra, aplikacja nie budzi procesora co pół sekundy
+        kindWatch = p.$kind.sink { [weak self] _ in
+            // $kind wysyła wartość przed zmianą – stan czytamy chwilę później
+            DispatchQueue.main.async { self?.updateTimer() }
+        }
+        updateTimer()
+    }
+
+    private func updateTimer() {
+        if p.kind != .none {
+            guard timer == nil else { return }
+            let t = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in self?.tick() }
+            t.tolerance = 0.15   // system może zgrupować wybudzenia z innymi zadaniami
+            RunLoop.main.add(t, forMode: .default)   // jak dotąd: nie w trakcie przeciągania suwaka / otwartego menu
+            timer = t
+        } else {
+            // ostatni przebieg porządkuje stan po zakończeniu oglądania (nakładka, blokada uśpienia, pełny ekran)
+            tick()
+            timer?.invalidate(); timer = nil
+        }
     }
 
     /// ruch myszy / klawisz: nakładka odtwarzacza zostaje na ekranie

@@ -20,7 +20,7 @@ struct MacMedia: View {
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 2) {
+                LazyVStack(alignment: .leading, spacing: 2) {   // leniwie: setki kategorii VOD nie są budowane naraz
                     MLabel("Kategorie").padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 8)
                     catRow(movies ? "Wszystkie filmy" : "Wszystkie seriale", "*all", movies ? lib.movies.count : lib.series.count, icon: "square.grid.2x2")
                     catRow("Moja lista", "*fav", (store.favs[store.key(sec)] ?? []).count, icon: "bookmark")

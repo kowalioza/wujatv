@@ -48,6 +48,7 @@ final class Sync: ObservableObject {
 
     func start() {
         timer = Timer.scheduledTimer(withTimeInterval: 90, repeats: true) { [weak self] _ in self?.runNow() }
+        timer?.tolerance = 20
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in self?.runNow() }
     }
 

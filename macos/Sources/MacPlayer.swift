@@ -6,7 +6,8 @@ import AppKit
 struct MacPlayerOverlay: View {
     @EnvironmentObject var store: Store
     @ObservedObject var p = PlayerModel.shared
-    @ObservedObject var st = PlayerStats.shared
+    // PlayerStats (pozycja filmu, zapas) czytają tylko małe widoki MacStatsLine i MacVodTimeline –
+    // nakładka nie przelicza się kilka razy na sekundę, a gdy jest ukryta, nic z niej nie pracuje
     @ObservedObject var ui = MacUI.shared
     @ObservedObject var subs = SubsDisplay.shared
     @Environment(\.accessibilityReduceMotion) private var reduce
@@ -84,7 +85,7 @@ struct MacPlayerOverlay: View {
                 HStack(spacing: 8) {
                     Circle().fill(p.paused || p.timeshift ? M.text3 : M.live).frame(width: 7, height: 7)
                     Text(p.paused ? "Pauza" : (p.timeshift ? "Z opóźnieniem" : "Na żywo")).font(.system(size: 12, weight: .semibold))
-                    Text("zapas \(Int(st.cushion.rounded())) s").font(.system(size: 12)).foregroundStyle(M.text2)
+                    MacStatsLine(style: .cushion).font(.system(size: 12)).foregroundStyle(M.text2)
                 }
                 .padding(.horizontal, 12).frame(height: 32)
                 .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Color.black.opacity(0.38)))
@@ -114,9 +115,7 @@ struct MacPlayerOverlay: View {
                     Text("·").foregroundStyle(M.text3)
                     Text("\(hm(e.start)) – \(hm(e.end))").font(.system(size: 14)).monospacedDigit().foregroundStyle(M.text2)
                 }
-                if !infoLine.isEmpty {
-                    Text(infoLine).font(.system(size: 12)).foregroundStyle(M.text3).lineLimit(1).padding(.leading, 4)
-                }
+                MacStatsLine(style: .info).font(.system(size: 12)).foregroundStyle(M.text3).lineLimit(1).padding(.leading, 4)
             }
             Text(liveTitle).font(.system(size: 36, weight: .bold)).tracking(-0.6).foregroundStyle(M.text).lineLimit(1).minimumScaleFactor(0.7)
                 .shadow(color: .black.opacity(0.4), radius: 8, y: 2)
@@ -167,13 +166,6 @@ struct MacPlayerOverlay: View {
         if p.epg.count > 1 { return "Potem \(hm(p.epg[1].start)) · \(p.epg[1].title)" }
         return nil
     }
-    private var infoLine: String {
-        var a: [String] = []
-        if !st.streamLabel.isEmpty { a.append(st.streamLabel) }
-        if !p.engineName.isEmpty { a.append(p.engineName) }
-        if live { a.append(p.alts.isEmpty ? "jedno źródło" : "źródeł zapasowych: \(p.alts.count)") }
-        return a.joined(separator: " · ")
-    }
     private var volume: some View {
         HStack(spacing: 8) {
             Image(systemName: ui.volume < 0.01 ? "speaker.slash.fill" : "speaker.wave.2.fill").font(.system(size: 13)).foregroundStyle(M.text).frame(width: 18)
@@ -184,25 +176,16 @@ struct MacPlayerOverlay: View {
 
     // MARK: dolny pasek – film / odcinek
     private var vodBar: some View {
-        let dur = max(st.duration, 1)
-        return VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 if let se = p.vodSeasonEp {
                     Text("Sezon \(se.0) · Odcinek \(se.1)").font(.system(size: 14, weight: .semibold)).foregroundStyle(M.goldHi)
                 }
-                Text(infoLine + (p.subsInfo.isEmpty ? "" : " · napisy: \(p.subsInfo)")).font(.system(size: 12)).foregroundStyle(M.text3).lineLimit(1)
+                MacStatsLine(style: .vodInfo).font(.system(size: 12)).foregroundStyle(M.text3).lineLimit(1)
             }
             Text(showName).font(.system(size: 36, weight: .bold)).tracking(-0.6).foregroundStyle(M.text).lineLimit(1).minimumScaleFactor(0.7)
                 .shadow(color: .black.opacity(0.4), radius: 8, y: 2)
-            HStack(spacing: 14) {
-                Text(clock(seekTo ?? st.position)).monospacedDigit()
-                Slider(value: Binding(get: { min(seekTo ?? st.position, dur) }, set: { seekTo = $0 }), in: 0...dur, onEditingChanged: { editing in
-                    if !editing, let t = seekTo { p.seek(t - st.position); seekTo = nil }
-                })
-                .controlSize(.small)
-                .tint(M.gold)
-                Text(clock(st.duration)).monospacedDigit()
-            }
+            MacVodTimeline(seekTo: $seekTo)
             .font(.system(size: 12, weight: .medium)).foregroundStyle(M.text2)
             .padding(.top, 4)
             HStack(spacing: 12) {
@@ -299,7 +282,7 @@ struct MacPlayerOverlay: View {
                     store.settings.latency = all[((all.firstIndex(of: store.settings.latency) ?? 0) + 1) % all.count]
                 }
                 opt("Odtwarzacz", "dla tego kanału: Apple albo VLC", p.engineChoice == "apple" ? "Apple" : p.engineChoice == "vlc" ? "VLC" : "auto", icon: "play.rectangle") { p.cycleEngine() }
-                Text(infoLine + " · zapas \(st.cushion.s1) s").font(.system(size: 11)).foregroundStyle(M.text3).padding(.horizontal, 12).padding(.top, 12)
+                MacStatsLine(style: .options).font(.system(size: 11)).foregroundStyle(M.text3).padding(.horizontal, 12).padding(.top, 12)
             }
         }
     }
@@ -416,5 +399,61 @@ struct MacOverlayList: View {
         let i = p.channel.flatMap { c in l.firstIndex(of: c) } ?? 0
         let lo = max(0, i - 150)
         return Array(l[lo..<min(l.count, lo + 300)])
+    }
+}
+
+// MARK: - Małe widoki z danymi odtwarzacza (oszczędność procesora)
+// PlayerStats zmienia się kilka razy na sekundę (pozycja filmu, zapas). Gdy czytał go cały ekran,
+// SwiftUI przeliczał przy każdej zmianie całą nakładkę albo listę kanałów. Teraz przeliczają się tylko te wiersze.
+
+/// Wiersz parametrów strumienia w wybranym formacie – te same teksty co wcześniej.
+struct MacStatsLine: View {
+    enum Style { case live, label, cushion, info, vodInfo, options }
+    let style: Style
+    @ObservedObject var p = PlayerModel.shared
+    @ObservedObject var st = PlayerStats.shared
+    var body: some View { Text(text) }
+
+    private var info: String {
+        var a: [String] = []
+        if !st.streamLabel.isEmpty { a.append(st.streamLabel) }
+        if !p.engineName.isEmpty { a.append(p.engineName) }
+        if p.kind == .live { a.append(p.alts.isEmpty ? "jedno źródło" : "źródeł zapasowych: \(p.alts.count)") }
+        return a.joined(separator: " · ")
+    }
+    private var text: String {
+        switch style {
+        case .live:
+            var a: [String] = []
+            if !st.streamLabel.isEmpty { a.append(st.streamLabel) }
+            a.append("zapas \(Int(st.cushion.rounded())) s")
+            if !p.engineName.isEmpty { a.append(p.engineName) }
+            a.append(p.alts.isEmpty ? "jedno źródło" : "źródeł zapasowych: \(p.alts.count)")
+            return a.joined(separator: " · ")
+        case .label: return st.streamLabel.isEmpty ? " " : st.streamLabel
+        case .cushion: return "zapas \(Int(st.cushion.rounded())) s"
+        case .info: return info
+        case .vodInfo: return info + (p.subsInfo.isEmpty ? "" : " · napisy: \(p.subsInfo)")
+        case .options: return info + " · zapas \(st.cushion.s1) s"
+        }
+    }
+}
+
+/// Pozycja filmu, suwak przewijania i długość (jedyny element nakładki VOD odświeżany w trakcie odtwarzania).
+struct MacVodTimeline: View {
+    @Binding var seekTo: Double?
+    @ObservedObject var p = PlayerModel.shared
+    @ObservedObject var st = PlayerStats.shared
+    var body: some View {
+        let dur = max(st.duration, 1)
+        HStack(spacing: 14) {
+            Text(clock(seekTo ?? st.position)).monospacedDigit()
+            Slider(value: Binding(get: { min(seekTo ?? st.position, dur) }, set: { seekTo = $0 }), in: 0...dur, onEditingChanged: { editing in
+                if !editing, let t = seekTo { p.seek(t - st.position); seekTo = nil }
+            })
+            .controlSize(.small)
+            .tint(M.gold)
+            Text(clock(st.duration)).monospacedDigit()
+        }
     }
 }

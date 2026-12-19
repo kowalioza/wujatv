@@ -130,7 +130,7 @@ final class LiveSource: NSObject, URLSessionDataDelegate {
             dlog("źródło", "łączę z kanałem „\(self.name)” (\(self.url.absoluteString))")
             self.gatedConnect()
             let t = DispatchSource.makeTimerSource(queue: self.q)
-            t.schedule(deadline: .now() + 0.25, repeating: 0.25)
+            t.schedule(deadline: .now() + 0.25, repeating: 0.25, leeway: .milliseconds(50))   // łączenie wybudzeń (bateria)
             t.setEventHandler { [weak self] in self?.tick() }
             t.resume(); self.timer = t
         }
