@@ -48,7 +48,9 @@ final class Sync: ObservableObject {
 
     func start() {
         timer = Timer.scheduledTimer(withTimeInterval: 90, repeats: true) { [weak self] _ in self?.runNow() }
-        timer?.tolerance = 20
+        #if os(macOS)
+        timer?.tolerance = 20   // Mac na baterii
+        #endif
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in self?.runNow() }
     }
 

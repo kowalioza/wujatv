@@ -18,8 +18,10 @@ enum Diag {
     private static let crashURL = caches.appendingPathComponent("blad.txt")
     private static var timer: Timer?
     private static var lastMemLog = Date.distantPast
+    #if os(macOS)
     private static var lastCrumbKey = ""
     private static var lastCrumbAt = Date.distantPast
+    #endif
     private static var peakMB = 0.0
     private(set) static var previousSummary = ""
     private static let statsLock = NSLock()
@@ -76,7 +78,9 @@ enum Diag {
         }
         #endif
         timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { _ in Task { @MainActor in tick() } }
-        timer?.tolerance = 1
+        #if os(macOS)
+        timer?.tolerance = 1   // Mac na baterii
+        #endif
         Task { @MainActor in tick() }
     }
 
@@ -107,13 +111,17 @@ enum Diag {
         case .vod: lines.append("ogląda film/odcinek: \(p.title) – \(p.engineName)")
         default: lines.append("nic nie gra")
         }
-        // ślad zapisujemy na dysk tylko, gdy zmienił się stan (poza czasem i pamięcią), albo co minutę –
+        #if os(macOS)
+        // Mac na baterii: ślad zapisujemy na dysk tylko, gdy zmienił się stan (poza czasem i pamięcią), albo co minutę –
         // wcześniej plik był nadpisywany co 5 s także wtedy, gdy nic nie grało
         let key = ([lines[2]] + lines.dropFirst(4)).joined(separator: "\n") + "|\(Int(m.used / 50))"
         if key != lastCrumbKey || Date().timeIntervalSince(lastCrumbAt) >= 60 {
             lastCrumbKey = key; lastCrumbAt = Date()
             try? lines.joined(separator: "\n").write(to: crumbURL, atomically: true, encoding: .utf8)
         }
+        #else
+        try? lines.joined(separator: "\n").write(to: crumbURL, atomically: true, encoding: .utf8)
+        #endif
         var o: [String: Any] = ["mem": Int(m.used), "peak": Int(peakMB), "left": Int(m.left), "kind": p.kind == .live ? "live" : p.kind == .vod ? "vod" : "none"]
         if p.kind == .live {
             o["ch"] = p.channel?.name ?? ""; o["engine"] = p.engineName; o["cushion"] = PlayerStats.shared.cushion; o["stalls"] = p.sessionStalls

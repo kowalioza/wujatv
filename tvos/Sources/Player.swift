@@ -1357,7 +1357,9 @@ final class PlayerModel: NSObject, ObservableObject {
     private func startTimer() {
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in self?.tick() }
-        timer?.tolerance = 0.05   // pozwala systemowi łączyć wybudzenia (bateria); rytm nadzoru bez zmian
+        #if os(macOS)
+        timer?.tolerance = 0.05   // Mac na baterii: system może łączyć wybudzenia; rytm nadzoru bez zmian (Apple TV bez zmian)
+        #endif
     }
 
     private func setStalled(_ v: Bool) { stalled = v; if stats.stalled != v { stats.stalled = v } }
