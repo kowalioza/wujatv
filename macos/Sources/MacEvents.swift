@@ -154,7 +154,7 @@ struct MacEventSources: View {
             }
             ScrollView {
                 VStack(spacing: 3) {
-                    ForEach(Array(e.channels.prefix(24).enumerated()), id: \.offset) { i, ch in
+                    ForEach(Array(e.channels.prefix(SourceProbe.maxSources).enumerated()), id: \.offset) { i, ch in
                         Button { probe.cancel(); close(); m.play(e, ch) } label: {
                             HStack(spacing: 12) {
                                 Text("\(i + 1)").font(.system(size: 13, weight: .semibold)).monospacedDigit().foregroundStyle(M.text3).frame(width: 24)

@@ -160,6 +160,10 @@ final class SourceProbe: ObservableObject {
         }
     }
 
+    /// Ile źródeł wydarzenia sprawdzamy – tyle samo, ile pokazuje lista wyboru źródła.
+    /// (Wcześniej porównanie kończyło się na 12, choć lista pokazywała do 24.)
+    static let maxSources = 24
+
     func compare(_ e: LiveEvent) {
         cancel()
         guard PlayerModel.shared.kind == .none else { return }
@@ -168,14 +172,15 @@ final class SourceProbe: ObservableObject {
         // źródła na przemian z różnych kont – kolejne pomiary nie czekają wtedy na zwolnienie połączenia u tego samego dostawcy
         var byAcct: [String: [Channel]] = [:]
         var order: [String] = []
-        for c in e.channels.prefix(12) {
+        let limit = min(SourceProbe.maxSources, e.channels.count)
+        for c in e.channels.prefix(limit) {
             let a = e.owners[EventsModel.ckey(c)] ?? cur
             if byAcct[a] == nil { order.append(a) }
             byAcct[a, default: []].append(c)
         }
         var list: [(Channel, String)] = []
         var i = 0
-        while list.count < min(12, e.channels.count) {
+        while list.count < limit {
             var added = false
             for a in order { if let l = byAcct[a], i < l.count { list.append((l[i], a)); added = true } }
             if !added { break }
@@ -337,12 +342,12 @@ struct EventSourcesView: View {
                         Label(busy ? "Przerwij porównywanie (\(probe.progress))" : "Porównaj jakość i opóźnienie źródeł", systemImage: busy ? "stop.fill" : "speedometer")
                     }
                     .buttonStyle(PillStyle()).focused($focus, equals: -1)
-                    Text(busy ? "Każde źródło włącza się na kilka sekund – w tym czasie odczytuję zegar meczu z obrazu." : "Źródeł: \(e.channels.count). Porównanie trwa ok. \(max(1, min(12, e.channels.count)) * 6) s; opóźnienie mierzę z zegara gry na ekranie – porównuj w trakcie gry, nie w przerwie.")
+                    Text(busy ? "Każde źródło włącza się na kilka sekund – w tym czasie odczytuję zegar meczu z obrazu." : "Źródeł: \(e.channels.count). Porównanie trwa ok. \(max(1, min(SourceProbe.maxSources, e.channels.count)) * 6) s; opóźnienie mierzę z zegara gry na ekranie – porównuj w trakcie gry, nie w przerwie.")
                         .font(.system(size: 20)).foregroundStyle(W.textSecondary).lineLimit(2)
                 }
                 ScrollView {
                     VStack(spacing: 10) {
-                        ForEach(Array(list.prefix(24).enumerated()), id: \.offset) { i, ch in
+                        ForEach(Array(list.prefix(SourceProbe.maxSources).enumerated()), id: \.offset) { i, ch in
                             Button { probe.cancel(); close(); m.play(e, ch) } label: {
                                 HStack(spacing: 18) {
                                     Text("\(i + 1)").font(.system(size: 24, weight: .heavy)).monospacedDigit().frame(width: 44)
