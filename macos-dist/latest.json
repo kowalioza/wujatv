@@ -1,10 +1,11 @@
 {
  "version": "1.3.1",
- "build": 18,
+ "build": 19,
  "url": "https://github.com/kowalioza/wujatv/releases/download/mac-1.3.1/BynioTV-macOS.zip",
- "sha256": "0695ff425e07100d8c49cfd43323963f037f76e0fa121351dd0d8563f6f56fca",
- "size": 39733109,
+ "sha256": "5c635e942b3b28b92582106a2a9d3e994c2dc72011b337c0c7a1df559d78346f",
+ "size": 39749491,
  "notes": [
+  "Mniejsze zużycie baterii i procesora: gdy nic nie gra, aplikacja nie budzi się co pół sekundy i nie zapisuje co 5 s pliku diagnostycznego; podczas oglądania przeliczają się tylko liczniki (pozycja, zapas), a nie cały ekran z listą kanałów.",
   "Wydarzenia, Filmy, Seriale, Ustawienia i nakładka pełnego ekranu dopasowane do nowego stylu (zaokrąglone przyciski i pola, karty z podświetleniem po najechaniu).",
   "Nowy wygląd aplikacji: wąska szyna z ikonami (logo i nazwa u góry), górny pasek z wyszukiwarką, ekran Start z kaflami.",
   "Dolny pasek odtwarzania: kanał gra dalej podczas przeglądania innych zakładek (miniatura, zmiana kanału, pauza, źródło, głośność, pełny ekran). Esc z pełnego ekranu wraca do okna bez przerywania kanału.",
